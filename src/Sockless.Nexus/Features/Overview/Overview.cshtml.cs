@@ -1,4 +1,5 @@
 using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.RazorPages;
 using Microsoft.EntityFrameworkCore;
 using Sockless.Nexus.Common;
@@ -6,19 +7,56 @@ using Sockless.Nexus.Domain;
 
 namespace Sockless.Nexus.Features.Overview;
 
+/// <summary>What needs attention. Everyone may look; saying that a device is known needs more.</summary>
 [Authorize(Capabilities.View)]
 public sealed class OverviewModel(NexusDbContext db) : PageModel
 {
+    private const int Shown = 10;
+
+    public sealed record SourceRow(Source Source, DateTimeOffset? LastAt);
+
     public int Devices { get; private set; }
     public int Missing { get; private set; }
     public int Networks { get; private set; }
     public int ToReview { get; private set; }
 
+    /// <summary>The latest first. New devices have a list of their own.</summary>
+    public List<Alert> Problems { get; private set; } = [];
+    public int AllProblems { get; private set; }
+    public List<Device> New { get; private set; } = [];
+    public int AllNew { get; private set; }
+    public List<SourceRow> Sources { get; private set; } = [];
+    public List<HistoryEvent> Events { get; private set; } = [];
+
     public async Task OnGetAsync(CancellationToken ct)
     {
+        db.ChangeTracker.QueryTrackingBehavior = QueryTrackingBehavior.NoTracking;
         Devices = await db.Devices.CountAsync(d => d.Status != DeviceStatus.Retired && !d.IsTransient, ct);
         Missing = await db.Devices.CountAsync(d => d.Status == DeviceStatus.Missing && !d.IsTransient, ct);
         Networks = await db.Networks.CountAsync(ct);
         ToReview = await db.Records.CountAsync(r => r.DeviceId == null && r.MissingSince == null, ct);
+
+        var problems = db.Alerts.Where(a => a.OpenedAt != null && a.Kind != AlertKind.NewDevice && a.Kind != AlertKind.NewPrivateDevice);
+        (Problems, AllProblems) = (await problems.OrderByDescending(a => a.OpenedAt).Take(Shown).ToListAsync(ct), await problems.CountAsync(ct));
+        var fresh = db.Devices.Where(Device.IsNew(DateTimeOffset.UtcNow));
+        (New, AllNew) = (await fresh.Include(d => d.Interfaces).ThenInclude(i => i.Addresses).AsSplitQuery().OrderBy(d => d.IsTransient).ThenByDescending(d => d.NewSince).Take(Shown).ToListAsync(ct), await fresh.CountAsync(ct));
+        if (User.Can(Capabilities.RunCollections))
+            Sources = [.. (await db.Sources.Where(s => s.Enabled).Select(s => new { Source = s, At = db.Runs.Where(r => r.SourceId == s.Id && r.Outcome != RunOutcome.Failed).Max(r => (DateTimeOffset?)r.EndedAt) }).ToListAsync(ct))
+                .OrderBy(s => s.Source.Name, StringComparer.CurrentCultureIgnoreCase).Select(s => new SourceRow(s.Source, s.At))];
+        Events = await db.Events.OrderByDescending(e => e.Id).Take(Shown).ToListAsync(ct);
+    }
+
+    /// <summary>Only the devices that were on the page. Others may have come since.</summary>
+    public async Task<IActionResult> OnPostKnownAsync(List<Guid> ids, CancellationToken ct)
+    {
+        if (!User.Can(Capabilities.EditInventory))
+            return Forbid();
+        foreach (var device in await db.Devices.Where(d => ids.Contains(d.Id) && d.NewSince != null).ToListAsync(ct))
+        {
+            device.NewSince = null;
+            db.Record(User, "device.known", device.Name, null, null);
+        }
+        await db.SaveChangesAsync(ct);
+        return Redirect("/overview");
     }
 }

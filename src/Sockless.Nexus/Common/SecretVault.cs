@@ -9,5 +9,7 @@ public sealed class SecretVault(IDataProtectionProvider protection)
     private readonly IDataProtector _protector = protection.CreateProtector("source-secret");
 
     public string Protect(Dictionary<string, string> fields) => _protector.Protect(JsonSerializer.Serialize(fields));
+    public string ProtectText(string secret) => _protector.Protect(secret);
+    public string RevealText(string secret) => _protector.Unprotect(secret);
     public Dictionary<string, string> Reveal(string fields) => fields == "" ? [] : JsonSerializer.Deserialize<Dictionary<string, string>>(_protector.Unprotect(fields)) ?? [];
 }

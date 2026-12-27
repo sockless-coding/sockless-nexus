@@ -26,6 +26,19 @@ public static partial class Labels
         _ => "worked out from addresses",
     };
 
+    public static string Label(this AlertKind kind) => kind switch
+    {
+        AlertKind.NewDevice => "New devices",
+        AlertKind.NewPrivateDevice => "New devices with a made-up address, as phones have",
+        AlertKind.MissingDevice => "Devices that are missing",
+        AlertKind.Source => "Sources that can't be read",
+        AlertKind.Agent => "Agents that are silent",
+        AlertKind.AddressConflict => "Two devices with the same address",
+        AlertKind.Identity => "Another certificate or host key than the accepted one",
+        AlertKind.Change => "Changes that were undone, or whose outcome nobody knows",
+        _ => "Warranties that end",
+    };
+
     /// <summary>The icon of a kind in icons.svg.</summary>
     public static string Icon(this DeviceKind kind) => kind switch
     {

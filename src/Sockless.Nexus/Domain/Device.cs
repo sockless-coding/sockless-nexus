@@ -46,6 +46,18 @@ public sealed class Device
     public DateTimeOffset CreatedAt { get; init; } = DateTimeOffset.UtcNow;
     public List<NetworkInterface> Interfaces { get; private set; } = [];
 
+    /// <summary>Since when it is on the network without anyone having said that they know it. Null for a device that is known.</summary>
+    public DateTimeOffset? NewSince { get; set; }
+
+    /// <summary>Phones that make up an address come and go, so those are only new for a while.</summary>
+    public static readonly TimeSpan TransientIsNew = TimeSpan.FromDays(7);
+
+    public static System.Linq.Expressions.Expression<Func<Device, bool>> IsNew(DateTimeOffset now)
+    {
+        var since = now - TransientIsNew;
+        return d => d.NewSince != null && d.Status != DeviceStatus.Retired && (!d.IsTransient || d.NewSince > since);
+    }
+
     /// <summary>A person entered something about it.</summary>
     public bool IsTouched => Entered is not { Name: null, Kind: null, Manufacturer: null, Model: null, SerialNumber: null, Software: null }
         || Owner is not null || Notes is not null || Tags.Count > 0 || ParentId is not null || LocationId is not null || PurchasedOn is not null || WarrantyEndsOn is not null || Status == DeviceStatus.Retired;

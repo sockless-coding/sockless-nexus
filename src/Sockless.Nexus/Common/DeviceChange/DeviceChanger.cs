@@ -241,6 +241,7 @@ public sealed class DeviceChanger(IServiceScopeFactory scopes, DatabaseStartup d
         (change.Outcome, change.Message, change.EndedAt) = (outcome, message, DateTimeOffset.UtcNow);
         db.Audit.Add(AuditEntry.For(change.By, $"change.{outcome.ToString().ToLowerInvariant()}", change.DeviceName, change.Values.ToDictionary(v => v.What, v => v.Now),
             new { change.Summary, Values = change.Values.ToDictionary(v => v.What, v => v.After), change.Message }));
+        db.Events.Add(new() { Kind = EventKind.Changed, DeviceId = change.DeviceId, Subject = change.DeviceName, Text = $"{change.Summary}, by {change.By}: {outcome.Label().ToLowerInvariant()}" });
         if (outcome != ChangeOutcome.Unknown && change.SourceId is { } sourceId && await db.Sources.FirstOrDefaultAsync(s => s.Id == sourceId, ct) is { } source)
             source.NextRunAt = DateTimeOffset.UtcNow; // so that the inventory shows it
         await db.SaveChangesAsync(ct);

@@ -73,7 +73,7 @@ public sealed class GetSourceModel(NexusDbContext db, CollectionRunner runner, S
     }
 
     public Task<IActionResult> OnPostTrustAsync(string? fingerprint, CancellationToken ct) => fingerprint is { Length: > 0 and <= 200 }
-        ? ChangeAsync("source.certificate-accepted", s => s.Pin = fingerprint, ct) : Task.FromResult<IActionResult>(BadRequest());
+        ? ChangeAsync("source.certificate-accepted", s => (s.Pin, s.IsUntrusted) = (fingerprint, false), ct) : Task.FromResult<IActionResult>(BadRequest());
     public Task<IActionResult> OnPostEnableAsync(CancellationToken ct) => ChangeAsync("source.turned-on", s => s.Enabled = true, ct);
     public Task<IActionResult> OnPostDisableAsync(CancellationToken ct) => ChangeAsync("source.turned-off", s => s.Enabled = false, ct);
     public Task<IActionResult> OnPostStopChangesAsync(CancellationToken ct) => ChangeAsync("source.changes-off", s => s.ChangesEnabled = false, ct);

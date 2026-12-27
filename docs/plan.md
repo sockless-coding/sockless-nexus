@@ -496,11 +496,21 @@ The agent runs with as little privilege as it can. Reading serial numbers on Lin
 
 ### Phase 11: Events and alerts
 
-- [ ] History of events per device and for the whole lab
-- [ ] Alerts by webhook and email: unknown device, device missing, source or agent silent, address conflict, certificate or host key changed, a change that was undone or has an unknown outcome, warranty ending
-- [ ] Dashboard: what is new, what is missing, sources, what needs review
+- [x] History of events per device and for the whole lab
+- [x] Alerts by webhook and email: unknown device, device missing, source or agent silent, address conflict, certificate or host key changed, a change that was undone or has an unknown outcome, warranty ending
+- [x] Dashboard: what is new, what is missing, sources, what needs review
 
 One message when it starts and one when it is solved, as in Gate. New devices only alert after the first complete collection, or the first run sends hundreds.
+
+**Status: built.** Notes:
+
+- A device is new until a person says that they know it, or enters something about it. For a source whose first run was never complete, nothing counts as new.
+- Phones that make up an address are a kind of their own, off by default, and new for a week.
+- Only what was replaced goes into the history. That a source stops saying something often only means that it couldn't read it. IPv6 addresses are left out, because many devices take a new one every day. Kept for a year.
+- An address conflict needs two devices that were both seen with it, in a network that Nexus knows, for 45 minutes. A reservation or an old lease proves nothing.
+- One failure of a source is not a problem yet, two are. An agent gets some time after Nexus itself was off.
+- No "solved" when a person ended it, such as by retiring a missing device.
+- Devices choose their own names, so messages cut them off and escape them.
 
 ### OPNsense (no fixed place)
 

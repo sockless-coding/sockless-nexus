@@ -42,6 +42,9 @@ public sealed class GetAgentModel(NexusDbContext db) : PageModel
         // What it found there is no longer looked for. Left alone, all of it would count as gone.
         if (agent.ScanNetworks.Except(networks).Any())
             db.Records.RemoveRange((await db.Records.Where(r => r.SourceId == Id).ToListAsync(ct)).Where(r => !r.Facts.IsWhole));
+        // It hears about another network with its next report, and brings what is there with the one after that.
+        if (networks.Except(agent.ScanNetworks).Any())
+            source.SettledAt = DateTimeOffset.UtcNow.AddMinutes(3 * interval);
         (agent.ScanNetworks, source.IntervalMinutes) = ([.. networks.Distinct().Order(StringComparer.Ordinal)], interval);
         db.Record(User, "agent.updated", source.Name, before, Now());
         await db.SaveChangesAsync(ct);

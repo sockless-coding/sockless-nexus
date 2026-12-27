@@ -25,6 +25,14 @@ public sealed class Source
     /// <summary>Failed runs in a row. Each one doubles the wait.</summary>
     public int Failures { get; set; }
 
+    /// <summary>From when a device that it adds is new. Before that, it only brings what was there already. Null until its first complete run.</summary>
+    public DateTimeOffset? SettledAt { get; set; }
+
+    public bool IsSettled(DateTimeOffset now) => now >= SettledAt;
+
+    /// <summary>The last time it answered, it did so with another certificate or host key than the accepted one.</summary>
+    public bool IsUntrusted { get; set; }
+
     public object Snapshot() => new { Name, Kind = Kind.ToString(), Address, Pin, Enabled, ChangesEnabled, IntervalMinutes };
 
     public TimeSpan Wait() => TimeSpan.FromMinutes(Math.Max(IntervalMinutes, Math.Min(IntervalMinutes * Math.Pow(2, Math.Min(Failures, 10)), 240)));

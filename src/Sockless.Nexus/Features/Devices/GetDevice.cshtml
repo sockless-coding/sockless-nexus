@@ -4,10 +4,11 @@
 @{ var device = Model.Device; ViewData["Title"] = device.Name; ViewData["Section"] = "Devices"; var canEdit = User.Can(Capabilities.EditInventory); }
 <p class="breadcrumbs"><a href="/devices">Devices</a> / @device.Name</p>
 <div class="page-header">
-    <div><h1>@device.Name</h1><p>@device.Kind.Label() <partial name="/Features/Devices/_Status.cshtml" model="device.Status" /></p></div>
+    <div><h1>@device.Name</h1><p>@device.Kind.Label() <partial name="/Features/Devices/_Status.cshtml" model="device.Status" />@if (device.NewSince is not null) { @(" ") <span class="badge info">New</span> }</p></div>
     <div class="actions">
         @if (Model.CanChangeGuest) { <a class="btn" href="/devices/@device.Id/machine">Change machine</a> }
         @if (Model.CanRestart) { <a class="btn" href="/devices/@device.Id/restart">Restart</a> }
+        @if (canEdit && device.NewSince is not null) { <form method="post" asp-page-handler="Known"><button class="btn" type="submit">I know this device</button></form> }
         @if (canEdit) { <a class="btn" href="/devices/@device.Id/edit">Edit</a> }
     </div>
 </div>
@@ -91,6 +92,16 @@
         <table>
             <thead><tr><th>Change</th><th>Result</th><th>By</th><th>When</th></tr></thead>
             <tbody>@foreach (var change in Model.Changes) { <tr><td><a href="/changes/@change.Id">@change.Summary</a></td><td><partial name="/Features/Changes/_Outcome.cshtml" model="change.Outcome" /></td><td>@change.By</td><td class="mono">@Labels.Time(change.StartedAt ?? change.ProposedAt)</td></tr> }</tbody>
+        </table>
+    </section>
+}
+@if (Model.Events.Count > 0)
+{
+    <section class="card">
+        <div class="card-header"><h2>History</h2><a href="/history?device=@device.Id">All of it</a></div>
+        <table>
+            <thead><tr><th>What</th><th>When</th></tr></thead>
+            <tbody>@foreach (var past in Model.Events) { <tr><td>@past.Text</td><td class="mono nowrap">@Labels.Time(past.At)</td></tr> }</tbody>
         </table>
     </section>
 }

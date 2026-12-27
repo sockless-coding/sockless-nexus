@@ -80,6 +80,7 @@ public sealed class CollectionRunner(IServiceScopeFactory scopes, DatabaseStartu
         var started = DateTimeOffset.UtcNow;
         Snapshot? snapshot = null;
         string? problem = null;
+        var untrusted = false;
         using (var limit = CancellationTokenSource.CreateLinkedTokenSource(ct))
         {
             limit.CancelAfter(RunLimit);
@@ -89,7 +90,7 @@ public sealed class CollectionRunner(IServiceScopeFactory scopes, DatabaseStartu
             }
             catch (SourceException e)
             {
-                problem = e.Message;
+                (problem, untrusted) = (e.Message, e is UntrustedSourceException);
             }
             catch (OperationCanceledException) when (!ct.IsCancellationRequested)
             {
@@ -109,6 +110,7 @@ public sealed class CollectionRunner(IServiceScopeFactory scopes, DatabaseStartu
         if (await db.Sources.FirstOrDefaultAsync(s => s.Id == id, ct) is not { Enabled: true } source || source.Address != read.Address || source.Fields != read.Fields || source.Pin != read.Pin)
             return;
 
+        source.IsUntrusted = untrusted || (source.IsUntrusted && snapshot is null); // out of reach since then says nothing about it
         await SaveAsync(db, scope.ServiceProvider.GetRequiredService<Reconciler>(), source, snapshot, problem, started, ct);
         await transaction.CommitAsync(ct);
     }
@@ -120,6 +122,8 @@ public sealed class CollectionRunner(IServiceScopeFactory scopes, DatabaseStartu
         var now = DateTimeOffset.UtcNow;
         if (snapshot is not null)
             await reconciler.ApplyAsync(source, snapshot, now, ct);
+        if (snapshot?.IsComplete == true)
+            source.SettledAt ??= now;
         source.Failures = snapshot is null ? source.Failures + 1 : 0;
         source.NextRunAt = now + source.Wait();
         db.Runs.Add(new()
