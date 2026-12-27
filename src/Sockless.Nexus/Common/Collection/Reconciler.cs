@@ -1,0 +1,159 @@
+using Microsoft.EntityFrameworkCore;
+using Sockless.Nexus.Domain;
+
+namespace Sockless.Nexus.Common.Collection;
+
+/// <summary>
+/// Brings what sources say together with the devices. The rules are in <see cref="Matching"/> and <see cref="Projection"/>; this
+/// loads and saves. Every method expects a transaction that holds <see cref="NexusLock.Inventory"/>, and leaves saving to its caller.
+/// </summary>
+public sealed class Reconciler(NexusDbContext db)
+{
+    private List<Device> _devices = [];
+    private List<SourceRecord> _records = [];
+    private Dictionary<Guid, SourceKind> _kinds = [];
+
+    public async Task ApplyAsync(Source source, Snapshot snapshot, DateTimeOffset now, CancellationToken ct)
+    {
+        await LoadAsync(ct);
+        _kinds[source.Id] = source.Kind;
+        var own = _records.Where(r => r.SourceId == source.Id).ToDictionary(r => r.Key);
+        var seen = new HashSet<string>();
+        foreach (var fact in snapshot.Devices)
+        {
+            if (!seen.Add(fact.Key))
+                continue;
+            if (!own.TryGetValue(fact.Key, out var record))
+            {
+                own[fact.Key] = record = new() { SourceId = source.Id, Key = fact.Key, FirstSeenAt = now };
+                db.Records.Add(record);
+                _records.Add(record);
+            }
+            (record.Facts, record.LastSeenAt, record.MissingSince) = (fact, now, null);
+        }
+        if (snapshot.IsComplete)
+            foreach (var record in own.Values.Where(r => !seen.Contains(r.Key)))
+                record.MissingSince ??= now;
+
+        // Those that know the whole device first: the others then find it.
+        foreach (var record in own.Values.Where(r => r.DeviceId is null && r.MissingSince is null).OrderBy(r => !r.Facts.IsWhole).ThenBy(r => r.Key, StringComparer.Ordinal))
+            record.DeviceId = Matching.Match(record.Facts, source.Id, Identities()) switch
+            {
+                SameDevice same => same.DeviceId,
+                NewDevice => Add(new Device { CreatedAt = now }).Id,
+                Unclear => null,
+            };
+        Absorb(own.Values.Where(r => r is { Facts.IsWhole: true, MissingSince: null, DeviceId: not null }).Select(r => r.DeviceId!.Value).Distinct());
+        Rebuild(own.Values.Select(r => r.DeviceId), now);
+        await ApplyNetworksAsync(source, snapshot, ct);
+    }
+
+    /// <summary>Everything about one device becomes part of another. What a person entered there fills the gaps here.</summary>
+    public async Task<(Device Into, Device From)?> MergeAsync(Guid into, Guid from, CancellationToken ct)
+    {
+        await LoadAsync(ct);
+        if (into == from || _devices.Find(d => d.Id == into) is not { } target || _devices.Find(d => d.Id == from) is not { } other)
+            return null;
+        foreach (var record in _records.Where(r => r.DeviceId == from || r.DeviceId == into))
+            record.Pinned = true;
+        Move(other, target);
+        Rebuild([into], DateTimeOffset.UtcNow);
+        return (target, other);
+    }
+
+    /// <summary>A person says which device a record belongs to. Without one, it becomes a device of its own.</summary>
+    public async Task<Device?> AssignAsync(Guid recordId, Guid? deviceId, CancellationToken ct)
+    {
+        await LoadAsync(ct);
+        if (_records.Find(r => r.Id == recordId) is not { } record || (deviceId is not null && _devices.All(d => d.Id != deviceId)))
+            return null;
+        var before = record.DeviceId;
+        var device = deviceId is null ? Add(new Device()) : _devices.Single(d => d.Id == deviceId);
+        (record.DeviceId, record.Pinned) = (device.Id, true);
+        if (before is not null)
+            foreach (var rest in _records.Where(r => r.DeviceId == before))
+                rest.Pinned = true; // or the rules would put them together again
+        Rebuild([before, device.Id], DateTimeOffset.UtcNow);
+        return device;
+    }
+
+    private async Task LoadAsync(CancellationToken ct)
+    {
+        _devices = await db.Devices.Include(d => d.Interfaces).ThenInclude(i => i.Addresses).AsSplitQuery().ToListAsync(ct);
+        _records = await db.Records.ToListAsync(ct);
+        _kinds = await db.Sources.ToDictionaryAsync(s => s.Id, s => s.Kind, ct);
+    }
+
+    private Device Add(Device device)
+    {
+        db.Devices.Add(device);
+        _devices.Add(device);
+        return device;
+    }
+
+    private List<Identity> Identities()
+    {
+        var records = _records.ToLookup(r => r.DeviceId);
+        return [.. _devices.Select(d => Identity.Of(d, records[d.Id]))];
+    }
+
+    private void Absorb(IEnumerable<Guid> devices)
+    {
+        foreach (var id in devices)
+        {
+            var identities = Identities();
+            foreach (var sighting in Matching.Absorbed(identities.Single(i => i.DeviceId == id), identities))
+                Move(_devices.Single(d => d.Id == sighting), _devices.Single(d => d.Id == id));
+        }
+    }
+
+    private void Move(Device from, Device to)
+    {
+        foreach (var record in _records.Where(r => r.DeviceId == from.Id))
+            record.DeviceId = to.Id;
+        foreach (var child in _devices.Where(d => d.ParentId == from.Id))
+            child.ParentId = child.Id == to.Id ? null : to.Id;
+        foreach (var child in _devices.Where(d => d.DiscoveredParentId == from.Id))
+            child.DiscoveredParentId = child.Id == to.Id ? null : to.Id;
+
+        var (a, b) = (to.Entered, from.Entered);
+        (a.Name, a.Kind, a.Manufacturer) = (a.Name ?? b.Name, a.Kind ?? b.Kind, a.Manufacturer ?? b.Manufacturer);
+        (a.Model, a.SerialNumber, a.Software) = (a.Model ?? b.Model, a.SerialNumber ?? b.SerialNumber, a.Software ?? b.Software);
+        (to.Owner, to.LocationId, to.PurchasedOn, to.WarrantyEndsOn) = (to.Owner ?? from.Owner, to.LocationId ?? from.LocationId, to.PurchasedOn ?? from.PurchasedOn, to.WarrantyEndsOn ?? from.WarrantyEndsOn);
+        to.ParentId ??= from.ParentId == to.Id ? null : from.ParentId;
+        to.Notes = to.Notes is null ? from.Notes : from.Notes is null ? to.Notes : $"{to.Notes}\n\n{from.Notes}";
+        to.Tags = [.. to.Tags.Union(from.Tags, StringComparer.OrdinalIgnoreCase)];
+
+        foreach (var item in from.Interfaces.Where(i => i.SourceId is null).ToList())
+        {
+            from.Interfaces.Remove(item);
+            item.DeviceId = to.Id;
+            to.Interfaces.Add(item);
+        }
+        _devices.Remove(from);
+        db.Devices.Remove(from);
+    }
+
+    private void Rebuild(IEnumerable<Guid?> devices, DateTimeOffset now)
+    {
+        var records = _records.ToLookup(r => r.DeviceId);
+        var keys = _records.Where(r => r.DeviceId is not null).ToDictionary(r => (r.SourceId, r.Key), r => r.DeviceId);
+        foreach (var id in devices.Distinct())
+            if (id is not null && _devices.Find(d => d.Id == id) is { } device)
+                Projection.Apply(device, records[id].Select(r => new Projection.Origin(r, _kinds[r.SourceId])), (source, key) => keys.GetValueOrDefault((source, key)), now);
+    }
+
+    /// <summary>Networks are only added and kept up to date, never removed. The first source that names one keeps it.</summary>
+    private async Task ApplyNetworksAsync(Source source, Snapshot snapshot, CancellationToken ct)
+    {
+        var networks = await db.Networks.ToListAsync(ct);
+        foreach (var fact in snapshot.Networks.DistinctBy(n => n.Prefix))
+        {
+            var network = networks.Find(n => n.Prefix == fact.Prefix);
+            if (network is null)
+                db.Networks.Add(network = new() { Prefix = fact.Prefix, SourceId = source.Id });
+            if (network.SourceId == source.Id)
+                (network.Name, network.VlanId, network.Gateway) = (fact.Name, fact.VlanId, fact.Gateway);
+        }
+    }
+}

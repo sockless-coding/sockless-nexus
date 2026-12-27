@@ -17,6 +17,9 @@ public sealed class GetDeviceModel(NexusDbContext db) : PageModel
     public Device? Parent { get; private set; }
     public List<Device> Children { get; private set; } = [];
     public string? LocationPath { get; private set; }
+
+    /// <summary>What every source says about it, the most trusted first.</summary>
+    public List<(SourceRecord Record, Source Source)> Records { get; private set; } = [];
     public IEnumerable<NetworkInterface> Interfaces => Device.Interfaces.OrderBy(i => i.Name, StringComparer.CurrentCultureIgnoreCase);
 
     public async Task<IActionResult> OnGetAsync(CancellationToken ct)
@@ -24,9 +27,11 @@ public sealed class GetDeviceModel(NexusDbContext db) : PageModel
         if (await db.Devices.AsNoTracking().Include(d => d.Interfaces).ThenInclude(i => i.Addresses).FirstOrDefaultAsync(d => d.Id == Id, ct) is not { } device)
             return NotFound();
         Device = device;
-        Parent = await db.Devices.AsNoTracking().FirstOrDefaultAsync(d => d.Id == device.ParentId, ct);
-        Children = [.. (await db.Devices.AsNoTracking().Where(d => d.ParentId == Id).ToListAsync(ct)).OrderBy(d => d.Name, StringComparer.CurrentCultureIgnoreCase)];
+        Parent = await db.Devices.AsNoTracking().FirstOrDefaultAsync(d => d.Id == device.HostId, ct);
+        Children = [.. (await db.Devices.AsNoTracking().Where(d => d.ParentId == Id || (d.ParentId == null && d.DiscoveredParentId == Id)).ToListAsync(ct)).OrderBy(d => d.Name, StringComparer.CurrentCultureIgnoreCase)];
         LocationPath = new LocationTree(await db.Locations.AsNoTracking().ToListAsync(ct)).Path(device.LocationId);
+        var sources = await db.Sources.AsNoTracking().ToDictionaryAsync(s => s.Id, ct);
+        Records = [.. (await db.Records.AsNoTracking().Where(r => r.DeviceId == Id).ToListAsync(ct)).OrderBy(r => r.MissingSince is not null).ThenBy(r => Source.Rank(sources[r.SourceId].Kind)).Select(r => (r, sources[r.SourceId]))];
         return Page();
     }
 

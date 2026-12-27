@@ -1,0 +1,37 @@
+@page "/sources"
+@model ListSourcesModel
+@using Sockless.Nexus.Features.Sources
+@{ ViewData["Title"] = "Sources"; ViewData["Section"] = "Sources"; }
+<div class="page-header">
+    <div><h1>Sources</h1><p>The systems that Nexus reads to find devices. Reading changes nothing on them.</p></div>
+</div>
+@if (Model.Rows.Count > 0)
+{
+    <div class="table-card">
+        <table>
+            <thead><tr><th>Name</th><th>Kind</th><th>Status</th><th>Last run</th><th>Devices</th></tr></thead>
+            <tbody>
+            @foreach (var row in Model.Rows)
+            {
+                <tr>
+                    <td><a href="/sources/@row.Source.Id">@row.Source.Name</a></td>
+                    <td>@Model.Label(row.Source.Kind)</td>
+                    <td><partial name="/Features/Sources/_SourceStatus.cshtml" model="row" /></td>
+                    <td class="mono">@(row.Last is null ? "" : Labels.Time(row.Last.EndedAt))</td>
+                    <td class="mono">@row.Last?.Devices</td>
+                </tr>
+            }
+            </tbody>
+        </table>
+    </div>
+}
+@if (User.Can(Capabilities.ManageSources))
+{
+    <section class="card">
+        <h2>Add a source</h2>
+        <div class="actions">
+            @foreach (var collector in Model.Collectors) { <a class="btn" href="/sources/new/@collector.Kind"><svg class="icon" aria-hidden="true"><use href="/icons.svg#plus"/></svg>@collector.Label</a> }
+        </div>
+    </section>
+}
+else if (Model.Rows.Count == 0) { <section class="card empty"><p>No sources yet</p><p>An Admin can add them.</p></section> }

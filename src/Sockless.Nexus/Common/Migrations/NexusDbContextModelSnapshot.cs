@@ -19,7 +19,7 @@ partial class NexusDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261227085953_Inventory";
+    public override string LastMigrationId => "20261227091430_Collection";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -130,6 +130,37 @@ partial class NexusDbContextModelSnapshot : ModelSnapshot
                 b.ToTable("Audit");
             });
 
+        modelBuilder.Entity("Sockless.Nexus.Domain.CollectionRun", b =>
+            {
+                b.Property<Guid>("Id")
+                    .HasColumnType("uuid");
+
+                b.Property<int>("Devices")
+                    .HasColumnType("integer");
+
+                b.Property<DateTimeOffset>("EndedAt")
+                    .HasColumnType("timestamp with time zone");
+
+                b.Property<string>("Message")
+                    .HasColumnType("text");
+
+                b.Property<string>("Outcome")
+                    .IsRequired()
+                    .HasColumnType("text");
+
+                b.Property<Guid>("SourceId")
+                    .HasColumnType("uuid");
+
+                b.Property<DateTimeOffset>("StartedAt")
+                    .HasColumnType("timestamp with time zone");
+
+                b.HasKey("Id");
+
+                b.HasIndex("SourceId", "StartedAt");
+
+                b.ToTable("Runs");
+            });
+
         modelBuilder.Entity("Sockless.Nexus.Domain.Device", b =>
             {
                 b.Property<Guid>("Id")
@@ -137,6 +168,12 @@ partial class NexusDbContextModelSnapshot : ModelSnapshot
 
                 b.Property<DateTimeOffset>("CreatedAt")
                     .HasColumnType("timestamp with time zone");
+
+                b.Property<Guid?>("DiscoveredParentId")
+                    .HasColumnType("uuid");
+
+                b.Property<bool>("IsTransient")
+                    .HasColumnType("boolean");
 
                 b.Property<Guid?>("LocationId")
                     .HasColumnType("uuid");
@@ -212,11 +249,28 @@ partial class NexusDbContextModelSnapshot : ModelSnapshot
 
                 b.HasKey("Id");
 
+                b.HasIndex("DiscoveredParentId");
+
                 b.HasIndex("LocationId");
 
                 b.HasIndex("ParentId");
 
                 b.ToTable("Devices");
+            });
+
+        modelBuilder.Entity("Sockless.Nexus.Domain.Distinction", b =>
+            {
+                b.Property<Guid>("FirstId")
+                    .HasColumnType("uuid");
+
+                b.Property<Guid>("SecondId")
+                    .HasColumnType("uuid");
+
+                b.HasKey("FirstId", "SecondId");
+
+                b.HasIndex("SecondId");
+
+                b.ToTable("Distinctions");
             });
 
         modelBuilder.Entity("Sockless.Nexus.Domain.InterfaceAddress", b =>
@@ -413,6 +467,88 @@ partial class NexusDbContextModelSnapshot : ModelSnapshot
                 b.ToTable("AspNetUsers");
             });
 
+        modelBuilder.Entity("Sockless.Nexus.Domain.Source", b =>
+            {
+                b.Property<Guid>("Id")
+                    .HasColumnType("uuid");
+
+                b.Property<string>("Address")
+                    .IsRequired()
+                    .HasColumnType("text");
+
+                b.Property<bool>("Enabled")
+                    .HasColumnType("boolean");
+
+                b.Property<int>("Failures")
+                    .HasColumnType("integer");
+
+                b.Property<string>("Fields")
+                    .IsRequired()
+                    .HasColumnType("text");
+
+                b.Property<int>("IntervalMinutes")
+                    .HasColumnType("integer");
+
+                b.Property<string>("Kind")
+                    .IsRequired()
+                    .HasColumnType("text");
+
+                b.Property<string>("Name")
+                    .IsRequired()
+                    .HasColumnType("text");
+
+                b.Property<DateTimeOffset>("NextRunAt")
+                    .HasColumnType("timestamp with time zone");
+
+                b.Property<string>("Pin")
+                    .HasColumnType("text");
+
+                b.HasKey("Id");
+
+                b.ToTable("Sources");
+            });
+
+        modelBuilder.Entity("Sockless.Nexus.Domain.SourceRecord", b =>
+            {
+                b.Property<Guid>("Id")
+                    .HasColumnType("uuid");
+
+                b.Property<Guid?>("DeviceId")
+                    .HasColumnType("uuid");
+
+                b.Property<string>("Facts")
+                    .IsRequired()
+                    .HasColumnType("jsonb");
+
+                b.Property<DateTimeOffset>("FirstSeenAt")
+                    .HasColumnType("timestamp with time zone");
+
+                b.Property<string>("Key")
+                    .IsRequired()
+                    .HasColumnType("text");
+
+                b.Property<DateTimeOffset>("LastSeenAt")
+                    .HasColumnType("timestamp with time zone");
+
+                b.Property<DateTimeOffset?>("MissingSince")
+                    .HasColumnType("timestamp with time zone");
+
+                b.Property<bool>("Pinned")
+                    .HasColumnType("boolean");
+
+                b.Property<Guid>("SourceId")
+                    .HasColumnType("uuid");
+
+                b.HasKey("Id");
+
+                b.HasIndex("DeviceId");
+
+                b.HasIndex("SourceId", "Key")
+                    .IsUnique();
+
+                b.ToTable("Records");
+            });
+
         modelBuilder.Entity("Microsoft.AspNetCore.Identity.IdentityUserClaim<System.Guid>", b =>
             {
                 b.HasOne("Sockless.Nexus.Domain.NexusUser", null)
@@ -440,8 +576,22 @@ partial class NexusDbContextModelSnapshot : ModelSnapshot
                     .IsRequired();
             });
 
+        modelBuilder.Entity("Sockless.Nexus.Domain.CollectionRun", b =>
+            {
+                b.HasOne("Sockless.Nexus.Domain.Source", null)
+                    .WithMany()
+                    .HasForeignKey("SourceId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
+            });
+
         modelBuilder.Entity("Sockless.Nexus.Domain.Device", b =>
             {
+                b.HasOne("Sockless.Nexus.Domain.Device", null)
+                    .WithMany()
+                    .HasForeignKey("DiscoveredParentId")
+                    .OnDelete(DeleteBehavior.SetNull);
+
                 b.HasOne("Sockless.Nexus.Domain.Location", null)
                     .WithMany()
                     .HasForeignKey("LocationId")
@@ -451,6 +601,21 @@ partial class NexusDbContextModelSnapshot : ModelSnapshot
                     .WithMany()
                     .HasForeignKey("ParentId")
                     .OnDelete(DeleteBehavior.SetNull);
+            });
+
+        modelBuilder.Entity("Sockless.Nexus.Domain.Distinction", b =>
+            {
+                b.HasOne("Sockless.Nexus.Domain.Device", null)
+                    .WithMany()
+                    .HasForeignKey("FirstId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
+
+                b.HasOne("Sockless.Nexus.Domain.Device", null)
+                    .WithMany()
+                    .HasForeignKey("SecondId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
             });
 
         modelBuilder.Entity("Sockless.Nexus.Domain.InterfaceAddress", b =>
@@ -475,6 +640,20 @@ partial class NexusDbContextModelSnapshot : ModelSnapshot
                 b.HasOne("Sockless.Nexus.Domain.Device", null)
                     .WithMany("Interfaces")
                     .HasForeignKey("DeviceId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
+            });
+
+        modelBuilder.Entity("Sockless.Nexus.Domain.SourceRecord", b =>
+            {
+                b.HasOne("Sockless.Nexus.Domain.Device", null)
+                    .WithMany()
+                    .HasForeignKey("DeviceId")
+                    .OnDelete(DeleteBehavior.SetNull);
+
+                b.HasOne("Sockless.Nexus.Domain.Source", null)
+                    .WithMany()
+                    .HasForeignKey("SourceId")
                     .OnDelete(DeleteBehavior.Cascade)
                     .IsRequired();
             });

@@ -35,11 +35,20 @@ public sealed class Device
     public string? Notes { get; set; }
     public List<string> Tags { get; set; } = [];
 
-    /// <summary>What it runs on, such as the server of a virtual machine.</summary>
+    /// <summary>What it runs on, such as the server of a virtual machine. Entered by a person.</summary>
     public Guid? ParentId { get; set; }
+    public Guid? DiscoveredParentId { get; set; }
+    public Guid? HostId => ParentId ?? DiscoveredParentId;
+
+    /// <summary>Only seen by a MAC address that a phone made up, and that it may not use again. Listed apart.</summary>
+    public bool IsTransient { get; set; }
     public Guid? LocationId { get; set; }
     public DateTimeOffset CreatedAt { get; init; } = DateTimeOffset.UtcNow;
     public List<NetworkInterface> Interfaces { get; private set; } = [];
+
+    /// <summary>A person entered something about it.</summary>
+    public bool IsTouched => Entered is not { Name: null, Kind: null, Manufacturer: null, Model: null, SerialNumber: null, Software: null }
+        || Owner is not null || Notes is not null || Tags.Count > 0 || ParentId is not null || LocationId is not null || PurchasedOn is not null || WarrantyEndsOn is not null || Status == DeviceStatus.Retired;
 
     public string Name => Entered.Name ?? Discovered.Name ?? "Unnamed";
     public DeviceKind Kind => Entered.Kind ?? Discovered.Kind ?? DeviceKind.Other;

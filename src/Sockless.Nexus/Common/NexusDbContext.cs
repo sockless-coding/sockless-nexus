@@ -1,6 +1,8 @@
 using System.Security.Claims;
+using System.Text.Json;
 using Microsoft.AspNetCore.Identity.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.ChangeTracking;
 using Sockless.Nexus.Domain;
 
 namespace Sockless.Nexus.Common;
@@ -15,6 +17,10 @@ public sealed class NexusDbContext(DbContextOptions<NexusDbContext> options) : I
     public DbSet<InterfaceAddress> Addresses => Set<InterfaceAddress>();
     public DbSet<Network> Networks => Set<Network>();
     public DbSet<Location> Locations => Set<Location>();
+    public DbSet<Source> Sources => Set<Source>();
+    public DbSet<SourceRecord> Records => Set<SourceRecord>();
+    public DbSet<CollectionRun> Runs => Set<CollectionRun>();
+    public DbSet<Distinction> Distinctions => Set<Distinction>();
 
     protected override void OnModelCreating(ModelBuilder builder)
     {
@@ -34,6 +40,7 @@ public sealed class NexusDbContext(DbContextOptions<NexusDbContext> options) : I
             e.ComplexProperty(d => d.Discovered, f => f.Property(x => x.Kind).HasConversion<string>());
             e.Property(d => d.Status).HasConversion<string>();
             e.HasOne<Device>().WithMany().HasForeignKey(d => d.ParentId).OnDelete(DeleteBehavior.SetNull);
+            e.HasOne<Device>().WithMany().HasForeignKey(d => d.DiscoveredParentId).OnDelete(DeleteBehavior.SetNull);
             e.HasOne<Location>().WithMany().HasForeignKey(d => d.LocationId).OnDelete(DeleteBehavior.Restrict);
             e.HasMany(d => d.Interfaces).WithOne().HasForeignKey(i => i.DeviceId).OnDelete(DeleteBehavior.Cascade);
         });
@@ -54,6 +61,35 @@ public sealed class NexusDbContext(DbContextOptions<NexusDbContext> options) : I
         {
             e.Property(n => n.Id).ValueGeneratedNever();
             e.HasIndex(n => n.Prefix); // EF can't use this type in a unique index. Writers hold NexusLock.Inventory and check
+        });
+        builder.Entity<Source>(e =>
+        {
+            e.Property(s => s.Id).ValueGeneratedNever();
+            e.Property(s => s.Kind).HasConversion<string>();
+        });
+        builder.Entity<SourceRecord>(e =>
+        {
+            e.Property(r => r.Id).ValueGeneratedNever();
+            e.HasIndex(r => new { r.SourceId, r.Key }).IsUnique();
+            // Compared as JSON: the lists in it make two equal facts look different.
+            e.Property(r => r.Facts).HasColumnType("jsonb").HasConversion(
+                f => JsonSerializer.Serialize(f, NetworkJson.Options), f => JsonSerializer.Deserialize<DeviceFact>(f, NetworkJson.Options)!,
+                new ValueComparer<DeviceFact>((a, b) => JsonSerializer.Serialize(a, NetworkJson.Options) == JsonSerializer.Serialize(b, NetworkJson.Options), f => f.Key.GetHashCode(), f => f));
+            e.HasOne<Source>().WithMany().HasForeignKey(r => r.SourceId).OnDelete(DeleteBehavior.Cascade);
+            e.HasOne<Device>().WithMany().HasForeignKey(r => r.DeviceId).OnDelete(DeleteBehavior.SetNull);
+        });
+        builder.Entity<CollectionRun>(e =>
+        {
+            e.Property(r => r.Id).ValueGeneratedNever();
+            e.Property(r => r.Outcome).HasConversion<string>();
+            e.HasIndex(r => new { r.SourceId, r.StartedAt });
+            e.HasOne<Source>().WithMany().HasForeignKey(r => r.SourceId).OnDelete(DeleteBehavior.Cascade);
+        });
+        builder.Entity<Distinction>(e =>
+        {
+            e.HasKey(d => new { d.FirstId, d.SecondId });
+            e.HasOne<Device>().WithMany().HasForeignKey(d => d.FirstId).OnDelete(DeleteBehavior.Cascade);
+            e.HasOne<Device>().WithMany().HasForeignKey(d => d.SecondId).OnDelete(DeleteBehavior.Cascade);
         });
         builder.Entity<Location>(e =>
         {
