@@ -479,6 +479,30 @@ public sealed class CollectionTests(PostgresFixture postgres) : IAsyncDisposable
     }
 
     [Fact]
+    public async Task An_optional_login_is_given_whole_or_not_at_all()
+    {
+        var admin = await _app.SignedInAsync(Role.Admin);
+        var form = new Dictionary<string, string> { ["Input.Name"] = "UniFi", ["Input.Address"] = "unifi.example.com", ["Input.IntervalMinutes"] = "15", ["Input.Fields[key]"] = "a-key" };
+        var url = (await admin.SubmitAsync("/sources/new/UniFi", form)).Headers.Location!.ToString();
+        Assert.Equal(["key"], await StoredAsync());
+        form["Input.Fields[snmpUser]"] = "nexus";
+        Assert.Contains("This is needed.", await (await admin.SubmitAsync(url + "/edit", form)).Content.ReadAsStringAsync(Ct));
+        await admin.SubmitAsync(url + "/edit", new(form) { ["Input.Fields[snmpPassword]"] = "a-password" });
+        Assert.Equal(["key", "snmpPassword", "snmpUser"], await StoredAsync());
+
+        // The stored password stays, unless the address is another one.
+        await admin.SubmitAsync(url + "/edit", form);
+        Assert.Equal(["key", "snmpPassword", "snmpUser"], await StoredAsync());
+        Assert.DoesNotContain("a-password", await admin.GetStringAsync(url + "/edit", Ct));
+        Assert.Contains("only sent to the address", await (await admin.SubmitAsync(url + "/edit", new(form) { ["Input.Address"] = "other.example.com" })).Content.ReadAsStringAsync(Ct));
+        form.Remove("Input.Fields[snmpUser]");
+        await admin.SubmitAsync(url + "/edit", form);
+        Assert.Equal(["key"], await StoredAsync());
+
+        async Task<IEnumerable<string>> StoredAsync() => _app.Services.GetRequiredService<SecretVault>().Reveal((await QueryAsync(db => db.Sources.SingleAsync(Ct))).Fields).Keys.Order(StringComparer.Ordinal);
+    }
+
+    [Fact]
     public async Task A_checkbox_of_a_source_is_stored_and_can_be_cleared()
     {
         var admin = await _app.SignedInAsync(Role.Admin);

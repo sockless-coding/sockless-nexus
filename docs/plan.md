@@ -173,7 +173,7 @@ src/
       Agents/            enrolment, report endpoint, list
       Ports/  Reservations/  Power/     changes to devices, one slice per change
       Events/  Alerts/  Audit/  Users/  Auth/  Settings/
-    Integrations/        PfSense/  OpnSense/  UniFi/  Junos/  Proxmox/  Snmp/  Gate/  Port/
+    Integrations/        PfSense/  OpnSense/  UniFi/  Junos/  Proxmox/  Gate/  Port/
     Domain/              entities and rules shared by slices
     Common/              database, options, layout, secrets, pinning, SSH, DeviceChange
   Sockless.Nexus.Agent/  Native AOT, no reference to the web project
@@ -230,7 +230,7 @@ Checked on 2026-12-27 as far as noted. Check endpoint, command and field names a
 | **Juniper EX** (older generation) | NETCONF over SSH | Ports, VLANs, forwarding table, LLDP, serial number | Port description, on or off, VLANs | Older models get no more fixes, and only know old SSH algorithms |
 | **TP-Link Easy Smart** | None. Entered by hand, with help from the switch it hangs off | That it is there, and which devices are behind it | No | No known interface for other programs |
 | **Proxmox VE** | REST API with an API token | Nodes, VMs, containers, their MACs and bridges; IPs through the guest agent | Start, stop, name, tags | IPs need the guest agent in the VM and more than `PVEAuditor` (`VM.GuestAgent.Audit` on PVE 9) |
-| **SNMP** (only if needed) | SNMPv3 preferred, v2c allowed | LLDP neighbours, forwarding table, ports | Never | Juniper does not need it, and Easy Smart is not known to have it. Worth building only for UniFi switches, or a later switch |
+| **UniFi switches** | SNMPv3, as a part of the UniFi source | LLDP neighbours, forwarding table, VLANs of ports | Never | Optional. Small models have fewer tables, or no SNMP at all |
 | **Agent** | HTTPS to Nexus | Hardware, serial numbers, disks, OS, interfaces; scan of its own network | Never. It takes no commands | See the agent phase |
 | **Port, Gate** | API | Container hosts and containers; which device serves which site | No | Neither has a suitable API yet, see Phase 12 |
 
@@ -276,7 +276,7 @@ These have a web page and a Windows utility, meant for people. No source found s
 
 ### UniFi and Proxmox
 
-- **UniFi:** in the published schema for Network 10.1.68, clients and device uplinks carry only a device id. The older, unofficial API does have the port, but needs a local account and can change without notice. For UniFi switches the plan uses SNMP for that instead.
+- **UniFi:** in the published schema for Network 10.1.68, clients and device uplinks carry only a device id. The older, unofficial API does have the port, but needs a local account and can change without notice. For UniFi switches, Nexus asks the switches themselves over SNMP.
 - **Proxmox:** a token with privilege separation needs roles of its own, so reading and changing get separate tokens. Containers (LXC) don't use the guest agent, so their addresses come from another call.
 
 ## Phases
@@ -363,13 +363,15 @@ The facts are described for "a firewall", not for pfSense, so OPNsense fits in l
 - [x] Juniper: NETCONF session, then ports, VLANs, forwarding table and LLDP
 - [x] UniFi: devices, ports, networks, clients; wireless clients linked to their access point
 - [x] Switches entered by hand, for the TP-Link: ports, VLANs, PoE
-- [ ] Only if there are UniFi switches: SNMP client for LLDP neighbours and the forwarding table
+- [x] UniFi switches: SNMP client for LLDP neighbours, the forwarding table and VLANs of ports. Added after the first release
 
 **Done when:** every switch and access point is listed with its ports and VLANs.
 
 **Status: done, but never on real devices.** Notes:
 
-- No SNMP: nobody said that there are UniFi switches, so the default holds. It can still be added.
+- UniFi gives one SNMP login to all its switches, so it is a part of the UniFi source, and Nexus asks every switch that the console lists. A switch in no list is never asked.
+- Only SNMPv3, signed and encrypted. Versions 1 and 2c send their password in the clear. UniFi offers nothing newer than SHA-1 and AES-128.
+- Which tables there are comes from recordings of real switches at the LibreNMS project, of three families. They name ports in three ways, but number them all like UniFi does. The recordings themselves hold real addresses and have another licence, so `dev/fake-unifi-switch` has made-up rows in the same form, behind the SNMP server of net-snmp.
 - Juniper: the element names come from programs that read the same answers (Juniper's `py-junos-eznc` and `junoscriptorium`, and NAV). `dev/fake-junos` answers in that form, behind an SSH server that only knows old encryption. No session of a real switch was recorded yet.
 - A switch with the newer VLAN syntax is recognised. Its ports are then shown without VLANs, and the run counts as partial.
 - Addresses in the forwarding table never become devices. They only say what is behind a port, for the next phase. Otherwise every address that an access point makes up would fill the inventory.
@@ -578,12 +580,10 @@ The guidelines cover the shell, tables, forms, badges and charts. They say nothi
 
 ## Open questions
 
-1. **Are UniFi switches in scope**, or only access points? With only access points, SNMP isn't built at all. Needed before Phase 4.
-2. Is Netgate's `sudo` package acceptable on pfSense? The dedicated account most likely needs it. Needed before Phase 3.
-3. Is the list under [What can be changed](#changing-devices) right, and may firewall rules stay out? Needed before Phase 6.
-4. PostgreSQL is assumed, as in Gate. Say so before Phase 0 if it should be SQLite.
-5. Which versions of pfSense, UniFi Network and Proxmox are supported first, and with ISC or Kea for DHCP?
-6. Are Windows agents needed from the start, or is Linux enough?
+1. Is the list under [What can be changed](#changing-devices) right, and may firewall rules stay out? Needed before Phase 6.
+2. PostgreSQL is assumed, as in Gate. Say so before Phase 0 if it should be SQLite.
+3. Which versions of pfSense, UniFi Network and Proxmox are supported first, and with ISC or Kea for DHCP?
+4. Are Windows agents needed from the start, or is Linux enough?
 
 This repository is public. Answers that describe a real installation, such as models, versions and addresses, don't go in here.
 
@@ -592,5 +592,6 @@ This repository is public. Answers that describe a real installation, such as mo
 All on 2026-12-27.
 
 - Nexus may configure devices. The first draft had every source read-only.
-- pfSense over SSH, without the REST API package.
+- pfSense over SSH, without the REST API package. Netgate's `sudo` package is fine.
+- UniFi switches are in scope, next to access points.
 - Nexus gets a dedicated account on every device it signs in to, for devices where no agent can run.

@@ -49,6 +49,7 @@ It uses SSH, so no API package is needed.
 
 1. In UniFi Network on the console, open **Settings > Control Plane > Integrations**. Some versions have it under another name.
 2. Create an API key and enter it in Nexus. It has all rights of the admin that made it.
+3. For UniFi switches: turn on SNMPv3 in the system settings of UniFi Network, with a user and password made for this, and enter both in Nexus. It then also shows what is on which port, and the VLANs of ports. Leave versions 1 and 2c off, and let Nexus reach the switches on UDP port 161.
 
 ### Juniper EX
 

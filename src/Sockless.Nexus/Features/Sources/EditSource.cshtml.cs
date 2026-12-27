@@ -52,9 +52,10 @@ public sealed class EditSourceModel(NexusDbContext db, IEnumerable<ICollector> c
         var fields = new Dictionary<string, string>();
         foreach (var field in Collector.Fields.Where(f => f.IsFlag && Input.Fields.GetValueOrDefault(f.Name) == "true"))
             fields[field.Name] = "true";
-        // Rights for changes are given together or not at all.
-        var leavesOutChanges = Collector.Fields.Where(f => f is { ForChanges: true, Secret: false }).All(f => Input.Fields.GetValueOrDefault(f.Name).OrNull() is null) && Collector.Fields.Where(f => f is { ForChanges: true, Secret: true }).All(f => Input.Fields.GetValueOrDefault(f.Name).OrNull() is null);
-        foreach (var field in Collector.Fields.Where(f => !f.IsFlag && !(f.ForChanges && leavesOutChanges)))
+        // Rights for changes are given together or not at all, and so is what is optional.
+        bool IsLeftOut(Func<SourceField, bool> isPart) => Collector.Fields.Where(isPart).All(f => Input.Fields.GetValueOrDefault(f.Name).OrNull() is null);
+        var (leavesOutChanges, leavesOutOptional) = (IsLeftOut(f => f.ForChanges), IsLeftOut(f => f.IsOptional));
+        foreach (var field in Collector.Fields.Where(f => !f.IsFlag && !(f.ForChanges && leavesOutChanges) && !(f.IsOptional && leavesOutOptional)))
         {
             var value = Input.Fields.GetValueOrDefault(field.Name).OrNull() ?? (field.Secret && !moved ? stored.GetValueOrDefault(field.Name) : null);
             if (value is null || value.Length > 4000 || value.Any(char.IsControl))
