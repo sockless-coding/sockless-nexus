@@ -490,3 +490,4 @@ $RECYCLE.BIN/
 deploy/.env
 .local/
 deploy/backups/
+deploy/secrets/

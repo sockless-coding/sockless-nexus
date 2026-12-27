@@ -11,8 +11,13 @@ internal sealed record AgentConfig(string Server, string? Pin, string Credential
     /// <summary>Set by an Admin in a container, where nothing can be installed.</summary>
     private static string? DataFolder => Environment.GetEnvironmentVariable("NEXUS_AGENT_DATA");
 
-    public static string Folder => DataFolder ?? (OperatingSystem.IsWindows()
-        ? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), "Sockless Nexus Agent") : "/etc/sockless-nexus-agent");
+    /// <summary>
+    /// On Windows not in ProgramData, as is usual: every user can make a folder there first, own it, and so read what is in it later.
+    /// </summary>
+    public static string Folder => DataFolder ?? (OperatingSystem.IsWindows() ? Path.Combine(ProgramFolder, "data") : "/etc/sockless-nexus-agent");
+
+    /// <summary>On Windows, for the program itself.</summary>
+    public static string ProgramFolder => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "Sockless Nexus Agent");
 
     /// <summary>On Linux, a folder only for the service. <see cref="HandOver"/> fills it, because the service can't read <see cref="Folder"/>.</summary>
     public static string? RuntimeFolder => Environment.GetEnvironmentVariable("RUNTIME_DIRECTORY");

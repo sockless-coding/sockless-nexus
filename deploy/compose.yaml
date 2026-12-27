@@ -2,8 +2,8 @@ name: sockless-nexus
 
 services:
   nexus:
-    # Built from this repository until there are releases.
-    image: sockless-nexus
+    # Only used when the image can't be downloaded, or with "docker compose build".
+    image: ghcr.io/sockless-coding/sockless-nexus:${NEXUS_VERSION:-latest}
     build:
       context: ..
       dockerfile: deploy/Dockerfile
