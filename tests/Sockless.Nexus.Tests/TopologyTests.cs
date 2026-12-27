@@ -54,6 +54,21 @@ public sealed class TopologyTests
         Assert.Equal(nas.Id, Assert.Single(topology.On(sw.Id, Port(sw, 1))).Device.DeviceId);
     }
 
+    [Fact]
+    public void The_switch_adds_the_port_to_what_its_controller_knows()
+    {
+        var (sw, nas, ap, tv) = (Add("sw", DeviceKind.Switch, 4), Add("nas", DeviceKind.Storage), Add("ap", DeviceKind.AccessPoint, 1), Add("tv", DeviceKind.Other));
+        Uplink(nas, sw, wireless: false);
+        Uplink(ap, sw, wireless: false);
+        Uplink(tv, ap, wireless: true);
+        Sees(sw, 1, ap, tv);
+        Sees(sw, 2, nas);
+        var topology = Read();
+        Is(topology, nas, sw, 2, LinkOrigin.ForwardingTable);
+        Assert.Contains(topology.Of(ap.Id), c => c.EndOf(sw.Id).InterfaceId == Port(sw, 1));
+        Is(topology, tv, ap, null, LinkOrigin.Controller);
+    }
+
     /// <summary>What a computer with an agent says about its own cable.</summary>
     private void Claims(Device device, int port, Device other, string theirPort) => RecordOf(device).Facts.Interfaces.Add(new($"p{port}") { PluggedInto = [new(MacAddress.Format(Mac(other)), theirPort, null, other.Name)] });
 

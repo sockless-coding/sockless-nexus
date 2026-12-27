@@ -10,6 +10,7 @@ Last updated: 2026-12-27. Read this first when picking the work up again, and up
 - Phase 2: sources, collection, matching, review list, merge and split, and Proxmox
 - Phase 3: pfSense over SSH, network pages with free addresses and conflicts, manufacturer names, phones listed apart
 - Phase 4: Juniper EX over NETCONF, UniFi, and ports with VLANs and power, also entered by hand
+- Added to phase 4 after the first release: UniFi switches say over SNMP what is on which port, and the VLANs of ports
 - Phase 5: what is plugged in where, port layouts, topology page and protected paths
 - Phase 6: changing devices with preview, confirmation, read-back and undo: pfSense reservations, and description, state and VLANs of Juniper ports
 - Phase 7: restart and power-cycle through UniFi, start, shut down, name and tag in Proxmox, add VLANs, and a guided list for a new VLAN. Not the firewall part of it
@@ -26,7 +27,7 @@ The security review looked at role checks, secrets, certificates and host keys, 
 
 1. The trial against the real lab, by its owner: read only at first
 2. OPNsense, and the rest of phase 12, which needs APIs in Port and Gate first
-3. Still open in the plan: `sudo` on pfSense, and whether UniFi switches are in scope (without an answer, SNMP isn't built)
+3. The next release, with SNMP for UniFi switches in it
 
 ## Not proven yet
 
@@ -38,7 +39,7 @@ The security review looked at role checks, secrets, certificates and host keys, 
 - Changes: only against the containers in `dev/`. Before using them for real, try a reservation on a pfSense VM and the description of an unused switch port
 - pfSense: the undo timer and VLANs are not built. They need a throwaway pfSense VM to be proven on first
 - pfSense newer than 2.7.2: changes are refused there, because its source is not published to test against
-- UniFi: the collector has only seen a fake written from the schema
+- UniFi: the collector has only seen a fake written from the schema. Its switches have only been read from `dev/fake-unifi-switch`, which follows recordings of real ones. Where UniFi Network has its SNMP settings differs per version
 - Juniper: the collector has only seen a fake with made-up answers. Open too: that older EX switches announce confirmed commits over NETCONF, their VLAN syntax, and which SSH algorithms they offer
 - TP-Link Easy Smart: that they really have no SNMP or LLDP. No source says either way
 - Agent: it never ran on a physical server. The Windows service is only installed in the CI, against a stand-in for Nexus

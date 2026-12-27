@@ -9,3 +9,4 @@ run.bat text eol=crlf
 dev/fake-pfsense/** text eol=lf
 dev/fake-junos/** text eol=lf
 *.php text eol=lf
+dev/fake-unifi-switch/** text eol=lf

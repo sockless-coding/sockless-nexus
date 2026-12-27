@@ -13,6 +13,7 @@ public sealed class FakeUniFi : FakeHttps
 
     /// <summary>More than anyone asked for is never given, as with the real one.</summary>
     public int PageLimit { get; set; } = 200;
+    public string SwitchIp { get; set; } = "192.0.2.3";
     public string? FailsAt { get; set; }
     public string Version { get; set; } = "10.1.68";
 
@@ -49,7 +50,7 @@ public sealed class FakeUniFi : FakeHttps
             "/sites" => Page(context, [new { id = Site, internalReference = "default", name = "Default" }]),
             $"/sites/{Site}/devices" => Page(context,
             [
-                new { id = Switch, macAddress = "00:00:5e:00:53:11", ipAddress = "192.0.2.3", name = "sw-attic", model = "USW Example 8", state = "ONLINE", supported = true, firmwareVersion = "7.0.1", firmwareUpdatable = false, features = (string[])["switching"], interfaces = (string[])["ports"] },
+                new { id = Switch, macAddress = "00:00:5e:00:53:11", ipAddress = SwitchIp, name = "sw-attic", model = "USW Example 8", state = "ONLINE", supported = true, firmwareVersion = "7.0.1", firmwareUpdatable = false, features = (string[])["switching"], interfaces = (string[])["ports"] },
                 new { id = AccessPoint, macAddress = "00:00:5e:00:53:12", ipAddress = "192.0.2.4", name = "ap-hall", model = "U6 Example", state = "ONLINE", supported = true, firmwareVersion = "6.6.55", firmwareUpdatable = true, features = (string[])["accessPoint"], interfaces = (string[])["ports", "radios"] },
             ]),
             $"/sites/{Site}/devices/{Switch}" => new

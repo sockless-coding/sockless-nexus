@@ -9,6 +9,8 @@
     <ProjectReference Include="../Sockless.Nexus.Protocol/Sockless.Nexus.Protocol.csproj" />
   </ItemGroup>
   <ItemGroup>
+    <!-- Without its build files, which put its names in every file of the project. -->
+    <PackageReference Include="Lextm.SharpSnmpLib" Version="13.0.0" ExcludeAssets="build;buildTransitive" PrivateAssets="build;buildTransitive" />
     <PackageReference Include="MailKit" Version="5.1.1" />
     <PackageReference Include="Microsoft.AspNetCore.Authentication.OpenIdConnect" Version="11.0.1" />
     <PackageReference Include="Microsoft.AspNetCore.Identity.EntityFrameworkCore" Version="11.0.1" />

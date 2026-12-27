@@ -1,4 +1,6 @@
+using System.Collections.Concurrent;
 using System.Globalization;
+using System.Net;
 using System.Text.Json;
 using Sockless.Nexus.Common;
 using Sockless.Nexus.Common.Collection;
@@ -8,12 +10,16 @@ namespace Sockless.Nexus.Integrations.UniFi;
 
 /// <summary>
 /// Devices, ports, networks and clients of UniFi Network, through its official local API. Fields were checked against the published
-/// schema for version 10.1.68. It names the switch or access point of a client, but not the port, and it has no VLANs of ports.
+/// schema for version 10.1.68. It names the switch or access point of a client, but not the port, and it has no VLANs of ports. For
+/// those, <see cref="SwitchTables"/> asks the switches themselves, with a login that UniFi gives to all of them.
 /// </summary>
 public sealed class UniFiCollector : ICollector
 {
     internal const string Base = "proxy/network/integration/v1";
     private const int PageSize = 200;
+    private const string SnmpUser = "snmpUser", SnmpPassword = "snmpPassword";
+
+    public int SnmpPort { get; init; } = 161;
 
     public SourceKind Kind => SourceKind.UniFi;
     public string Label => "UniFi Network";
@@ -22,9 +28,15 @@ public sealed class UniFiCollector : ICollector
     [
         "Open UniFi Network on the console, then Settings, Control Plane, Integrations. In some versions it is found under another name.",
         "Create an API key for Nexus. It is shown once.",
+        "To see what is plugged into which port of your UniFi switches, and their VLANs: turn on SNMPv3 in the system settings of UniFi Network, with a user and a password made for this. Leave versions 1 and 2c off.",
         "Know what that means: the key has the rights of the admin that made it. Nexus only reads until you turn on changes.",
     ];
-    public SourceField[] Fields => [new("key", "API key", Secret: true)];
+    public SourceField[] Fields => 
+    [
+        new("key", "API key", Secret: true),
+        new(SnmpUser, "SNMP user of the switches", "Optional. As entered in UniFi, which gives it to all its switches. Nexus asks each switch directly, over UDP port 161.", IsOptional: true),
+        new(SnmpPassword, "SNMP password", "UniFi uses it to sign and to encrypt. The password itself is never sent.", Secret: true, IsOptional: true),
+    ];
 
     internal static string Key(System.Net.NetworkInformation.PhysicalAddress mac) => "device/" + MacAddress.Format(mac);
 
@@ -38,12 +50,50 @@ public sealed class UniFiCollector : ICollector
         var sites = await ListAsync(http, "/sites", ct);
         if (sites.Count == 0)
             snapshot.Problems.Add("The key sees no site.");
+        Dictionary<string, (string Name, IPAddress Ip)> switches = [];
         foreach (var site in sites)
-            await ReadSiteAsync(http, "/sites/" + Uri.EscapeDataString(site.Text("id") ?? ""), snapshot, ct);
+            await ReadSiteAsync(http, "/sites/" + Uri.EscapeDataString(site.Text("id") ?? ""), snapshot, switches, ct);
+        if (connection[SnmpUser] != "" && switches.Count > 0)
+            await AskSwitchesAsync(connection, switches, snapshot, ct);
         return snapshot;
     }
 
-    private static async Task ReadSiteAsync(PinnedHttp http, string site, Snapshot snapshot, CancellationToken ct)
+    /// <summary>What they say is added to their ports. Models differ in what they know, so one that says nothing is only a remark.</summary>
+    private async Task AskSwitchesAsync(SourceConnection connection, Dictionary<string, (string Name, IPAddress Ip)> switches, Snapshot snapshot, CancellationToken ct)
+    {
+        var answers = new ConcurrentDictionary<string, SwitchTables>();
+        var (silent, problems) = (new ConcurrentBag<string>(), new ConcurrentBag<string>());
+        await Parallel.ForEachAsync(switches, new ParallelOptions { MaxDegreeOfParallelism = 4, CancellationToken = ct }, async (item, limit) =>
+        {
+            try
+            {
+                answers[item.Key] = await SwitchTables.ReadAsync(new(item.Value.Ip, SnmpPort), connection[SnmpUser], connection[SnmpPassword], limit);
+            }
+            catch (SnmpSilentException)
+            {
+                silent.Add(item.Value.Name);
+            }
+            catch (SourceException e)
+            {
+                problems.Add($"{item.Value.Name}: {e.Message}");
+            }
+        });
+        snapshot.Problems.AddRange(problems.Order());
+        if (silent.Count == switches.Count)
+            snapshot.Problems.Add("None of the switches answers over SNMP. Is SNMPv3 turned on in UniFi, and may Nexus reach them on UDP port 161?");
+        else if (!silent.IsEmpty)
+            snapshot.Notes.Add($"No answer over SNMP from {string.Join(", ", silent.Order())}. Some small models don't have it.");
+        if (answers.Where(a => a.Value.IsEmpty).Select(a => switches[a.Key].Name).Order().ToList() is { Count: > 0 } empty)
+            snapshot.Notes.Add($"Over SNMP, {string.Join(", ", empty)} said nothing about ports. Some small models don't.");
+
+        for (var i = 0; i < snapshot.Devices.Count; i++)
+            if (snapshot.Devices[i] is var device && answers.TryGetValue(device.Key, out var tables))
+                snapshot.Devices[i] = device with { Interfaces = [.. device.Interfaces.Select(p => PortNumber(p) is { } number ? tables.AddTo(p, number, device.Vlans) : p)] };
+    }
+
+    private static int? PortNumber(InterfaceFact port) => port.Name is ['P', 'o', 'r', 't', ' ', .. var number] && int.TryParse(number, NumberStyles.None, CultureInfo.InvariantCulture, out var value) ? value : null;
+
+    private static async Task ReadSiteAsync(PinnedHttp http, string site, Snapshot snapshot, Dictionary<string, (string Name, IPAddress Ip)> switches, CancellationToken ct)
     {
         List<VlanFact> vlans = [];
         await TryAsync("Networks", async () =>
@@ -60,6 +110,8 @@ public sealed class UniFiCollector : ICollector
             if (overview.Text("id") is not { } id || MacAddress.Parse(overview.Text("macAddress")) is not { } mac)
                 continue;
             keys[id] = Key(mac);
+            if (overview.Items("features").Any(f => f.GetString() == "switching") && overview.Text("state") == "ONLINE" && Network.ParseAddress(overview.Text("ipAddress")) is { } ip)
+                switches[Key(mac)] = (overview.Text("name") ?? MacAddress.Format(mac), ip);
             var details = overview;
             await TryAsync(overview.Text("name") ?? id, async () => details = await http.GetAsync($"{Base}{site}/devices/{Uri.EscapeDataString(id)}", ct));
             devices.Add((overview, details));
