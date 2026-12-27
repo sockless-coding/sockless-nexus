@@ -22,11 +22,22 @@ public sealed class ChangePasswordModel(UserManager<NexusUser> users, SignInMana
 
     [BindProperty] public PasswordInput Input { get; set; } = new();
 
+    public bool IsExternal { get; private set; }
+
+    public async Task<IActionResult> OnGetAsync()
+    {
+        if (await users.GetUserAsync(User) is not { } user)
+            return Challenge();
+        IsExternal = user.IsExternal;
+        return Page();
+    }
+
     public async Task<IActionResult> OnPostAsync(CancellationToken ct)
     {
         if (await users.GetUserAsync(User) is not { } user)
             return Challenge();
-        if (!ModelState.IsValid)
+        IsExternal = user.IsExternal;
+        if (!ModelState.IsValid || IsExternal)
             return Page();
 
         var result = await users.ChangePasswordAsync(user, Input.Current, Input.New);

@@ -91,6 +91,8 @@ public sealed class DeviceChanger(IServiceScopeFactory scopes, DatabaseStartup d
         var name = user.Identity!.Name;
         if (!user.Can(Capabilities.ChangeDevices) || await db.Users.AsNoTracking().FirstOrDefaultAsync(u => u.UserName == name, ct) is not { } account)
             throw new ChangeRefusedException("You may not change devices.");
+        if (account.IsExternal)
+            throw new ChangeRefusedException("Use a local Admin account to change devices. Nexus can't check the password and second step of an account from your provider.");
         if (!account.TwoFactorEnabled)
             throw new ChangeRefusedException("Turn on two-factor sign-in for your account first. Whoever changes devices needs it.");
         if (await db.Sources.AsNoTracking().FirstOrDefaultAsync(s => s.Id == sourceId, ct) is not { } source || For(source.Kind) is not { } changer || !changer.Can(request))

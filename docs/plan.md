@@ -201,7 +201,7 @@ dev/                     run script, fake vendor APIs, sample data
 | Turn changes on for a source, edit protected paths | no | no | yes |
 | Users, settings, alerts, audit log | no | no | yes |
 
-Exceptions to sign-in: the sign-in pages, first setup (with a one-time code), static files, `/health`, and the agent endpoints, which check the agent's own credential.
+Exceptions to sign-in: the sign-in pages, first setup (with a one-time code), static files, `/health`, the agent endpoints, which check the agent's own credential, and `/api/v1`, which checks the read-only token of a program.
 
 ### Security
 
@@ -523,10 +523,17 @@ Best done right after Phase 7, while the firewall parts are fresh. It can wait o
 
 - [ ] Port: container hosts and their containers. **Needs a read-only inventory API in Port**: its current tokens cover a single stack
 - [ ] Gate: which device serves which site. **Needs a read-only hosts API in Gate**, which has none
-- [ ] Nexus API with read-only tokens, so Gate and Port can show a device's name for an address
-- [ ] Template for Nexus in Port, as for Gate; OpenID Connect sign-in
+- [x] Nexus API with read-only tokens, so Gate and Port can show a device's name for an address
+- [x] OpenID Connect sign-in
+- [ ] Template for Nexus in Port, as for Gate
 
 Each API is work in its own repository, following that repository's rules.
+
+**Status: what belongs in this repository is built.** The rest starts in Port and Gate. Notes:
+
+- The API has one address, `/api/v1/devices`, with a filter for an IP or MAC address. A token only opens that, and only a hash of it is stored.
+- OpenID Connect works as in Gate: the provider decides the role at each sign-in, and an account there never opens a local one with the same name.
+- An account from a provider can't change devices, whatever its role: Nexus can't check its password or second step.
 
 ### Phase 13: Release
 

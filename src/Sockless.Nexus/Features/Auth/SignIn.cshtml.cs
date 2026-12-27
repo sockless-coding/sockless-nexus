@@ -4,13 +4,14 @@ using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.RazorPages;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Options;
 using Sockless.Nexus.Common;
 using Sockless.Nexus.Domain;
 
 namespace Sockless.Nexus.Features.Auth;
 
 [AllowAnonymous]
-public sealed class SignInModel(SignInManager<NexusUser> signIn, NexusDbContext db) : PageModel
+public sealed class SignInModel(SignInManager<NexusUser> signIn, NexusDbContext db, IOptions<NexusOptions> options) : PageModel
 {
     public sealed class SignInInput
     {
@@ -24,8 +25,16 @@ public sealed class SignInModel(SignInManager<NexusUser> signIn, NexusDbContext 
     [BindProperty] public SignInInput Input { get; set; } = new();
     [BindProperty(SupportsGet = true)] public string? ReturnUrl { get; set; }
 
-    public async Task<IActionResult> OnGetAsync(CancellationToken ct) =>
-        await db.Users.AnyAsync(ct) ? Page() : Redirect("/setup");
+    public OidcOptions Oidc => options.Value.Oidc;
+
+    public async Task<IActionResult> OnGetAsync(string? problem, CancellationToken ct)
+    {
+        if (!await db.Users.AnyAsync(ct))
+            return Redirect("/setup");
+        if (Oidc.IsOn && ExternalAccounts.Describe(problem, Oidc.Label) is { } message)
+            ModelState.AddModelError("", message);
+        return Page();
+    }
 
     public async Task<IActionResult> OnPostAsync(CancellationToken ct)
     {
@@ -33,7 +42,7 @@ public sealed class SignInModel(SignInManager<NexusUser> signIn, NexusDbContext 
             return Page();
 
         var user = await signIn.UserManager.FindByNameAsync(Input.UserName.Trim());
-        if (user is not null)
+        if (user is { IsExternal: false })
         {
             var result = await signIn.PasswordSignInAsync(user, Input.Password, isPersistent: false, lockoutOnFailure: true);
             if (result.IsLockedOut)
