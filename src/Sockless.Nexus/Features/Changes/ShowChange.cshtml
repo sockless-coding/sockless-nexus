@@ -11,7 +11,7 @@
         <p class="callout" role="status" hx-get="/changes/@change.Id" hx-trigger="every 2s" hx-push-url="false">The change is being made and checked. This page shows the result as soon as there is one.</p>
         break;
     case ChangeOutcome.Applied:
-        <p class="callout success" role="status">The change was made, and reading it back showed that it is right. @change.Message</p>
+        <p class="callout success" role="status">@(change.Request.IsAction ? "It was asked for, and accepted." : "The change was made, and reading it back showed that it is right.") @change.Message</p>
         break;
     case ChangeOutcome.Undone:
         <p class="callout warning" role="status">The change was taken back. @change.Message</p>
@@ -20,7 +20,7 @@
         <p class="callout danger" role="status">@change.Message</p>
         break;
     case ChangeOutcome.Unknown:
-        <p class="callout warning" role="status">Nobody knows yet whether the change was made. @change.Message Nexus reads the settings again as soon as it can, and doesn't repeat the change by itself.</p>
+        <p class="callout warning" role="status">@if (change.Request.IsAction) { <text>Nobody knows whether it happened. @change.Message Nexus can't find out either, and doesn't repeat it by itself. Look at the device.</text> } else { <text>Nobody knows yet whether the change was made. @change.Message Nexus reads the settings again as soon as it can, and doesn't repeat the change by itself.</text> }</p>
         break;
 }
 <section class="card">
@@ -41,7 +41,7 @@
 </section>
 @if (change.Outcome == ChangeOutcome.Proposed)
 {
-    if (Model.Safety is not null) { <p class="callout">If something goes wrong: @Model.Safety</p> }
+    if (Model.Safety is not null) { <p class="callout">@(change.Request.IsAction ? "This can't be undone or stopped once it is asked for." : "If something goes wrong: " + Model.Safety)</p> }
     if (Model.MayConfirm)
     {
         <form method="post" class="card">
@@ -53,7 +53,7 @@
 }
 @if (canChange && change is { SourceId: not null, DeviceId: not null })
 {
-    if (change.Outcome == ChangeOutcome.Applied) { <form method="post"><button class="btn" type="submit" asp-page-handler="Undo">Preview undoing it</button></form> }
-    if (change.Outcome is ChangeOutcome.Failed or ChangeOutcome.Undone) { <form method="post"><button class="btn" type="submit" asp-page-handler="Again">Make a new preview</button></form> }
+    if (change is { Outcome: ChangeOutcome.Applied, Undo: not null }) { <form method="post"><button class="btn" type="submit" asp-page-handler="Undo">Preview undoing it</button></form> }
+    if (change.Outcome is ChangeOutcome.Failed or ChangeOutcome.Undone || (change.Outcome == ChangeOutcome.Unknown && change.Request.IsAction)) { <form method="post"><button class="btn" type="submit" asp-page-handler="Again">Make a new preview</button></form> }
 }
 @if (change.UndoOf is { } undone) { <p class="secondary">This takes back <a href="/changes/@undone">an earlier change</a>.</p> }

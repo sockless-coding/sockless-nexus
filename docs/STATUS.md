@@ -12,10 +12,11 @@ Last updated: 2026-12-27. Read this first when picking the work up again, and up
 - Phase 4: Juniper EX over NETCONF, UniFi, and ports with VLANs and power, also entered by hand
 - Phase 5: what is plugged in where, port layouts, topology page and protected paths
 - Phase 6: changing devices with preview, confirmation, read-back and undo: pfSense reservations, and description, state and VLANs of Juniper ports
+- Phase 7: restart and power-cycle through UniFi, start, shut down, name and tag in Proxmox, add VLANs, and a guided list for a new VLAN. Not the firewall part of it
 
 ## Next
 
-1. Phase 7: changing the rest (UniFi, Proxmox, VLANs)
+1. Phase 8: racks
 2. Still open in the plan: `sudo` on pfSense, and whether UniFi switches are in scope (without an answer, SNMP isn't built)
 
 ## Not proven yet
@@ -25,6 +26,7 @@ Last updated: 2026-12-27. Read this first when picking the work up again, and up
 - Proxmox: the collector has only seen the fake in `dev/Sockless.Nexus.Fakes`
 - pfSense: the scripts run against its real PHP code in a container, but never on a real firewall. Open: `sudo` there, what can be read without it, and the undo timer
 - Changes: only against the containers in `dev/`. Before using them for real, try a reservation on a pfSense VM and the description of an unused switch port
+- pfSense: the undo timer and VLANs are not built. They need a throwaway pfSense VM to be proven on first
 - pfSense newer than 2.7.2: changes are refused there, because its source is not published to test against
 - UniFi: the collector has only seen a fake written from the schema
 - Juniper: the collector has only seen a fake with made-up answers. Open too: that older EX switches announce confirmed commits over NETCONF, their VLAN syntax, and which SSH algorithms they offer

@@ -42,6 +42,7 @@ public sealed class JuniperChangeTests(JunosFixture fixture)
             (new SetPortVlans("ge-0/0/10", 20, []), "Untagged VLAN: 10 main > 20 iot; Tagged VLANs:  > "),
             (new SetPortVlans("ge-0/0/10", 10, [20, 30]), "Untagged VLAN: 10 main > 10 main; Tagged VLANs:  > 20 iot, 30 guests"),
             (new SetPortVlans("ge-0/0/0", 20, []), "Untagged VLAN: 10 main > 20 iot; Tagged VLANs: 20 iot > "),
+            (new SetVlan("sw", 40, "lab"), "VLAN 40:  > lab"),
             (new SetPortVlans("ge-0/0/2", null, [30]), "Untagged VLAN:  > ; Tagged VLANs:  > 30 guests"),
         ];
         foreach (var (request, expected) in changes)
@@ -49,9 +50,14 @@ public sealed class JuniperChangeTests(JunosFixture fixture)
             var plan = await MakeAsync(connection, request);
             Assert.Equal(expected, Show(plan));
             Assert.False(plan.IsDone);
-            await MakeAsync(connection, plan.Undo);
-            Assert.True((await Changer.PlanAsync(connection, plan.Undo, Ct)).IsDone);
+            await MakeAsync(connection, plan.Undo!);
+            Assert.True((await Changer.PlanAsync(connection, plan.Undo!, Ct)).IsDone);
         }
+        Task<string> RefusedAsync(SetVlan change) => MessageAsync(() => Changer.PlanAsync(connection, change, Ct));
+        Assert.Contains("It is called guests", await RefusedAsync(new("sw", 30, "lab")));
+        Assert.Contains("another number", await RefusedAsync(new("sw", 40, "guests")));
+        Assert.Contains("still used", await RefusedAsync(new("sw", 20, null)));
+        Assert.Contains("starts with a letter", await RefusedAsync(new("sw", 40, "a b")));
         // A port without its own mode is now one in access mode, which is the same.
         Assert.Equal(original, Normal(await junos.RunAsync("cat /state/running.xml")));
         Assert.DoesNotContain("commit\ncommit confirmed", await junos.RunAsync("head -8 /state/log"));

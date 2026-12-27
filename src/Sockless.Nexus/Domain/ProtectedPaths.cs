@@ -17,6 +17,18 @@ public sealed class ProtectedPaths
     public Dictionary<Guid, string> Devices { get; } = [];
     public bool KnowsNexus { get; }
 
+    /// <summary>What lies between: "on the way from Nexus to the switch". Not the two ends themselves.</summary>
+    public Dictionary<Guid, string> Between { get; } = [];
+
+    /// <summary>The part of <see cref="Gaps"/> where the whole way is unknown, and not only a port of it.</summary>
+    public List<string> UnknownWays { get; } = [];
+
+    /// <summary>Protected ports with more behind them than one access point.</summary>
+    private readonly HashSet<Guid> _shared = [];
+
+    /// <summary>Only an access point needs this port. Without power for a moment, it comes back by itself.</summary>
+    public bool LeadsOnlyToAccessPoint(Guid port) => _ports.ContainsKey(port) && !_shared.Contains(port);
+
     /// <summary>What is not known about the paths. As long as there is anything, a change could still hit one.</summary>
     public List<string> Gaps { get; } = [];
 
@@ -34,11 +46,11 @@ public sealed class ProtectedPaths
             Gaps.Add("It is not known where Nexus runs.");
 
         foreach (var port in protections.Where(p => p.InterfaceId is not null))
-            Add(_ports, port.InterfaceId!.Value, "Protected by an Admin");
+            AddPort(port.InterfaceId!.Value, "Protected by an Admin");
         foreach (var connection in topology.Connections.Where(c => IsBackbone(c.Device) && IsBackbone(c.Uplink)))
             foreach (var end in (LinkEnd[])[connection.Device, connection.Uplink])
                 if (end.InterfaceId is { } port)
-                    Add(_ports, port, "Leads to " + byId[connection.OtherEnd(end.DeviceId).DeviceId].Name);
+                    AddPort(port, "Leads to " + byId[connection.OtherEnd(end.DeviceId).DeviceId].Name);
 
         foreach (var start in starts)
         {
@@ -48,14 +60,17 @@ public sealed class ProtectedPaths
             {
                 if (topology.Path(start.DeviceId, target.Id) is not { } path)
                 {
-                    Gaps.Add($"The way from {name} to {target.Name} is not known.");
+                    UnknownWays.Add($"The way from {name} to {target.Name} is not known.");
                     continue;
                 }
+                foreach (var id in path.SelectMany(c => (Guid[])[c.Device.DeviceId, c.Uplink.DeviceId]).Where(id => id != topology.HostOf(start.DeviceId) && id != topology.HostOf(target.Id)))
+                    Between.TryAdd(id, $"on the way from {name} to {target.Name}");
                 foreach (var connection in path)
                 {
+                    var isLast = connection == path[^1] && target.Kind == DeviceKind.AccessPoint;
                     foreach (var end in (LinkEnd[])[connection.Device, connection.Uplink])
                         if (end.InterfaceId is { } port)
-                            Add(_ports, port, $"On the way from {name} to {target.Name}");
+                            AddPort(port, $"On the way from {name} to {target.Name}", isShared: !isLast);
                         else if (!connection.IsWireless && byId[end.DeviceId].Kind == DeviceKind.Switch)
                             Gaps.Add($"{byId[end.DeviceId].Name} is on the way from {name} to {target.Name}, but not on which port.");
                 }
@@ -64,7 +79,15 @@ public sealed class ProtectedPaths
         foreach (var id in managed)
             if (byId.TryGetValue(id, out var target))
                 Vlan(target, target.Name);
-        Gaps = [.. Gaps.Distinct()];
+        UnknownWays = [.. UnknownWays.Distinct()];
+        Gaps = [.. Gaps.Concat(UnknownWays).Distinct()];
+
+        void AddPort(Guid port, string reason, bool isShared = true)
+        {
+            Add(_ports, port, reason);
+            if (isShared)
+                _shared.Add(port);
+        }
 
         bool IsBackbone(LinkEnd end) => byId.GetValueOrDefault(end.DeviceId)?.Kind is DeviceKind.Switch or DeviceKind.Router;
 

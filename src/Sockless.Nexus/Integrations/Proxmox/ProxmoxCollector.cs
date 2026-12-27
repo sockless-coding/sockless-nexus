@@ -12,6 +12,8 @@ namespace Sockless.Nexus.Integrations.Proxmox;
 /// </summary>
 public sealed class ProxmoxCollector : ICollector
 {
+    internal const string ChangeToken = "changeToken", ChangeSecret = "changeSecret";
+
     public SourceKind Kind => SourceKind.Proxmox;
     public string Label => "Proxmox VE";
     public string AddressHint => "pve.example.com. Port 8006 is used when there is none. One node of a cluster is enough.";
@@ -22,7 +24,8 @@ public sealed class ProxmoxCollector : ICollector
         "Give the token the role PVEAuditor on the path /, with propagate.",
         "To read the addresses inside virtual machines, also give it a role with VM.GuestAgent.Audit (Proxmox VE 9) or VM.Monitor (8).",
     ];
-    public SourceField[] Fields => [new("token", "Token ID", "As Proxmox shows it: nexus@pve!inventory"), new("secret", "Token secret", Secret: true)];
+    public SourceField[] Fields => [new("token", "Token ID", "As Proxmox shows it: nexus@pve!inventory"), new("secret", "Token secret", Secret: true),
+        new(ChangeToken, "Token for changes, ID", "Only when Nexus may change machines. Leave both empty otherwise. Collecting never uses it.", ForChanges: true), new(ChangeSecret, "Token for changes, secret", Secret: true, ForChanges: true)];
 
     public string? ParseAddress(string text) => PinnedHttp.ParseAddress(text, 8006);
 
@@ -102,6 +105,24 @@ public sealed class ProxmoxCollector : ICollector
         }
 
         var running = guest.Text("status") == "running";
+        var (interfaces, systemId) = (Interfaces(config), SystemId(type, config));
+        if (running && interfaces.Count > 0 && (type == "lxc" || Options(config.Text("agent")) is var agent && (agent.ContainsKey("1") || agent.GetValueOrDefault("enabled") == "1")))
+            await ReadAddressesAsync(path, type, interfaces, get);
+
+        return new(Key(type, $"{id}", config))
+        {
+            IsWhole = true, Name = name, Kind = type == "qemu" ? DeviceKind.VirtualMachine : DeviceKind.Container, SystemId = systemId, ParentKey = "node/" + node, Interfaces = interfaces,
+            IsRunning = guest.Text("status") switch { "running" => true, "stopped" => false, _ => null }, Tags = Tags(config.Text("tags")),
+        };
+    }
+
+    /// <summary>A number is given out again after a machine is deleted. With its own id in the key, the next one is another device.</summary>
+    internal static string Key(string type, string id, JsonElement config) => $"{type}/{id}/{SystemId(type, config)?.ToString() ?? (Interfaces(config) is [var first, ..] ? MacAddress.Format(first.Mac!) : "")}";
+    private static Guid? SystemId(string type, JsonElement config) => type == "qemu" && Guid.TryParse(Options(config.Text("smbios1")).GetValueOrDefault("uuid"), out var uuid) ? uuid : null;
+    internal static List<string> Tags(string? text) => [.. (text ?? "").Split([';', ',', ' '], StringSplitOptions.RemoveEmptyEntries).Distinct().Order(StringComparer.Ordinal)];
+
+    private static List<InterfaceFact> Interfaces(JsonElement config)
+    {
         List<InterfaceFact> interfaces = [];
         foreach (var property in config.EnumerateObject().Where(p => p.Name.StartsWith("net", StringComparison.Ordinal) && int.TryParse(p.Name.AsSpan(3), out _)).OrderBy(p => int.Parse(p.Name.AsSpan(3))))
         {
@@ -111,15 +132,7 @@ public sealed class ProxmoxCollector : ICollector
                 interfaces.Add(new(options.GetValueOrDefault("name", property.Name)) { Mac = mac, MacIsAssigned = true, Kind = InterfaceKind.Virtual });
         }
 
-        Guid? systemId = type == "qemu" && Guid.TryParse(Options(config.Text("smbios1")).GetValueOrDefault("uuid"), out var uuid) ? uuid : null;
-        if (running && interfaces.Count > 0 && (type == "lxc" || Options(config.Text("agent")) is var agent && (agent.ContainsKey("1") || agent.GetValueOrDefault("enabled") == "1")))
-            await ReadAddressesAsync(path, type, interfaces, get);
-
-        // A number is given out again after a machine is deleted. With its own id in the key, the next one is another device.
-        return new($"{type}/{id}/{systemId?.ToString() ?? (interfaces.Count > 0 ? MacAddress.Format(interfaces[0].Mac!) : "")}")
-        {
-            IsWhole = true, Name = name, Kind = type == "qemu" ? DeviceKind.VirtualMachine : DeviceKind.Container, SystemId = systemId, ParentKey = "node/" + node, Interfaces = interfaces,
-        };
+        return interfaces;
     }
 
     /// <summary>Extra. Not every machine runs the guest agent, and one that doesn't answer is no reason to call the snapshot incomplete.</summary>

@@ -20,7 +20,12 @@ public sealed class CollectionRunner(IServiceScopeFactory scopes, DatabaseStartu
 
     public ICollector For(SourceKind kind) => collectors.Single(c => c.Kind == kind);
 
-    public Task<Snapshot> ReadAsync(Source source, CancellationToken ct) => For(source.Kind).CollectAsync(new(source.Address, vault.Reveal(source.Fields), source.Pin), ct);
+    public Task<Snapshot> ReadAsync(Source source, CancellationToken ct)
+    {
+        var collector = For(source.Kind);
+        var fields = vault.Reveal(source.Fields).Where(f => !Array.Exists(collector.Fields, x => x.Name == f.Key && x.ForChanges)).ToDictionary();
+        return collector.CollectAsync(new(source.Address, fields, source.Pin), ct);
+    }
 
     protected override async Task ExecuteAsync(CancellationToken ct)
     {

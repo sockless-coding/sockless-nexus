@@ -43,11 +43,11 @@ public sealed class PfSenseChangeTests(PfSenseFixture fixture)
         Assert.Contains("192.0.2.11", await pfsense.RunAsync("cat /var/dhcpd/etc/dhcpd.conf")); // and the server has it
 
         var moved = await MakeAsync(changer, connection, new SetReservation(Laptop, "192.0.2.12", new("192.0.2.12", null, null)));
-        await MakeAsync(changer, connection, moved.Undo);
+        await MakeAsync(changer, connection, moved.Undo!);
         Assert.Equal(made.Values.Select(v => v.After), (await changer.PlanAsync(connection, new SetReservation(Laptop, "192.0.2.11", null), Ct)).Values.Select(v => v.Now));
-        await MakeAsync(changer, connection, made.Undo);
+        await MakeAsync(changer, connection, made.Undo!);
         var removed = await MakeAsync(changer, connection, new SetReservation(Nas, "192.0.2.10", null));
-        await MakeAsync(changer, connection, removed.Undo);
+        await MakeAsync(changer, connection, removed.Undo!);
 
         // The same as at the start, apart from how it is written.
         Assert.Equal(Words(before), Words(await pfsense.RunAsync("grep -A40 '<dhcpd>' /cf/conf/config.xml")));

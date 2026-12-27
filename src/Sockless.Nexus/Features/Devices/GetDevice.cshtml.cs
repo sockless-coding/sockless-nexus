@@ -53,8 +53,10 @@ public sealed partial class GetDeviceModel(NexusDbContext db, TopologyReader top
     /// <summary>What Nexus changed here lately.</summary>
     public List<Change> Changes { get; private set; } = [];
     public bool CanReserve { get; private set; }
-    private HashSet<Guid> _portSources = [];
-    public bool CanChange(NetworkInterface port) => port.SourceId is { } source && _portSources.Contains(source);
+    public bool CanChangeGuest { get; private set; }
+    public bool CanRestart { get; private set; }
+    private HashSet<Guid> _portSources = [], _powerSources = [];
+    public bool CanChange(NetworkInterface port) => port.SourceId is { } source && (_portSources.Contains(source) || (port.Poe is Poe.On or Poe.Delivering && _powerSources.Contains(source)));
 
     private Dictionary<int, string> _vlans = [];
     public string Vlan(int id) => _vlans.TryGetValue(id, out var name) ? $"{id} {name}" : $"{id}";
@@ -79,6 +81,9 @@ public sealed partial class GetDeviceModel(NexusDbContext db, TopologyReader top
         if (User.Can(Capabilities.ChangeDevices))
         {
             CanReserve = Device.Interfaces.Exists(i => i.Mac is not null) && changer.Able(sources.Values, new SetReservation("", "", null)).Any();
+            _powerSources = [.. changer.Able(sources.Values, new PowerCyclePort("", "")).Select(s => s.Id)];
+            CanChangeGuest = changer.Find(sources.Values, Topology.Records, Id, key => new SetGuestPower(key, true)) is not null;
+            CanRestart = Device.Kind == DeviceKind.AccessPoint && changer.Find(sources.Values, Topology.Records, Id, key => new RestartAccessPoint(key)) is not null;
             _portSources = [.. changer.Able(sources.Values, new SetPortDescription("", null)).Select(s => s.Id)];
         }
         // The names that the device itself uses, then those of the networks.

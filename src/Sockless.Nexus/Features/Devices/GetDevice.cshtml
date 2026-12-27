@@ -5,7 +5,11 @@
 <p class="breadcrumbs"><a href="/devices">Devices</a> / @device.Name</p>
 <div class="page-header">
     <div><h1>@device.Name</h1><p>@device.Kind.Label() <partial name="/Features/Devices/_Status.cshtml" model="device.Status" /></p></div>
-    @if (canEdit) { <a class="btn" href="/devices/@device.Id/edit">Edit</a> }
+    <div class="actions">
+        @if (Model.CanChangeGuest) { <a class="btn" href="/devices/@device.Id/machine">Change machine</a> }
+        @if (Model.CanRestart) { <a class="btn" href="/devices/@device.Id/restart">Restart</a> }
+        @if (canEdit) { <a class="btn" href="/devices/@device.Id/edit">Edit</a> }
+    </div>
 </div>
 <section class="card">
     <dl>
@@ -101,7 +105,7 @@
                 var facts = record.Facts;
                 <tr>
                     <td>@source.Name @if (record.Pinned) { <span class="badge">Decided by hand</span> }</td>
-                    <td>@string.Join(", ", new[] { facts.Name, facts.Kind?.Label().ToLowerInvariant(), facts.Manufacturer, facts.Model, facts.SerialNumber is null ? null : "serial number " + facts.SerialNumber, facts.Software }.OfType<string>())
+                    <td>@string.Join(", ", new[] { facts.Name, facts.Kind?.Label().ToLowerInvariant(), facts.Manufacturer, facts.Model, facts.SerialNumber is null ? null : "serial number " + facts.SerialNumber, facts.Software, facts.IsRunning switch { true => "running", false => "shut down", _ => null }, facts.Tags.Count == 0 ? null : "tags " + string.Join(" ", facts.Tags) }.OfType<string>())
                         <div class="mono secondary">@string.Join(" ", facts.Interfaces.Where(i => i.Mac is not null).Select(i => MacAddress.Format(i.Mac!)))</div></td>
                     <td class="mono">@Labels.Time(record.LastSeenAt) @if (record.MissingSince is not null) { <span class="badge warning">No longer listed</span> }</td>
                     <td class="row-actions">@if (canEdit && Model.Records.Count > 1) { <form method="post" action="/devices/@device.Id/merge?handler=Split" asp-antiforgery="true"><input type="hidden" name="record" value="@record.Id"><button class="btn" type="submit" aria-label="@source.Name means another device">Another device</button></form> }</td>

@@ -134,6 +134,15 @@ public sealed class CollectionTests(PostgresFixture postgres) : IAsyncDisposable
         Assert.DoesNotContain(FakeProxmox.Secret, (await QueryAsync(db => db.Sources.SingleAsync(Ct))).Fields);
         Assert.DoesNotContain(await QueryAsync(db => db.Audit.ToListAsync(Ct)), a => a.After?.Contains(FakeProxmox.Secret) == true);
 
+        // The token for changes is given whole or not at all, and collecting never gets it.
+        var form = Form(_proxmox.Address, "");
+        form["Input.Fields[changeToken]"] = FakeProxmox.ChangeToken;
+        Assert.Contains("This is needed", await (await admin.SubmitAsync(url + "/edit", form)).TextAsync());
+        form["Input.Fields[changeSecret]"] = FakeProxmox.ChangeSecret;
+        Assert.Equal(HttpStatusCode.Redirect, (await admin.SubmitAsync(url + "/edit", form)).StatusCode);
+        var vault = _app.Services.GetRequiredService<SecretVault>();
+        Assert.Equal(["changeSecret", "changeToken", "secret", "token"], vault.Reveal((await QueryAsync(db => db.Sources.SingleAsync(Ct))).Fields).Keys.Order());
+
         // Same address: the stored one stays. Another address: it has to be entered again.
         Assert.Equal(HttpStatusCode.Redirect, (await admin.SubmitAsync(url + "/edit", Form(_proxmox.Address, ""))).StatusCode);
         Assert.Contains("Enter it again", await (await admin.SubmitAsync(url + "/edit", Form("https://192.0.2.99", ""))).TextAsync());

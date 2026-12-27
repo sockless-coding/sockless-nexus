@@ -80,7 +80,7 @@ public sealed class AppTests(PostgresFixture postgres) : IAsyncDisposable
         await _app.ReadyAsync();
         var browser = _app.Browser();
         foreach (var url in (string[])["/", "/overview", "/users", "/users/new", "/audit", "/account/password", "/account/two-factor", "/access-denied",
-            "/devices", "/devices/new", "/devices/import", "/devices/export", "/networks", "/networks/new", "/locations", "/locations/new", "/topology", "/protection", "/changes", "/review", "/sources", "/sources/new/Proxmox", "/sources/new/UniFi", "/sources/new/Juniper"])
+            "/devices", "/devices/new", "/devices/import", "/devices/export", "/networks", "/networks/new", "/networks/vlan", "/locations", "/locations/new", "/topology", "/protection", "/changes", "/review", "/sources", "/sources/new/Proxmox", "/sources/new/UniFi", "/sources/new/Juniper"])
         {
             var response = await browser.GetAsync(url, Ct);
             Assert.Equal((url, "/sign-in"), (url, response.Headers.Location?.AbsolutePath));
