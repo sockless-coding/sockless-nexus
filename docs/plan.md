@@ -1,0 +1,483 @@
+# Sockless Nexus: plan
+
+Status: 2026-12-27. Phase 0 is built.
+
+Read [STATUS.md](STATUS.md) first when picking the work up. This file holds the design and the phases.
+
+## Goal
+
+One place that knows every device in the home lab: what it is, what it is connected to, where it stands, and whether it is still there. It fills itself from the systems that already know (firewalls, switches, access points, Proxmox) and from agents, and lets people add what no system knows, such as rack positions, rooms, serial numbers and notes. It can also change settings on those systems, one previewed and confirmed change at a time.
+
+It is part of the suite with [Sockless Gate](https://github.com/sockless-coding/sockless-gate) (reverse proxy and firewall) and [Sockless Port](https://github.com/sockless-coding/sockless-port) (containers).
+
+**Out of scope:** metrics and graphs over time (Prometheus, LibreNMS), log collection, container management (Port), routes and WAF (Gate), and several tenants.
+
+## Decisions
+
+### Given
+
+- ASP.NET Core, C# 15, .NET 11, in vertical slices.
+- Deployed as a Docker container, with agents that collect device information.
+- The UI follows `sockless-guidelines`: Sockless theme, **Workshop** variant, **web app** surface.
+- Sources: pfSense, UniFi, Proxmox, Juniper EX switches of the older generation, and TP-Link Easy Smart switches.
+- Where an agent can run, the agent collects. Everywhere else Nexus signs in to the device with a **dedicated Nexus account**, pfSense included.
+- pfSense is reached over **SSH**. The unofficial REST API package is not installed.
+- Nexus can **configure devices**, not only read them.
+- OPNsense is considered: the design leaves room for it, and it has a phase of its own.
+- Rack inventory and floor maps.
+
+### Proposed
+
+These are defaults, chosen so work can start. The [open questions](#open-questions) name the ones worth confirming first.
+
+| Concern | Choice | Why |
+|---|---|---|
+| Structure | One web project with `Features/`, `Integrations/`, `Domain/`, `Common/`, plus a small agent project | Same as Gate, which already uses vertical slices |
+| UI | Razor Pages rooted at `Features/`, htmx, plain CSS on the Workshop tokens | Same as Gate. Page and handler sit together in the slice, and no CSS build is needed |
+| Database | PostgreSQL through EF Core | Same as Gate. Has native `inet`, `cidr` and `macaddr` types, and collectors write while people read |
+| Sign-in | ASP.NET Core Identity, roles Viewer, Operator and Admin; OpenID Connect later | Same roles as Gate |
+| Source of truth | The device. Nexus makes single changes when asked, and never enforces a wanted state | Changes made in a device's own UI stay valid, and Nexus can't undo them behind someone's back |
+| Changes | A fixed list of typed changes per vendor. No command box, no scripts from the UI | Each can be checked, previewed, tested and undone |
+| Who may change devices | Admin only at first, and off per source until an Admin turns it on | Reading is useful long before changing is trusted |
+| SSH and NETCONF | SSH.NET, with a thin NETCONF client of our own if its built-in one falls short | One library for pfSense and Juniper |
+| Agent direction | The agent calls Nexus over HTTPS, never the other way | Works across VLANs without opening ports on hosts. Nexus only needs reports, not a tunnel like Port's |
+| Agent form | One Native AOT binary: a systemd service, a Windows service, or a container | In a container it sees little of the host's hardware, so the container form is mainly for scanning a network |
+| Tests | xUnit v3 on Microsoft.Testing.Platform, with a throwaway PostgreSQL | Same as Gate |
+| Releases | GitHub workflow, `year.month.revision`, images on ghcr.io | Same as the siblings |
+
+## How it works
+
+```
+ pfSense ─┐ SSH
+ UniFi   ─┤ API                 ┌──────────────── sockless-nexus ────────────────┐
+ Omada   ─┼────────────────────▶│ Integrations ─▶ Snapshot ─▶ Reconcile ─▶ Devices│◀── browser
+ Proxmox ─┘                     │                    ▲            │               │    (through Gate)
+ Juniper ─── NETCONF ──────────▶│                    │            │               │
+ switches ── SNMP ─────────────▶│                    │            └─▶ Events      │
+ Gate, Port ── API ────────────▶│              agent reports        and alerts    │
+                                └────────────────────▲───────────────│────────────┘
+ agents (hosts, other VLANs) ───── HTTPS, outbound ──┘               ▼ PostgreSQL
+```
+
+1. A **source** (a collector or an agent) produces a **snapshot**: everything it can see now, in one shared vocabulary.
+2. The snapshot is stored as that source's records. A source only ever writes its own records.
+3. **Reconciliation** matches records to devices, using rules that are the same for every source.
+4. The device page shows the merged result, and says which source each value came from.
+
+Changes go the other way, through one path: see [Changing devices](#changing-devices).
+
+### Rules that must not be broken
+
+These go in `AGENTS.md` too.
+
+1. **What a person entered is never overwritten by a source.** Discovered and entered values are stored apart. An entered value wins on display, and the discovered one stays visible next to it.
+2. **A failed or partial collection never makes a device disappear.** Only a complete snapshot can say something is missing. An error, a timeout or an unread page of results means "unknown".
+3. **Sources never delete devices.** A device not seen for a while becomes *Missing*. Only a person retires or deletes it.
+4. **An IP address never identifies a device.** It is a property that changes.
+5. **When matching is ambiguous, ask.** It goes to a review list. A wrong merge is much harder to undo than a duplicate.
+6. **Collecting never changes anything.** Reading and changing are separate interfaces in the code. A collector can't reach the changing one.
+7. **Secrets are encrypted, never shown again, never logged**, and only sent to the address they were entered for.
+8. **TLS verification is never switched off.** Home lab devices have self-signed certificates: show the fingerprint on first connection, let an Admin accept it, and pin it. The same goes for SSH host keys. A changed certificate or key stops all contact and raises an alert.
+9. **Every endpoint needs a signed-in user with a suitable role**, unless this document lists it as an exception. The server enforces it.
+10. **A device is only changed through `Common/DeviceChange`**, after a person has seen the preview and confirmed it. Never from a schedule, a collector, reconciliation or an agent.
+11. **Values never become part of a command.** They are checked, then passed as data (standard input, XML or JSON), not put into a shell line or script text.
+12. **Never change what isn't understood.** An unknown firmware version, or a setting that is no longer what the preview showed, stops the change.
+
+### Changing devices
+
+Every change follows the same steps, whatever the vendor:
+
+1. **Ask.** A form in the slice makes a typed change, such as "reserve this address" or "put port 7 in VLAN 20".
+2. **Check.** Is the version supported, is the source open for changes, and does it break a protection below?
+3. **Preview.** Read the live state, and show what will differ and what is affected ("port 7: `nas-1` is connected").
+4. **Confirm.** Names the device and the change. Risky ones ask for the password again.
+5. **Read again.** If the live state differs from the preview, stop and show a new one.
+6. **Save the old state**, then apply, one change at a time per device.
+7. **Verify.** Connect anew, read back, compare. On failure, undo.
+8. **Record** the change, the before and after without secrets, and the outcome in the audit log.
+
+**Not cutting off the branch we sit on.** The worst mistake is a change that cuts Nexus, or you, off from the device:
+
+- Nexus works out its own path to each device (management address, VLAN, uplinks) from the topology and marks it *protected*. An Admin can add to it, such as the port of their own PC. Changes to something protected are refused at first. When the topology isn't known, uplinks have to be marked by hand before changes can be turned on.
+- Risky changes need an **undo that the device does by itself**, because Nexus may no longer reach it:
+
+| Device | Undo by the device itself |
+|---|---|
+| Juniper | Built in: `commit confirmed` rolls back unless it is confirmed in time (10 minutes by default). Used for every change |
+| pfSense | Not built in for this. Plan: before a risky change, start a timer on the firewall that puts the saved configuration back unless Nexus cancels it. To be proven on a test VM |
+| OPNsense | Not found in the current API reference. Check, or use the same kind of timer |
+| UniFi, Proxmox | Nothing known. Only changes that can't cut the path are offered |
+
+- "Outcome unknown" is a result of its own. When the connection drops halfway, Nexus says so, reads again when it can, and never repeats the change by itself.
+
+**What can be changed**, in the order it is worth building:
+
+| Change | Where | Risk |
+|---|---|---|
+| Port description | Juniper | Low |
+| DHCP reservation, DNS name for a host | pfSense, OPNsense | Low |
+| Power-cycle a PoE port, restart an access point | UniFi | Low to medium |
+| Start, stop, name and tag a VM | Proxmox | Medium |
+| Turn a port on or off, VLANs of a port | Juniper | High |
+| New VLAN across firewall and switches | All of them together | High. Several devices can't change as one, so this is a guided list of single changes. What has to be done by hand on the TP-Link is a step in it |
+
+**Left out for now:** firewall rules, NAT, VPN and routing, firmware updates, and passwords on devices. The firewall's own UI does these better, and a mistake there is the most expensive.
+
+### Identity: which records are the same device
+
+This is the hardest part of the project, so it is built and tested before the second source arrives.
+
+| Strength | Key | Note |
+|---|---|---|
+| Strong | Agent id, SMBIOS UUID, serial number with manufacturer | Ignore known filler values ("To Be Filled By O.E.M.", all zeros or all F) |
+| Strong | The source's own id for the same object | Only within that source |
+| Good | MAC address of a physical or VM interface | One device has several. Skip shared addresses such as VRRP/CARP (`00:00:5e:00:01:xx`) |
+| Weak | Randomised MAC (locally administered bit set) | Phones. Never merges on its own. Listed apart, so they don't fill the inventory |
+| Hint only | Hostname, IP address | Suggested in the review list, never merged on |
+
+- Two devices with different strong keys never merge, even if they share a MAC.
+- A person can merge, split and pin. Those decisions are stored and win over the rules from then on.
+- Locally administered isn't always random: VMs and containers use such addresses too. When Proxmox or Port reports one, it counts as good.
+
+### Data model
+
+| Entity | Holds |
+|---|---|
+| `Device` | Name, kind (router, switch, access point, server, VM, container host, client, UPS, patch panel, other), status, entered fields (owner, purchase, warranty, notes, tags), optional parent (a VM on its host) |
+| `Interface` | On a device: name, MAC, speed, type (physical, virtual, radio, management) |
+| `Address` | IP on an interface or MAC, with network, how it was assigned (lease, reservation, static) and when last seen |
+| `Network` | Prefix, VLAN id, name, gateway |
+| `Link` | Interface to interface, with origin (LLDP, forwarding table, controller, entered) and confidence |
+| `Source` | A configured connection: kind, address, encrypted secret, pinned certificate, interval |
+| `SourceRecord` | What a source last said about one object: its id there, the normalised facts, first and last seen, the matched device |
+| `CollectionRun` | Start, end, outcome (complete, partial, failed), counts, error |
+| `Event` | Something seen to happen to a device: appeared, missing, moved port, new address, new firmware |
+| `DeviceChange` | A change made by Nexus: who, what, preview, before and after, outcome (applied, undone, failed, unknown) |
+| `ProtectedPath` | An interface, port or VLAN that changes must not touch, worked out or entered |
+| `Location` | Tree: site → building → floor → room |
+| `Rack`, `RackItem` | Height in U, numbering direction; an item has start U, height, face, depth, and a device or a label ("shelf", "blank") |
+| `FloorMap`, `MapPin` | Image and scale for a floor; a pin holds a device, rack or outlet at a position stored as a fraction of the image |
+| `AuditEntry` | Who changed what |
+
+Snapshot facts are a C# 15 closed hierarchy (`DeviceFact`, `InterfaceFact`, `AddressFact`, `NetworkFact`, `LinkFact`), so reconciliation has to handle each kind or it doesn't compile.
+
+### Solution layout
+
+```
+src/
+  Sockless.Nexus/
+    Features/            one folder per area, one slice per action
+      Devices/  Networks/  Topology/  Racks/  FloorMaps/  Locations/
+      Sources/           set up, test and run collectors; run history
+      Reconciliation/    matching, review list, merge and split
+      Agents/            enrolment, report endpoint, list
+      Ports/  Reservations/  Power/     changes to devices, one slice per change
+      Events/  Alerts/  Audit/  Users/  Auth/  Settings/
+    Integrations/        PfSense/  OpnSense/  UniFi/  Junos/  Proxmox/  Snmp/  Gate/  Port/
+    Domain/              entities and rules shared by slices
+    Common/              database, options, layout, secrets, pinning, SSH, DeviceChange
+  Sockless.Nexus.Agent/  Native AOT, no reference to the web project
+  Sockless.Nexus.Protocol/  what the agent sends; AOT-compatible, no dependencies
+tests/
+  Sockless.Nexus.Tests/  Sockless.Nexus.Agent.Tests/
+deploy/                  Dockerfile, Dockerfile.agent, compose.yaml, .env.example, backup and restore
+dev/                     run script, fake vendor APIs, sample data
+```
+
+- Slices don't call each other. They share through the domain, the database or an explicit event.
+- No `Services/`, `Repositories/` or `Managers/` layers. Code moves to `Common/` only when several slices need it.
+- An integration turns a vendor's API into a snapshot and knows nothing about devices or the database. Adding a source is a folder in `Integrations/`, a settings form and fixtures.
+- pfSense and OPNsense give the same facts and take the same typed changes. Pages ask what a source *can do*, never which vendor it is.
+
+### Roles
+
+| Action | Viewer | Operator | Admin |
+|---|---|---|---|
+| See devices, networks, racks and maps | yes | yes | yes |
+| Edit devices, racks, maps and locations; merge and split | no | yes | yes |
+| Run a collection now | no | yes | yes |
+| Set up sources and their secrets, enrol agents | no | no | yes |
+| Change settings on a device | no | no | yes |
+| Turn changes on for a source, edit protected paths | no | no | yes |
+| Users, settings, alerts, audit log | no | no | yes |
+
+Exceptions to sign-in: the sign-in pages, first setup (with a one-time code), static files, `/health`, and the agent endpoints, which check the agent's own credential.
+
+### Security
+
+Nexus holds credentials that can **change** the firewall, the switches and the hypervisor, and a map of the whole network. Whoever takes over Nexus has the network. It needs at least the care given to the firewall itself.
+
+- LAN only. In Gate, give it the LAN-only policy.
+- Each device gets a dedicated Nexus account that nothing else uses, so its own log shows what Nexus did. Every device has a different key, token or password, so losing one doesn't open the others.
+- That account starts with reading rights only, and gets more when changes are turned on for the device. The setup form says exactly which privileges to give, per vendor and step.
+- Two-factor sign-in is required for anyone who may change devices.
+- SSH uses keys, not passwords, where the device supports it. Nexus makes the key pair and shows only the public half.
+- **pfSense is the exception to least access:** over SSH, reading the configuration and changing it most likely both need root, also with a dedicated account. See the notes under the sources.
+- Data Protection keys live in a volume of their own. Backups need both that and the database.
+- Agents: an enrolment token works once and for a short time. It is exchanged for a credential that is unique to the agent, stored hashed on the server, and can be revoked. An agent can only report; it takes no commands. What it reports is untrusted input, with size limits.
+- Uploaded floor plans: PNG, JPEG and WebP only, decoded and written again on upload. No SVG, because it can carry script.
+- Strict CSP (`'self'` only), as in the siblings.
+
+## What each source gives
+
+Checked on 2026-12-27 as far as noted. Check endpoint, command and field names against the documentation of the version in use when building each one.
+
+| Source | How | Gives | Can be changed | Watch out for |
+|---|---|---|---|---|
+| **pfSense** | SSH, with scripts of our own sent over the connection | Interfaces, VLANs, gateways, DHCP leases and reservations, ARP table | Reservations, DNS names | No stable interface: files and PHP functions can change with a version. Needs root |
+| **OPNsense** | Its [official API](https://docs.opnsense.org/development/api.html), key and secret | The same | The same | Nothing to install. The path for Kea leases still has to be found |
+| **UniFi** | Official local API, `/proxy/network/integration/v1`, header `X-API-KEY` | Sites, devices, ports, networks, clients | Port and device actions, networks | Names the **switch or access point** a client is on, **not the port** |
+| **Juniper EX** (older generation) | NETCONF over SSH | Ports, VLANs, forwarding table, LLDP, serial number | Port description, on or off, VLANs | Older models get no more fixes, and only know old SSH algorithms |
+| **TP-Link Easy Smart** | None. Entered by hand, with help from the switch it hangs off | That it is there, and which devices are behind it | No | No known interface for other programs |
+| **Proxmox VE** | REST API with an API token | Nodes, VMs, containers, their MACs and bridges; IPs through the guest agent | Start, stop, name, tags | IPs need the guest agent in the VM and more than `PVEAuditor` (`VM.GuestAgent.Audit` on PVE 9) |
+| **SNMP** (only if needed) | SNMPv3 preferred, v2c allowed | LLDP neighbours, forwarding table, ports | Never | Juniper does not need it, and Easy Smart is not known to have it. Worth building only for UniFi switches, or a later switch |
+| **Agent** | HTTPS to Nexus | Hardware, serial numbers, disks, OS, interfaces; scan of its own network | Never. It takes no commands | See the agent phase |
+| **Port, Gate** | API | Container hosts and containers; which device serves which site | No | Neither has a suitable API yet, see Phase 12 |
+
+### pfSense over SSH
+
+- **Nothing of Nexus is installed.** It runs PHP scripts of its own on the firewall by sending them over standard input. They are part of Nexus, and the values travel separately as JSON.
+- **Access:** a user `nexus` with the *Shell account access* privilege and an SSH key. That user isn't root, and Netgate says many files and commands are then out of reach. Netgate's own [`sudo` package](https://docs.netgate.com/pfsense/en/latest/packages/sudo.html) gives it the missing rights: run as root, without a password, limited to the one command Nexus needs (PHP).
+- **That is still root.** Whoever can run PHP as root can do anything, so the limit guards against accidents, not against a stolen key. Try first what `nexus` can read without `sudo`: if ARP and leases work, only the configuration needs it.
+- **On the firewall:** set SSH to *Public Key Only*, and allow it only from the address of Nexus. SSH is off by default.
+- **Reading:** the configuration file holds VPN keys and password hashes. The script picks out the needed parts on the firewall and returns only those. The whole file never reaches Nexus.
+- **Leases:** pfSense has two DHCP servers, ISC and Kea, with different lease files. A forum post names `/var/lib/kea/dhcp4.leases` for Kea. Both formats need fixtures.
+- **Changing:** through pfSense's own PHP functions, never by editing the file, so that its configuration history gets an entry (30 are kept by default) and can put it back.
+- **Versions:** reading works on unknown versions with a warning. Changing only works on versions the integration tests have run against.
+
+### OPNsense
+
+Its API is part of the product and documented: ARP, VLANs, and reservations for Kea and Dnsmasq. This is a more solid base than SSH. If you ever choose between the two firewalls again, it is an argument for OPNsense. Keys have the privileges of their user, so least access works here.
+
+### Juniper EX, older generation
+
+- NETCONF gives structured XML, so there is no screen output to parse. It also gives LLDP and the forwarding table, so SNMP isn't needed.
+- **Confirmed commits work over NETCONF**, according to [Juniper's documentation](https://www.juniper.net/documentation/us/en/software/junos/netconf/topics/task/netconf-configuration-committing-with-confirmation.html): 600 seconds by default, and the old configuration comes back when time runs out or the session is ended. The switch announces the capability when connecting. Nexus checks that every time, and refuses to change anything without it.
+- They don't work on a private copy of the configuration. So lock the shared one, and refuse to start when someone has changes that aren't committed yet. Otherwise Nexus would commit theirs too.
+- Login class `read-only` for the Nexus account at first; a class of its own when changes are turned on.
+- To check on the switch, by reading only: that its Junos version announces the capability, and which SSH algorithms it offers. SSH.NET lists old ones such as `diffie-hellman-group14-sha1` and `ssh-rsa`. Allow those per source, with a warning, never for all.
+- This generation is expected to use Junos's older syntax for VLANs, different from newer EX switches. Build for the older one only.
+- Models out of support get no more fixes, so keep the management address in a VLAN that only Nexus and admins reach.
+
+**A switch is hard to emulate and usually in use, so:**
+
+- Nothing automated ever runs against a real one. Tests use a fake NETCONF server that replays recorded sessions.
+- Recording those sessions is reading only, and is done by a person.
+- The first real changes are made by a person, from the UI: a description on an unused port, then turning an unused port off and on. Keep a console cable at hand and a saved copy of the configuration.
+
+### TP-Link Easy Smart
+
+These have a web page and a Windows utility, meant for people. No source found so far mentions SNMP, LLDP or an API for them, but none rules them out either. Look in the web page of the model once to be sure.
+
+- **No integration is built.** Its ports, VLANs and PoE are entered by hand, on the same pages as for any other switch.
+- **The next switch helps:** if the TP-Link hangs off a switch that can be read, all devices behind it show up on that one port. Nexus can then say "behind `sw-poe`, port unknown", and a person fills in the port.
+- That entered port is marked as entered, and gets a warning when the device is later seen somewhere else.
+- Reading its web page by program is possible in theory, but breaks with firmware updates. Not planned.
+
+### UniFi and Proxmox
+
+- **UniFi:** in the published schema for Network 10.1.68, clients and device uplinks carry only a device id. The older, unofficial API does have the port, but needs a local account and can change without notice. For UniFi switches the plan uses SNMP for that instead.
+- **Proxmox:** a token with privilege separation needs roles of its own, so reading and changing get separate tokens. Containers (LXC) don't use the guest agent, so their addresses come from another call.
+
+## Phases
+
+Every phase ends with a working container and something useful on screen. The checkboxes are meant as one work session each; split one when it turns out bigger.
+
+**Order:** the inventory comes before any source, so there is something to reconcile into. Reading comes before changing, because a safe change needs to know what is connected where. Racks need nothing from the sources, so Phase 8 can move forward if wanted.
+
+### Phase 0: Foundations
+
+- [x] Solution, build settings, `global.json`, PostgreSQL, first migration, test project, `run.bat` with a dev stack
+- [x] Shell from the guideline (sidebar, top bar), tokens, fonts, htmx, CSP
+- [x] First setup, sign-in with two-factor, roles, users, audit log
+- [x] `Dockerfile`, `compose.yaml`, health check, CI with build and tests
+
+Port the sign-in, layout and secret handling from Gate instead of designing them again.
+
+**Done when:** `docker compose up` gives an empty, themed app that you can sign in to, and every page refuses a user without the right role.
+
+**Status: done.** Notes:
+
+- Sign-in, users, audit log, layout and styles come from Gate, without its external sign-in. Two-factor is each user's own choice for now; Phase 6 makes it a condition for changing devices.
+- `SecretVault` was left out. Take it from Gate with the first source that has a secret.
+- Capabilities (`Domain/Access.cs`) only list what exists. Each feature adds its own.
+- The port is plain HTTP and only open on the server itself by default. The session cookie is always `Secure`, so other machines need a proxy with TLS.
+
+### Phase 1: Inventory by hand
+
+- [ ] Devices: list with search and filters, create, edit, retire, delete
+- [ ] Interfaces, addresses, networks and VLANs
+- [ ] Locations, tags, and import and export as CSV
+
+**Done when:** the lab could be documented by hand, without any source.
+
+### Phase 2: Collection and matching, with Proxmox
+
+- [ ] Snapshot facts, source records, runs, scheduling with backoff, and one run at a time per source
+- [ ] Source setup: secrets, certificate pinning, "Test connection" that says what is missing
+- [ ] Matching rules as pure functions, with a test for every row of the identity table
+- [ ] Proxmox: nodes, VMs, containers
+- [ ] Review list, merge and split; the device page shows where each value came from
+
+**Done when:** VMs appear under their node, a renamed VM stays the same device, and stopping Proxmox during a run makes nothing go missing.
+
+### Phase 3: pfSense, reading
+
+- [ ] SSH connection: key pair, pinned host key, time limits, fixed scripts with data on standard input. A pfSense VM for tests
+- [ ] Interfaces, VLANs, leases (ISC and Kea), reservations and ARP into networks and addresses
+- [ ] Network page: used, reserved and free addresses, and conflicts (one address, two MACs)
+- [ ] Manufacturer names from the IEEE list, shipped with the app; randomised MACs listed apart
+
+The facts are described for "a firewall", not for pfSense, so OPNsense fits in later.
+
+**Done when:** a VM known from Proxmox and pfSense is one device, and a phone with changing MACs doesn't fill the inventory.
+
+### Phase 4: Switches and access points, reading
+
+- [ ] Juniper: NETCONF session, then ports, VLANs, forwarding table and LLDP
+- [ ] UniFi: devices, ports, networks, clients; wireless clients linked to their access point
+- [ ] Switches entered by hand, for the TP-Link: ports, VLANs, PoE
+- [ ] Only if there are UniFi switches: SNMP client for LLDP neighbours and the forwarding table
+
+**Done when:** every switch and access point is listed with its ports and VLANs.
+
+### Phase 5: Topology
+
+- [ ] Working out links: LLDP first, then ports where only one MAC is seen. A port with many MACs leads to another switch, not to each of them. When that switch can't be read, say "behind it, port unknown"
+- [ ] Switch page with port layout, and "where is this device plugged in"
+- [ ] Topology page: drawn as a tree, with a table as the equal alternative
+- [ ] Protected paths: worked out from the topology, shown, and added to by an Admin
+
+**Done when:** a device's page names its switch and port, and says whether that was seen, worked out or entered.
+
+### Phase 6: Changing devices
+
+Juniper has the best undo, but a mistake there is felt by everyone. So the machinery is proven on a throwaway pfSense VM first, with the least risky change.
+
+- [ ] `DeviceChange`: the eight steps, protected paths, one at a time per device, "outcome unknown", audit. Tested against a fake device that fails at every step
+- [ ] Preview and confirm pages, change history per device, undo as a new change
+- [ ] pfSense: DHCP reservation and DNS name, from the device page. On the test VM
+- [ ] Juniper: port description, with a confirmed commit. Against the fake NETCONF server, including a dropped session
+- [ ] Juniper: port on or off, and VLANs of a port
+
+**Done when:** a new device gets its name and fixed address from its own page, and a dropped connection halfway through a Juniper change leaves the old configuration in place.
+
+### Phase 7: Changing the rest
+
+- [ ] UniFi: power-cycle a PoE port, restart an access point
+- [ ] Proxmox: start, stop, name and tags
+- [ ] pfSense: the undo timer, proven on the test VM. Then VLANs
+- [ ] Guided "new VLAN" across devices, as a list of single changes, with the TP-Link as a step by hand
+
+**Done when:** a new VLAN reaches from the firewall to a port by following one list.
+
+### Phase 8: Racks
+
+- [ ] Guideline first: add rack and floor map components to `sockless-guidelines` (see [below](#design-guideline-work))
+- [ ] Racks and items: position, height, front and back, half depth, 0U. Overlaps are refused by the server
+- [ ] Elevation drawing, front and back, with status; move by dragging or by form
+- [ ] Patch panels, cables and power (device → outlet → UPS), printable rack sheet and labels with QR codes
+
+**Done when:** the real rack is in it, and everything also works with only a keyboard.
+
+### Phase 9: Floor maps
+
+- [ ] Upload a plan per floor, with the safety steps under Security
+- [ ] Place, move and remove pins for devices, racks and wall outlets; zoom and pan
+- [ ] Layers (network, wireless, power) and "show on map" from a device; a list of everything placed and not placed
+
+**Done when:** you can go from a device to its spot on the map, and from an outlet to its switch port.
+
+### Phase 10: Agent
+
+- [ ] Protocol, enrolment, report endpoint, list with version and last contact, revoke
+- [ ] Linux: hardware (SMBIOS), disks, interfaces, OS, LLDP neighbours where `lldpd` runs. As systemd service
+- [ ] Windows: the same, as Windows service
+- [ ] Network scan of its own subnet, for VLANs Nexus can't reach. Off by default, only networks an Admin has listed
+- [ ] Install commands, container image, update notice
+
+The agent runs with as little privilege as it can. Reading serial numbers on Linux needs root, so it says what it couldn't read instead of failing.
+
+**Done when:** a physical server enrols with one command and lands on the device its MAC was already known by.
+
+### Phase 11: Events and alerts
+
+- [ ] History of events per device and for the whole lab
+- [ ] Alerts by webhook and email: unknown device, device missing, source or agent silent, address conflict, certificate or host key changed, a change that was undone or has an unknown outcome, warranty ending
+- [ ] Dashboard: what is new, what is missing, sources, what needs review
+
+One message when it starts and one when it is solved, as in Gate. New devices only alert after the first complete collection, or the first run sends hundreds.
+
+### OPNsense (no fixed place)
+
+- [ ] Reading, with the same facts as pfSense, against an OPNsense VM
+- [ ] The same changes as pfSense, through its API
+
+Best done right after Phase 7, while the firewall parts are fresh. It can wait or be dropped without holding anything up.
+
+### Phase 12: Suite
+
+- [ ] Port: container hosts and their containers. **Needs a read-only inventory API in Port**: its current tokens cover a single stack
+- [ ] Gate: which device serves which site. **Needs a read-only hosts API in Gate**, which has none
+- [ ] Nexus API with read-only tokens, so Gate and Port can show a device's name for an address
+- [ ] Template for Nexus in Port, as for Gate; OpenID Connect sign-in
+
+Each API is work in its own repository, following that repository's rules.
+
+### Phase 13: Release
+
+- [ ] Release workflow, backup and restore scripts, README with setup per vendor
+- [ ] Security review, and a trial against the real lab. Changes stay off until reading has run for a while
+
+Something installable is useful much earlier: the release workflow can be moved to right after Phase 3.
+
+## Design guideline work
+
+The guidelines cover the shell, tables, forms, badges and charts. They say nothing about **rack elevations, port layouts, topology drawings, floor map pins or change previews**. As the guideline asks, these are added there first instead of being invented here: a minor release of the theme, under `components.md` or as a sub-document. To settle:
+
+- How status shows on a rack item, port and pin without relying on colour: a word, an icon or a shape
+- Which existing tokens the item kinds use. Copper-light stays for what is interactive or selected
+- The keyboard and form alternative for everything that can be dragged
+- A preview of before and after that reads without colour, and how a protected port is marked
+- SVG under the CSP: positions as SVG attributes, colours through classes, no inline styles
+
+## Testing
+
+- **Vendors:** recorded answers as fixtures, plus small fake servers in `dev/` so the whole app runs without the lab. Remove real MACs, addresses, hostnames and serial numbers before a fixture is committed.
+- **Matching:** the largest set of tests. Also feed the same snapshots in a different order and expect the same devices.
+- **Each slice:** including one test with a user who lacks the role.
+- **Changes:** pfSense and OPNsense run in throwaway VMs, and changes are only ever tested there. A switch can't be emulated that easily, so the Juniper client is tested against a fake NETCONF server with recorded sessions. After that, a person makes the first changes on ports with nothing in them. For every change: refused on a protected path, live state differs from the preview, connection lost before, during and after, unknown version, and values with quotes, line breaks and shell characters.
+- **Each source:** wrong secret, no permission, timeout, changed certificate, and a run that stops halfway. The last must not mark anything as missing.
+
+## Risks
+
+| Risk | What we do |
+|---|---|
+| Wrong merges make the inventory useless | Strict rules, review list, split, and the origin of every value |
+| Vendor APIs change between versions | Each client on its own, fixtures per version, version shown at the source |
+| A change cuts off the network | Protected paths, undo by the device itself, risky changes last, firewall rules left out |
+| Nexus is taken over, and with it the network | See Security. Changes are off per source by default, and need two-factor sign-in |
+| A pfSense update breaks the scripts | Tested versions only for changes, a check at every connection, clear alert |
+| Older switches get no fixes and only know old SSH algorithms | Separate management VLAN, old algorithms allowed for that source only |
+| Devices without any interface to read | Enter by hand; an inventory by hand comes first for that reason |
+| Nexus is a map to the whole lab | See Security |
+| The scope is large | Every phase is useful alone, so stopping after any of them leaves a working product |
+
+## Open questions
+
+1. **Are UniFi switches in scope**, or only access points? With only access points, SNMP isn't built at all. Needed before Phase 4.
+2. Is Netgate's `sudo` package acceptable on pfSense? The dedicated account most likely needs it. Needed before Phase 3.
+3. Is the list under [What can be changed](#changing-devices) right, and may firewall rules stay out? Needed before Phase 6.
+4. PostgreSQL is assumed, as in Gate. Say so before Phase 0 if it should be SQLite.
+5. Which versions of pfSense, UniFi Network and Proxmox are supported first, and with ISC or Kea for DHCP?
+6. Are Windows agents needed from the start, or is Linux enough?
+
+This repository is public. Answers that describe a real installation, such as models, versions and addresses, don't go in here.
+
+### Answered
+
+All on 2026-12-27.
+
+- Nexus may configure devices. The first draft had every source read-only.
+- pfSense over SSH, without the REST API package.
+- Nexus gets a dedicated account on every device it signs in to, for devices where no agent can run.

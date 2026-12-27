@@ -1,0 +1,9 @@
+**/bin
+**/obj
+.git
+.local
+.vs
+deploy
+dev
+docs
+tests

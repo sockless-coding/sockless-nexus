@@ -1,0 +1,4 @@
+<Solution>
+  <Project Path="src/Sockless.Nexus/Sockless.Nexus.csproj" />
+  <Project Path="tests/Sockless.Nexus.Tests/Sockless.Nexus.Tests.csproj" />
+</Solution>

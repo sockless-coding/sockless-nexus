@@ -1,0 +1,23 @@
+using System.Security.Claims;
+
+namespace Sockless.Nexus.Domain;
+
+public enum Role { Viewer, Operator, Admin }
+
+/// <summary>What a user may do. Endpoints ask for a capability, never for a role.</summary>
+public static class Capabilities
+{
+    public const string View = "view";
+    public const string ManageUsers = "manage-users";
+    public const string ReadAudit = "read-audit";
+
+    public static readonly IReadOnlyDictionary<string, Role[]> Grants = new Dictionary<string, Role[]>
+    {
+        [View] = [Role.Viewer, Role.Operator, Role.Admin],
+        [ManageUsers] = [Role.Admin],
+        [ReadAudit] = [Role.Admin],
+    };
+
+    public static bool Can(this ClaimsPrincipal user, string capability) =>
+        Grants[capability].Any(role => user.IsInRole(role.ToString()));
+}

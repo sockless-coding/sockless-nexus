@@ -1,0 +1,10 @@
+@page "/overview"
+@model OverviewModel
+@using Sockless.Nexus.Features.Overview
+@{ ViewData["Title"] = "Overview"; ViewData["Section"] = "Overview"; }
+<div class="page-header"><div><h1>Overview</h1><p>What is on your network, and whether it is still there.</p></div></div>
+<section class="card empty">
+    <svg class="icon" aria-hidden="true"><use href="/icons.svg#server-stack"/></svg>
+    <p>No devices yet</p>
+    <p>This version can't hold devices. They come with the next one.</p>
+</section>
