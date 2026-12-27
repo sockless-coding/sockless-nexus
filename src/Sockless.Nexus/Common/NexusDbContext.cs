@@ -31,6 +31,9 @@ public sealed class NexusDbContext(DbContextOptions<NexusDbContext> options) : I
     public DbSet<FloorImage> FloorImages => Set<FloorImage>();
     public DbSet<MapPin> Pins => Set<MapPin>();
     public DbSet<Change> Changes => Set<Change>();
+    public DbSet<HistoryEvent> Events => Set<HistoryEvent>();
+    public DbSet<Alert> Alerts => Set<Alert>();
+    public DbSet<AlertSettings> AlertSettings => Set<AlertSettings>();
     public DbSet<Distinction> Distinctions => Set<Distinction>();
 
     protected override void OnModelCreating(ModelBuilder builder)
@@ -181,6 +184,25 @@ public sealed class NexusDbContext(DbContextOptions<NexusDbContext> options) : I
             // The history stays when the device or source is gone.
             e.HasOne<Source>().WithMany().HasForeignKey(c => c.SourceId).OnDelete(DeleteBehavior.SetNull);
             e.HasOne<Device>().WithMany().HasForeignKey(c => c.DeviceId).OnDelete(DeleteBehavior.SetNull);
+        });
+        builder.Entity<HistoryEvent>(e =>
+        {
+            e.Property(h => h.Kind).HasConversion<string>();
+            e.HasIndex(h => h.At);
+            e.HasOne<Device>().WithMany().HasForeignKey(h => h.DeviceId).OnDelete(DeleteBehavior.SetNull);
+        });
+        builder.Entity<Alert>(e =>
+        {
+            e.Property(a => a.Id).ValueGeneratedNever();
+            e.Property(a => a.Kind).HasConversion<string>();
+            e.HasIndex(a => a.Key).IsUnique();
+        });
+        builder.Entity<AlertSettings>(e =>
+        {
+            e.Property(s => s.Id).ValueGeneratedNever();
+            e.Property(s => s.WebhookFormat).HasConversion<string>();
+            e.Property(s => s.MailSecurity).HasConversion<string>();
+            e.PrimitiveCollection(s => s.Muted).ElementType().HasConversion<string>();
         });
         builder.Entity<Location>(e =>
         {

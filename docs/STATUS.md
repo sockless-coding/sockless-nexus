@@ -16,10 +16,11 @@ Last updated: 2026-12-27. Read this first when picking the work up again, and up
 - Phase 8: racks with a drawing to drag in, patch panels, cables, power, and labels with QR codes
 - Phase 9: floor maps with pins for devices, racks and outlets, layers, and a list of what has no place yet
 - Phase 10: the agent for Linux, Windows and containers, with a scan of its own network
+- Phase 11: history, new devices to confirm, alerts by webhook and email, and an overview of what needs attention
 
 ## Next
 
-1. Phase 11: events and alerts
+1. Phase 13, the release, and OPNsense. Phase 12 needs APIs in Port and Gate first
 2. The branch `infrastructure-components` in `sockless-guidelines` is not pushed or merged. It describes port layouts, racks, map pins and change previews
 3. Still open in the plan: `sudo` on pfSense, and whether UniFi switches are in scope (without an answer, SNMP isn't built)
 
@@ -49,6 +50,7 @@ Last updated: 2026-12-27. Read this first when picking the work up again, and up
 - An `IChanger` throws `ChangeRefusedException` only when nothing was changed for certain. Any other exception counts as "outcome unknown".
 - Properties of JSON columns come back sorted differently from PostgreSQL. `NetworkJson.Options` allows for that in types with a `$type`.
 - `.gitignore` leaves out every folder named `bin` or `obj`. Something that a test needs must not be in one: it works on your machine and fails in CI.
+- After a change that makes a source bring more than before, such as another network to scan, set `Source.SettledAt` to later. Otherwise everything it adds counts as a new device, and gives an alert.
 - A `<form>` with its own `action` has no antiforgery token unless it says `asp-antiforgery="true"`. `SubmitAsync` in the tests checks for that.
 - A form field named `item`, `length` or `submit` can't be reached through `form.elements` or the form in JavaScript: those are built-in names.
 - `wwwroot/icons.svg` only has the icons in use. Copy a new one from Heroicons 2.2.0 outline.

@@ -1,0 +1,14 @@
+@model List<HistoryEvent>
+<table>
+    <thead><tr><th>Device</th><th>What happened</th><th>When</th></tr></thead>
+    <tbody>
+    @foreach (var item in Model)
+    {
+        <tr>
+            <td>@if (item.DeviceId is { } id) { <a href="/devices/@id">@item.Subject</a> } else { @item.Subject }</td>
+            <td><span class="badge @(item.Kind switch { EventKind.Missing or EventKind.Problem => "warning", EventKind.Returned or EventKind.Solved => "success", EventKind.Found => "info", _ => "" })">@item.Kind.Label()</span> @item.Text</td>
+            <td class="mono nowrap">@Labels.Time(item.At)</td>
+        </tr>
+    }
+    </tbody>
+</table>

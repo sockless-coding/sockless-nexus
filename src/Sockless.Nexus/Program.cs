@@ -13,7 +13,9 @@ using Sockless.Nexus.Common.Collection;
 using Sockless.Nexus.Common.DeviceChange;
 using Sockless.Nexus.Domain;
 using Sockless.Nexus.Features.Agents;
+using Sockless.Nexus.Features.Alerts;
 using Sockless.Nexus.Integrations.Juniper;
+using Sockless.Nexus.Integrations.Notifications;
 using Sockless.Nexus.Integrations.PfSense;
 using Sockless.Nexus.Integrations.Proxmox;
 using Sockless.Nexus.Integrations.UniFi;
@@ -42,6 +44,10 @@ services.AddSingleton<IChanger, ProxmoxChanger>();
 services.AddSingleton<IChanger, UniFiChanger>();
 services.AddSingleton<DeviceChanger>().AddHostedService(provider => provider.GetRequiredService<DeviceChanger>());
 services.AddSingleton<CollectionRunner>().AddHostedService(provider => provider.GetRequiredService<CollectionRunner>());
+
+services.AddScoped<FindProblems>();
+services.AddHttpClient<Notifier>(http => http.Timeout = TimeSpan.FromSeconds(10)).ConfigurePrimaryHttpMessageHandler(() => new SocketsHttpHandler { AllowAutoRedirect = false }).RemoveAllLoggers();
+services.AddSingleton<WatchForProblems>().AddHostedService(provider => provider.GetRequiredService<WatchForProblems>());
 
 services.AddDataProtection().SetApplicationName("sockless-nexus");
 services.AddOptions<KeyManagementOptions>().Configure<IOptions<NexusOptions>, ILoggerFactory>((keys, nexus, logs) =>

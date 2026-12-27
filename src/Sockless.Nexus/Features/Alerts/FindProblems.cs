@@ -1,0 +1,139 @@
+using System.Globalization;
+using System.Net;
+using Microsoft.EntityFrameworkCore;
+using Sockless.Nexus.Common;
+using Sockless.Nexus.Domain;
+
+namespace Sockless.Nexus.Features.Alerts;
+
+/// <param name="Patience">How long it has to last before it is a problem.</param>
+/// <param name="Stage">Higher when it is worse.</param>
+public sealed record Problem(AlertKind Kind, object Subject, Guid SubjectId, string Title, string Message, TimeSpan Patience = default, int Stage = 0)
+{
+    public string Key => Alert.KeyFor(Kind, Subject);
+}
+
+/// <summary>Looks at everything that can give an alert. It only reads what is stored, and contacts nothing.</summary>
+public sealed class FindProblems(NexusDbContext db)
+{
+    /// <summary>One failure is often only a restart.</summary>
+    public const int MinFailures = 2;
+
+    /// <summary>A lease that changes hands is briefly seen with two devices.</summary>
+    public static readonly TimeSpan ConflictPatience = TimeSpan.FromMinutes(45);
+
+    private static readonly TimeSpan ChangeShown = TimeSpan.FromDays(7), Fresh = TimeSpan.FromMinutes(30);
+
+    public async Task<List<Problem>> LookAsync(DateTimeOffset now, CancellationToken ct)
+    {
+        db.ChangeTracker.QueryTrackingBehavior = QueryTrackingBehavior.NoTracking;
+        var sources = await db.Sources.ToDictionaryAsync(s => s.Id, ct);
+        return
+        [
+            .. await NewDevicesAsync(now, ct), .. await MissingDevicesAsync(ct), .. await SourcesAsync(sources, ct), .. await AgentsAsync(sources, now, ct),
+            .. await ConflictsAsync(sources, now, ct), .. await ChangesAsync(now, ct), .. await WarrantiesAsync(now, ct),
+        ];
+    }
+
+    /// <summary>
+    /// Whether something that isn't found any more got better. Otherwise it ended because of what a person did, or because time went
+    /// by, and nobody needs a message about that.
+    /// </summary>
+    public async Task<bool> IsSolvedAsync(Alert alert, CancellationToken ct) => alert.Kind switch
+    {
+        AlertKind.MissingDevice => await db.Devices.AnyAsync(d => d.Id == alert.SubjectId && d.Status == DeviceStatus.Active, ct),
+        AlertKind.Source or AlertKind.Agent or AlertKind.Identity => await db.Sources.AnyAsync(s => s.Id == alert.SubjectId && s.Enabled, ct),
+        AlertKind.Change => await db.Changes.AnyAsync(c => c.Id == alert.SubjectId && c.Outcome == ChangeOutcome.Applied, ct),
+        AlertKind.AddressConflict => true,
+        _ => false,
+    };
+
+    private async Task<List<Problem>> NewDevicesAsync(DateTimeOffset now, CancellationToken ct)
+    {
+        var devices = await db.Devices.Include(d => d.Interfaces).ThenInclude(i => i.Addresses).AsSplitQuery().Where(Device.IsNew(now)).OrderBy(d => d.NewSince).ToListAsync(ct);
+        return [.. devices.Select(d => new Problem(d.IsTransient ? AlertKind.NewPrivateDevice : AlertKind.NewDevice, d.Id, d.Id, $"New device: {Name(d.Name)}", $"{Describe(d)}First seen {Labels.Time(d.NewSince!.Value)} UTC."))];
+    }
+
+    private static string Describe(Device device)
+    {
+        var maker = device.Manufacturer ?? device.Interfaces.Select(i => Manufacturers.Find(i.Mac)).FirstOrDefault(m => m is not null);
+        string?[] parts =
+        [
+            maker is null ? null : Name(maker), device.Interfaces.Select(i => i.Mac).FirstOrDefault(m => m is not null) is { } mac ? MacAddress.Format(mac) : null,
+            device.Interfaces.SelectMany(i => i.Addresses).Select(a => a.Ip).OrderBy(Network.SortKey).FirstOrDefault()?.ToString(),
+        ];
+        return string.Join(", ", parts.OfType<string>()) is { Length: > 0 } text ? text + ". " : "";
+    }
+
+    private async Task<List<Problem>> MissingDevicesAsync(CancellationToken ct) =>
+        [.. (await db.Devices.Where(d => d.Status == DeviceStatus.Missing && !d.IsTransient).ToListAsync(ct))
+            .Select(d => new Problem(AlertKind.MissingDevice, d.Id, d.Id, $"{Name(d.Name)} is missing", "No source sees it any more. Retire it if that is right."))];
+
+    private async Task<List<Problem>> SourcesAsync(Dictionary<Guid, Source> sources, CancellationToken ct)
+    {
+        List<Problem> found = [];
+        foreach (var source in sources.Values.Where(s => s is { Enabled: true, Kind: not SourceKind.Agent }))
+            if (source.IsUntrusted)
+                found.Add(new(AlertKind.Identity, source.Id, source.Id, $"{Name(source.Name)} has another certificate or host key",
+                    "Nexus sent nothing to it. Find out why it changed: if you didn't do that, another system may be answering in its place."));
+            else if (source.Failures >= MinFailures)
+                found.Add(new(AlertKind.Source, source.Id, source.Id, $"{Name(source.Name)} can't be read",
+                    (await db.Runs.Where(r => r.SourceId == source.Id).OrderByDescending(r => r.StartedAt).Select(r => r.Message).FirstOrDefaultAsync(ct) ?? "") + " What it said before is kept."));
+        return found;
+    }
+
+    private async Task<List<Problem>> AgentsAsync(Dictionary<Guid, Source> sources, DateTimeOffset now, CancellationToken ct) =>
+        // The patience is for after Nexus itself was off: then it heard nobody for a while.
+        [.. (await db.Agents.ToListAsync(ct)).Select(a => (Agent: a, Source: sources[a.SourceId])).Where(x => x.Agent.IsSilent(x.Source, now))
+            .Select(x => new Problem(AlertKind.Agent, x.Source.Id, x.Source.Id, $"The agent on {Name(x.Source.Name)} is silent", $"Its last report came {Labels.Time(x.Agent.LastContactAt)} UTC. The machine may only be off.", TimeSpan.FromMinutes(x.Source.IntervalMinutes + 5)))];
+
+    /// <summary>
+    /// Two devices that were both seen with an address when their sources were last read. What is only reserved, leased or entered is
+    /// no proof that a device uses it.
+    /// </summary>
+    private async Task<List<Problem>> ConflictsAsync(Dictionary<Guid, Source> sources, DateTimeOffset now, CancellationToken ct)
+    {
+        var devices = await db.Devices.Where(d => d.Status != DeviceStatus.Retired).ToDictionaryAsync(d => d.Id, ct);
+        var networks = await db.Networks.Select(n => n.Prefix).ToListAsync(ct); // elsewhere, such as inside container hosts, everyone uses the same ones
+        var used = new Dictionary<IPAddress, HashSet<Guid>>();
+        foreach (var record in await db.Records.Where(r => r.MissingSince == null && r.DeviceId != null).ToListAsync(ct))
+        {
+            if (record.LastSeenAt < now - (2 * TimeSpan.FromMinutes(sources[record.SourceId].IntervalMinutes)) - Fresh || record.Facts.IsRunning == false || !devices.ContainsKey(record.DeviceId!.Value))
+                continue;
+            foreach (var item in record.Facts.Interfaces.Where(i => i.IsUp != false && (i.Mac is null || !MacAddress.IsShared(i.Mac))))
+                foreach (var address in item.Addresses.Where(a => a.LastSeenAt is { } at ? at > record.LastSeenAt - Fresh : record.Facts.IsWhole && a.Assignment == Assignment.Static))
+                    if (networks.Exists(n => n.Contains(address.Ip)))
+                        (used.TryGetValue(address.Ip, out var by) ? by : used[address.Ip] = []).Add(record.DeviceId.Value);
+        }
+
+        return [.. from x in used where x.Value.Count > 1 let users = x.Value.Select(id => devices[id]).OrderBy(d => d.CreatedAt).ToList()
+                   select new Problem(AlertKind.AddressConflict, x.Key, users[0].Id, $"{x.Key} is used by {users.Count} devices", $"{string.Join(" and ", users.Select(d => Name(d.Name)))}. Give one of them another address. If they are one device, merge them.", ConflictPatience)];
+    }
+
+    private async Task<List<Problem>> ChangesAsync(DateTimeOffset now, CancellationToken ct)
+    {
+        var since = now - ChangeShown;
+        var known = await db.Alerts.Where(a => a.Kind == AlertKind.Change).Select(a => a.SubjectId).ToListAsync(ct);
+        // One that failed is only worth a message when nobody knew that for a while. Otherwise it was on the screen of who made it.
+        var changes = await db.Changes.Where(c => c.Outcome == ChangeOutcome.Unknown || (c.EndedAt > since && (c.Outcome == ChangeOutcome.Undone || (c.Outcome == ChangeOutcome.Failed && known.Contains(c.Id))))).ToListAsync(ct);
+        // What became of an action is never known later, so that ends by itself.
+        return [.. changes.Where(c => c.EndedAt > since || !c.Request.IsAction).Select(c => c.Outcome == ChangeOutcome.Unknown
+            ? new Problem(AlertKind.Change, c.Id, c.Id, $"Nobody knows whether a change to {Name(c.DeviceName)} was made", $"{c.Summary}, by {c.By}. {c.Message}")
+            : new Problem(AlertKind.Change, c.Id, c.Id, $"A change to {Name(c.DeviceName)} was {(c.Outcome == ChangeOutcome.Undone ? "undone" : "not made")}", $"{c.Summary}, by {c.By}. {c.Message}", Stage: 1))];
+    }
+
+    private async Task<List<Problem>> WarrantiesAsync(DateTimeOffset now, CancellationToken ct)
+    {
+        var today = DateOnly.FromDateTime(now.UtcDateTime);
+        var until = today.AddDays(await db.AlertSettings.Select(s => (int?)s.WarrantyDays).SingleOrDefaultAsync(ct) ?? AlertSettings.DefaultWarrantyDays);
+        return [.. (await db.Devices.Where(d => d.WarrantyEndsOn >= today && d.WarrantyEndsOn <= until && d.Status != DeviceStatus.Retired).ToListAsync(ct))
+            .Select(d => new Problem(AlertKind.Warranty, d.Id, d.Id, $"The warranty of {Name(d.Name)} ends", $"On {d.WarrantyEndsOn!.Value.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)}."))];
+    }
+
+    /// <summary>Devices choose their own names, so a message never holds a long one, or one with more lines.</summary>
+    private static string Name(string text)
+    {
+        text = string.Concat(text.Where(c => !char.IsControl(c)));
+        return text.Length > 80 ? text[..79] + "…" : text;
+    }
+}

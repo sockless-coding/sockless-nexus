@@ -1,0 +1,14 @@
+@page "/history"
+@model ListHistoryModel
+@using Sockless.Nexus.Features.History
+@{ ViewData["Title"] = "History"; ViewData["Section"] = "History"; }
+@if (Model.DeviceName is { } name) { <p class="breadcrumbs"><a href="/devices">Devices</a> / <a href="/devices/@Model.Device">@name</a> / History</p> }
+<div class="page-header"><div><h1>History</h1><p>What happened @(Model.DeviceName is { } subject ? $"to {subject}" : "on your network"), the latest first. Kept for a year. Times are in UTC.</p></div></div>
+<form method="get" class="filters">
+    @if (Model.Device is { } device) { <input type="hidden" name="device" value="@device"> }
+    <div class="field"><label asp-for="Kind">Show</label><select asp-for="Kind" asp-items="Labels.Options<EventKind>()"><option value="">Everything</option></select></div>
+    <button class="btn" type="submit">Show</button>
+</form>
+@if (Model.Events.Count == 0) { <section class="card empty"><p>Nothing here</p><p>Nexus writes down what changes from the second time it reads a source.</p></section> }
+else { <div class="table-card"><partial name="/Features/History/_Events.cshtml" model="Model.Events" /></div> }
+@if (Model.Older is { } older) { <p><a class="btn" href="/history?before=@older&device=@Model.Device&kind=@Model.Kind">Show older</a></p> }

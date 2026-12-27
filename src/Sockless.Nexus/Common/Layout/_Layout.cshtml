@@ -33,6 +33,7 @@
             <a href="/topology" aria-current="@Current("Topology")"><svg class="icon" aria-hidden="true"><use href="/icons.svg#share"/></svg>Topology</a>
             <a href="/racks" aria-current="@Current("Racks")"><svg class="icon" aria-hidden="true"><use href="/icons.svg#queue-list"/></svg>Racks</a>
             <a href="/maps" aria-current="@Current("Floor maps")"><svg class="icon" aria-hidden="true"><use href="/icons.svg#map"/></svg>Floor maps</a>
+            <a href="/history" aria-current="@Current("History")"><svg class="icon" aria-hidden="true"><use href="/icons.svg#clock"/></svg>History</a>
             <a href="/locations" aria-current="@Current("Locations")"><svg class="icon" aria-hidden="true"><use href="/icons.svg#map-pin"/></svg>Locations</a>
             @if (User.Can(Capabilities.RunCollections))
             {
@@ -44,6 +45,10 @@
             {
                 <hr>
                 <a href="/users" aria-current="@Current("Users")"><svg class="icon" aria-hidden="true"><use href="/icons.svg#users"/></svg>Users</a>
+            }
+            @if (User.Can(Capabilities.ManageAlerts))
+            {
+                <a href="/alerts" aria-current="@Current("Alerts")"><svg class="icon" aria-hidden="true"><use href="/icons.svg#bell"/></svg>Alerts</a>
             }
             @if (User.Can(Capabilities.ReadAudit))
             {

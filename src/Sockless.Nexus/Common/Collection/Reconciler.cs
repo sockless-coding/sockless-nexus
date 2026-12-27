@@ -19,6 +19,7 @@ public sealed class Reconciler(NexusDbContext db)
     {
         await LoadAsync(ct);
         _kinds[source.Id] = source.Kind;
+        var before = _devices.ToDictionary(d => d.Id, DeviceState.Of);
         var own = _records.Where(r => r.SourceId == source.Id).ToDictionary(r => r.Key);
         var seen = new HashSet<string>();
         foreach (var fact in snapshot.Devices)
@@ -42,12 +43,29 @@ public sealed class Reconciler(NexusDbContext db)
             record.DeviceId = Matching.Match(record.Facts, source.Id, Identities()) switch
             {
                 SameDevice same => same.DeviceId,
-                NewDevice => Add(new Device { CreatedAt = now }).Id,
+                NewDevice => Add(new Device { CreatedAt = now, NewSince = source.IsSettled(now) ? now : null }).Id,
                 Unclear => null,
             };
         Absorb(own.Values.Where(r => r is { Facts.IsWhole: true, MissingSince: null, DeviceId: not null }).Select(r => r.DeviceId!.Value).Distinct());
         Rebuild(own.Values.Select(r => r.DeviceId), now);
         await ApplyNetworksAsync(source, snapshot, ct);
+        if (source.IsSettled(now))
+            Remember(own.Values.Select(r => r.DeviceId).Distinct(), before, source, now);
+        else if (source.SettledAt is null && snapshot.IsComplete)
+            db.Events.Add(new() { At = now, Kind = EventKind.Found, Subject = source.Name, Text = $"Read completely for the first time, with {snapshot.Devices.Count} devices" });
+    }
+
+    /// <summary>Puts what is different now in the history. The first time a source is read, everything would be.</summary>
+    private void Remember(IEnumerable<Guid?> devices, Dictionary<Guid, DeviceState> before, Source source, DateTimeOffset now)
+    {
+        var all = _devices.ToDictionary(d => d.Id);
+        foreach (var id in devices)
+            if (id is null || !all.TryGetValue(id.Value, out var device))
+                continue;
+            else if (before.TryGetValue(device.Id, out var state))
+                db.Events.AddRange(DeviceState.Compare(device, state, DeviceState.Of(device), host => all.GetValueOrDefault(host)?.Name ?? "a deleted device", now));
+            else
+                db.Events.Add(new() { At = now, Kind = EventKind.Found, DeviceId = device.Id, Subject = device.Name, Text = $"Seen for the first time, by {source.Name}" });
     }
 
     /// <summary>Everything about one device becomes part of another. What a person entered there fills the gaps here.</summary>
@@ -59,6 +77,7 @@ public sealed class Reconciler(NexusDbContext db)
         foreach (var record in _records.Where(r => r.DeviceId == from || r.DeviceId == into))
             record.Pinned = true;
         Move(other, target);
+        target.NewSince = null;
         Rebuild([into], DateTimeOffset.UtcNow);
         return (target, other);
     }
@@ -71,7 +90,7 @@ public sealed class Reconciler(NexusDbContext db)
             return null;
         var before = record.DeviceId;
         var device = deviceId is null ? Add(new Device()) : _devices.Single(d => d.Id == deviceId);
-        (record.DeviceId, record.Pinned) = (device.Id, true);
+        (record.DeviceId, record.Pinned, device.NewSince) = (device.Id, true, null);
         if (before is not null)
             foreach (var rest in _records.Where(r => r.DeviceId == before))
                 rest.Pinned = true; // or the rules would put them together again
@@ -128,6 +147,10 @@ public sealed class Reconciler(NexusDbContext db)
         to.Notes = to.Notes is null ? from.Notes : from.Notes is null ? to.Notes : $"{to.Notes}\n\n{from.Notes}";
         to.Tags = [.. to.Tags.Union(from.Tags, StringComparer.OrdinalIgnoreCase)];
 
+        // Someone knew it. That another source now knows more about it doesn't make it new again.
+        if (from.NewSince is null || to.NewSince is null)
+            to.NewSince = null;
+
         foreach (var item in from.Interfaces.Where(i => i.SourceId is null).ToList())
         {
             from.Interfaces.Remove(item);
@@ -137,9 +160,26 @@ public sealed class Reconciler(NexusDbContext db)
         MoveLinks(from.Id, to.Id);
         foreach (var change in db.Changes.Where(c => c.DeviceId == from.Id))
             change.DeviceId = to.Id;
+        foreach (var past in db.Events.Where(e => e.DeviceId == from.Id))
+            past.DeviceId = to.Id;
+        MoveAlerts(from.Id, to.Id);
         MovePlaces(from.Id, to.Id);
         _devices.Remove(from);
         db.Devices.Remove(from);
+    }
+
+    /// <summary>So that nobody hears about the same device twice.</summary>
+    private void MoveAlerts(Guid from, Guid to)
+    {
+        var alerts = db.Alerts.Where(a => a.SubjectId == from || a.SubjectId == to).ToList();
+        foreach (var alert in alerts.Where(a => a.SubjectId == from))
+        {
+            var key = alert.Key.Replace(from.ToString(), to.ToString());
+            if (key != alert.Key && alerts.Exists(a => a.Key == key))
+                db.Alerts.Remove(alert);
+            else
+                (alert.Key, alert.SubjectId) = (key, to);
+        }
     }
 
     /// <summary>In the rack, on a map and on cables. A device is in one place only, so the place of the one that stays wins.</summary>

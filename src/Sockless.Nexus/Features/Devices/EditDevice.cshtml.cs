@@ -68,6 +68,7 @@ public sealed class EditDeviceModel(NexusDbContext db) : PageModel
         (device.Entered.Model, device.Entered.SerialNumber, device.Entered.Software) = (Input.Model.OrNull(), Input.SerialNumber.OrNull(), Input.Software.OrNull());
         (device.LocationId, device.ParentId, device.Owner, device.Notes) = (Input.LocationId, Input.ParentId, Input.Owner.OrNull(), Input.Notes.OrNull());
         (device.PurchasedOn, device.WarrantyEndsOn, device.Tags) = (Input.PurchasedOn, Input.WarrantyEndsOn, ParseTags(Input.Tags));
+        device.NewSince = null; // whoever writes something about it knows it
         if (Id is null)
             db.Devices.Add(device);
         db.Record(User, Id is null ? "device.created" : "device.updated", device.Name, before, device.Snapshot());

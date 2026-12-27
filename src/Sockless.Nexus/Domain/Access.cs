@@ -14,6 +14,7 @@ public static class Capabilities
     public const string ManageProtection = "manage-protection";
     public const string ChangeDevices = "change-devices";
     public const string ManageUsers = "manage-users";
+    public const string ManageAlerts = "manage-alerts";
     public const string ReadAudit = "read-audit";
 
     public static readonly IReadOnlyDictionary<string, Role[]> Grants = new Dictionary<string, Role[]>
@@ -25,6 +26,7 @@ public static class Capabilities
         [ManageProtection] = [Role.Admin],
         [ChangeDevices] = [Role.Admin],
         [ManageUsers] = [Role.Admin],
+        [ManageAlerts] = [Role.Admin],
         [ReadAudit] = [Role.Admin],
     };
 

@@ -60,6 +60,7 @@ public sealed partial class GetDeviceModel(NexusDbContext db, TopologyReader top
 
     /// <summary>What Nexus changed here lately.</summary>
     public List<Change> Changes { get; private set; } = [];
+    public List<HistoryEvent> Events { get; private set; } = [];
     public bool CanReserve { get; private set; }
     public bool CanChangeGuest { get; private set; }
     public bool CanRestart { get; private set; }
@@ -92,6 +93,7 @@ public sealed partial class GetDeviceModel(NexusDbContext db, TopologyReader top
         var racks = await db.Racks.AsNoTracking().Include(r => r.Items).Where(r => r.Items.Any(i => i.DeviceId == host)).ToListAsync(ct);
         MapPlace = new Places(await db.FloorMaps.AsNoTracking().Include(m => m.Pins).ToListAsync(ct), racks).Find(host);
         Changes = await db.Changes.AsNoTracking().Where(c => c.DeviceId == Id && c.Outcome != ChangeOutcome.Proposed).OrderByDescending(c => c.StartedAt).Take(5).ToListAsync(ct);
+        Events = await db.Events.AsNoTracking().Where(e => e.DeviceId == Id && e.Kind != EventKind.Changed).OrderByDescending(e => e.At).ThenByDescending(e => e.Id).Take(5).ToListAsync(ct);
         if (User.Can(Capabilities.ChangeDevices))
         {
             CanReserve = Device.Interfaces.Exists(i => i.Mac is not null) && changer.Able(sources.Values, new SetReservation("", "", null)).Any();
@@ -104,6 +106,21 @@ public sealed partial class GetDeviceModel(NexusDbContext db, TopologyReader top
         _vlans = Records.SelectMany(r => r.Record.Facts.Vlans.Select(v => (v.Id, v.Name)))
             .Concat((await db.Networks.AsNoTracking().Where(n => n.VlanId != null).ToListAsync(ct)).Select(n => (n.VlanId!.Value, n.Name))).DistinctBy(v => v.Item1).ToDictionary();
         return Page();
+    }
+
+    public async Task<IActionResult> OnPostKnownAsync(CancellationToken ct)
+    {
+        if (!User.Can(Capabilities.EditInventory))
+            return Forbid();
+        if (await db.Devices.FirstOrDefaultAsync(d => d.Id == Id, ct) is not { } device)
+            return NotFound();
+        if (device.NewSince is not null)
+        {
+            device.NewSince = null;
+            db.Record(User, "device.known", device.Name, null, null);
+            await db.SaveChangesAsync(ct);
+        }
+        return Redirect($"/devices/{Id}");
     }
 
     public Task<IActionResult> OnPostRetireAsync(CancellationToken ct) => SetStatusAsync(DeviceStatus.Retired, "device.retired", ct);
@@ -129,7 +146,7 @@ public sealed partial class GetDeviceModel(NexusDbContext db, TopologyReader top
         if (await db.Devices.FirstOrDefaultAsync(d => d.Id == Id, ct) is not { } device)
             return NotFound();
         var before = device.Snapshot();
-        device.Status = status;
+        (device.Status, device.NewSince) = (status, null);
         db.Record(User, action, device.Name, before, device.Snapshot());
         await db.SaveChangesAsync(ct);
         return Redirect($"/devices/{Id}");

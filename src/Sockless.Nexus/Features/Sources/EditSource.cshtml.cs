@@ -72,7 +72,7 @@ public sealed class EditSourceModel(NexusDbContext db, IEnumerable<ICollector> c
         if (Id is null || moved || !fields.OrderBy(f => f.Key).SequenceEqual(stored.OrderBy(f => f.Key)))
             source.Fields = vault.Protect(fields);
         if (moved)
-            (source.Pin, source.Enabled, source.ChangesEnabled) = (null, false, false);
+            (source.Pin, source.Enabled, source.ChangesEnabled, source.SettledAt, source.IsUntrusted) = (null, false, false, null, false);
         (source.NextRunAt, source.Failures) = (DateTimeOffset.UtcNow, 0);
         if (Id is null)
             db.Sources.Add(source);

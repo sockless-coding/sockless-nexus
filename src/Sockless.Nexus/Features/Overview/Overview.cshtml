@@ -18,3 +18,77 @@
     <a class="stat" href="/networks"><span>Networks</span><strong>@Model.Networks</strong></a>
     @if (User.Can(Capabilities.EditInventory) && Model.ToReview > 0) { <a class="stat" href="/review"><span>To review</span><strong>@Model.ToReview</strong></a> }
 </div>
+@if (Model.Problems.Count > 0)
+{
+    <section class="card">
+        <h2>Needs attention</h2>
+        <table>
+            <thead><tr><th>Problem</th><th>Since</th></tr></thead>
+            <tbody>
+            @foreach (var alert in Model.Problems)
+            {
+                <tr><td>@if (alert.Link(User) is { } link) { <a href="@link">@alert.Title</a> } else { @alert.Title }<div class="secondary">@alert.Message</div></td><td class="mono nowrap">@Labels.Time(alert.FirstSeen)</td></tr>
+            }
+            </tbody>
+        </table>
+        @if (Model.AllProblems > Model.Problems.Count) { <p class="secondary">And @(Model.AllProblems - Model.Problems.Count) more.</p> }
+    </section>
+}
+@if (Model.New.Count > 0)
+{
+    var canEdit = User.Can(Capabilities.EditInventory);
+    <section class="card">
+        <div class="card-header"><h2>New devices</h2>
+        @if (canEdit && Model.New.Count > 1)
+        {
+            <form method="post" asp-page-handler="Known">@foreach (var device in Model.New) { <input type="hidden" name="ids" value="@device.Id"> }<button class="btn" type="submit">I know these @Model.New.Count</button></form>
+        }
+        </div>
+        <p class="secondary">On your network, and nobody has said yet that they know them.</p>
+        <table>
+            <thead><tr><th>Name</th><th>Address</th><th>First seen</th>@if (canEdit) { <th class="row-actions">Actions</th> }</tr></thead>
+            <tbody>
+            @foreach (var device in Model.New)
+            {
+                var mac = device.Interfaces.Select(i => i.Mac).FirstOrDefault(m => m is not null);
+                <tr>
+                    <td><a href="/devices/@device.Id">@device.Name</a><div class="secondary small">@(device.IsTransient ? "Made-up address, as phones have" : device.Manufacturer ?? Manufacturers.Find(mac))</div></td>
+                    <td class="mono">@device.Interfaces.SelectMany(i => i.Addresses).Select(a => a.Ip).OrderBy(Network.SortKey).FirstOrDefault()<div class="secondary">@(mac is null ? "" : MacAddress.Format(mac))</div></td>
+                    <td class="mono nowrap">@Labels.Time(device.NewSince!.Value)</td>
+                    @if (canEdit) { <td class="row-actions"><form method="post" asp-page-handler="Known"><input type="hidden" name="ids" value="@device.Id"><button class="btn" type="submit" aria-label="I know @device.Name">I know it</button></form></td> }
+                </tr>
+            }
+            </tbody>
+        </table>
+        @if (Model.AllNew > Model.New.Count) { <p class="secondary">And @(Model.AllNew - Model.New.Count) more.</p> }
+    </section>
+}
+@if (Model.Sources.Count > 0)
+{
+    <section class="card">
+        <div class="card-header"><h2>Sources</h2><a href="/sources">All sources</a></div>
+        <table>
+            <thead><tr><th>Name</th><th>State</th><th>Last read</th></tr></thead>
+            <tbody>
+            @foreach (var row in Model.Sources)
+            {
+                var source = row.Source;
+                var isAgent = source.Kind == SourceKind.Agent;
+                var isLate = row.LastAt is null || DateTimeOffset.UtcNow - row.LastAt > 3 * TimeSpan.FromMinutes(source.IntervalMinutes) + TimeSpan.FromMinutes(5);
+                <tr>
+                    <td><a href="/@(isAgent ? "agents" : "sources")/@source.Id">@source.Name</a></td>
+                    <td><span class="badge @(source.IsUntrusted || source.Failures > 0 ? "danger" : isLate ? "warning" : "success")">@(source.IsUntrusted ? "Not trusted" : source.Failures > 0 ? "Failing" : row.LastAt is null ? "Waiting" : isLate ? (isAgent ? "Silent" : "Late") : "Up to date")</span></td>
+                    <td class="mono nowrap">@(row.LastAt is { } at ? Labels.Time(at) : "Never")</td>
+                </tr>
+            }
+            </tbody>
+        </table>
+    </section>
+}
+@if (Model.Events.Count > 0)
+{
+    <section class="card">
+        <div class="card-header"><h2>Latest</h2><a href="/history">History</a></div>
+        <partial name="/Features/History/_Events.cshtml" model="Model.Events" />
+    </section>
+}

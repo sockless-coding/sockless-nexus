@@ -19,7 +19,7 @@ partial class NexusDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261227111505_Agents";
+    public override string LastMigrationId => "20261227112326_HistoryAndAlerts";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -147,6 +147,109 @@ partial class NexusDbContextModelSnapshot : ModelSnapshot
                 b.HasKey("TokenHash");
 
                 b.ToTable("Invitations");
+            });
+
+        modelBuilder.Entity("Sockless.Nexus.Domain.Alert", b =>
+            {
+                b.Property<Guid>("Id")
+                    .HasColumnType("uuid");
+
+                b.Property<DateTimeOffset?>("AnnouncedAt")
+                    .HasColumnType("timestamp with time zone");
+
+                b.Property<DateTimeOffset>("FirstSeen")
+                    .HasColumnType("timestamp with time zone");
+
+                b.Property<string>("Key")
+                    .IsRequired()
+                    .HasColumnType("text");
+
+                b.Property<string>("Kind")
+                    .IsRequired()
+                    .HasColumnType("text");
+
+                b.Property<DateTimeOffset>("LastSeen")
+                    .HasColumnType("timestamp with time zone");
+
+                b.Property<string>("Message")
+                    .IsRequired()
+                    .HasColumnType("text");
+
+                b.Property<DateTimeOffset?>("OpenedAt")
+                    .HasColumnType("timestamp with time zone");
+
+                b.Property<int>("Stage")
+                    .HasColumnType("integer");
+
+                b.Property<Guid>("SubjectId")
+                    .HasColumnType("uuid");
+
+                b.Property<string>("Title")
+                    .IsRequired()
+                    .HasColumnType("text");
+
+                b.HasKey("Id");
+
+                b.HasIndex("Key")
+                    .IsUnique();
+
+                b.ToTable("Alerts");
+            });
+
+        modelBuilder.Entity("Sockless.Nexus.Domain.AlertSettings", b =>
+            {
+                b.Property<int>("Id")
+                    .HasColumnType("integer");
+
+                b.Property<string>("MailFrom")
+                    .IsRequired()
+                    .HasColumnType("text");
+
+                b.Property<int>("MailPort")
+                    .HasColumnType("integer");
+
+                b.Property<string>("MailSecurity")
+                    .IsRequired()
+                    .HasColumnType("text");
+
+                b.Property<string>("MailServer")
+                    .IsRequired()
+                    .HasColumnType("text");
+
+                b.Property<string>("MailTo")
+                    .IsRequired()
+                    .HasColumnType("text");
+
+                b.Property<string>("MailUser")
+                    .IsRequired()
+                    .HasColumnType("text");
+
+                b.PrimitiveCollection<string[]>("Muted")
+                    .IsRequired()
+                    .HasColumnType("text[]");
+
+                b.Property<string>("ProtectedMailPassword")
+                    .IsRequired()
+                    .HasColumnType("text");
+
+                b.Property<string>("ProtectedWebhookUrl")
+                    .IsRequired()
+                    .HasColumnType("text");
+
+                b.Property<int>("WarrantyDays")
+                    .HasColumnType("integer");
+
+                b.Property<string>("WebhookFormat")
+                    .IsRequired()
+                    .HasColumnType("text");
+
+                b.Property<string>("WebhookHost")
+                    .IsRequired()
+                    .HasColumnType("text");
+
+                b.HasKey("Id");
+
+                b.ToTable("AlertSettings");
             });
 
         modelBuilder.Entity("Sockless.Nexus.Domain.AuditEntry", b =>
@@ -348,6 +451,9 @@ partial class NexusDbContextModelSnapshot : ModelSnapshot
                 b.Property<Guid?>("LocationId")
                     .HasColumnType("uuid");
 
+                b.Property<DateTimeOffset?>("NewSince")
+                    .HasColumnType("timestamp with time zone");
+
                 b.Property<string>("Notes")
                     .HasColumnType("text");
 
@@ -484,6 +590,41 @@ partial class NexusDbContextModelSnapshot : ModelSnapshot
                 b.HasIndex("LocationId");
 
                 b.ToTable("FloorMaps");
+            });
+
+        modelBuilder.Entity("Sockless.Nexus.Domain.HistoryEvent", b =>
+            {
+                var id = b.Property<long>("Id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("bigint");
+
+                NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(id);
+
+                b.Property<DateTimeOffset>("At")
+                    .HasColumnType("timestamp with time zone");
+
+                b.Property<Guid?>("DeviceId")
+                    .HasColumnType("uuid");
+
+                b.Property<string>("Kind")
+                    .IsRequired()
+                    .HasColumnType("text");
+
+                b.Property<string>("Subject")
+                    .IsRequired()
+                    .HasColumnType("text");
+
+                b.Property<string>("Text")
+                    .IsRequired()
+                    .HasColumnType("text");
+
+                b.HasKey("Id");
+
+                b.HasIndex("At");
+
+                b.HasIndex("DeviceId");
+
+                b.ToTable("Events");
             });
 
         modelBuilder.Entity("Sockless.Nexus.Domain.InterfaceAddress", b =>
@@ -876,6 +1017,9 @@ partial class NexusDbContextModelSnapshot : ModelSnapshot
                 b.Property<int>("IntervalMinutes")
                     .HasColumnType("integer");
 
+                b.Property<bool>("IsUntrusted")
+                    .HasColumnType("boolean");
+
                 b.Property<string>("Kind")
                     .IsRequired()
                     .HasColumnType("text");
@@ -889,6 +1033,9 @@ partial class NexusDbContextModelSnapshot : ModelSnapshot
 
                 b.Property<string>("Pin")
                     .HasColumnType("text");
+
+                b.Property<DateTimeOffset?>("SettledAt")
+                    .HasColumnType("timestamp with time zone");
 
                 b.HasKey("Id");
 
@@ -1067,6 +1214,14 @@ partial class NexusDbContextModelSnapshot : ModelSnapshot
                     .WithMany()
                     .HasForeignKey("LocationId")
                     .OnDelete(DeleteBehavior.Restrict);
+            });
+
+        modelBuilder.Entity("Sockless.Nexus.Domain.HistoryEvent", b =>
+            {
+                b.HasOne("Sockless.Nexus.Domain.Device", null)
+                    .WithMany()
+                    .HasForeignKey("DeviceId")
+                    .OnDelete(DeleteBehavior.SetNull);
             });
 
         modelBuilder.Entity("Sockless.Nexus.Domain.InterfaceAddress", b =>
