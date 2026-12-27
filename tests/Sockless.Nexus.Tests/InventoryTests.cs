@@ -243,6 +243,18 @@ public sealed class InventoryTests(PostgresFixture postgres) : IAsyncDisposable
     }
 
     [Fact]
+    public async Task An_export_starts_with_the_interface_that_has_the_addresses()
+    {
+        var device = Named("nas-1");
+        foreach (var (name, mac) in (ValueTuple<string, string>[])[("a", "00005E005303"), ("c", "00005E005302"), ("b", "00005E005301")])
+            device.Interfaces.Add(new() { DeviceId = device.Id, Name = name, Mac = PhysicalAddress.Parse(mac) });
+        device.Interfaces[1].Addresses.Add(new() { InterfaceId = device.Interfaces[1].Id, Ip = IPAddress.Parse("192.0.2.10") });
+        device.Interfaces[1].Addresses.Add(new() { InterfaceId = device.Interfaces[1].Id, Ip = IPAddress.Parse("192.0.2.9") });
+        await AddAsync(device);
+        Assert.Contains("00:00:5e:00:53:02 00:00:5e:00:53:03 00:00:5e:00:53:01,192.0.2.9 192.0.2.10", await (await _app.SignedInAsync(Role.Viewer)).GetStringAsync("/devices/export", Ct));
+    }
+
+    [Fact]
     public async Task An_import_with_a_mistake_adds_nothing()
     {
         var browser = await _app.SignedInAsync(Role.Operator);
