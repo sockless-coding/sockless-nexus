@@ -1,0 +1,18 @@
+@page "/racks/{id:guid}/edit"
+@model EditRackModel
+@using Sockless.Nexus.Features.Racks
+@{ var isNew = Model.Id is null; ViewData["Title"] = isNew ? "Add rack" : "Edit rack"; ViewData["Section"] = "Racks"; }
+<p class="breadcrumbs"><a href="/racks">Racks</a> / @if (!isNew) { <a href="/racks/@Model.Id">@Model.Input.Name</a><text> / Edit</text> } else { <text>New</text> }</p>
+<div class="page-header"><div><h1>@ViewData["Title"]</h1></div></div>
+<form method="post" class="form">
+    <partial name="/Common/Layout/_Errors.cshtml" />
+    <section class="card stack">
+        <div class="field"><label asp-for="Input.Name">Name</label><input asp-for="Input.Name" type="text" autocomplete="off"><field-error for="Input.Name" /></div>
+        <div class="field"><label asp-for="Input.LocationId">Location</label><select asp-for="Input.LocationId"><option value="">None</option>@foreach (var node in Model.Locations) { <option value="@node.Location.Id" selected="@(node.Location.Id == Model.Input.LocationId)">@node.Path</option> }</select></div>
+        <div class="field"><label asp-for="Input.Height">Height in units (U)</label><input asp-for="Input.Height" type="number" min="1" max="@Rack.MaxHeight"><field-error for="Input.Height" /></div>
+        <div class="check"><input asp-for="Input.CountsFromTop" type="checkbox"><label asp-for="Input.CountsFromTop">Unit 1 is at the top</label></div>
+        <div class="field"><label asp-for="Input.Notes">Notes</label><textarea asp-for="Input.Notes"></textarea><field-error for="Input.Notes" /></div>
+    </section>
+    <div class="actions"><button class="btn primary" type="submit">Save rack</button><a class="btn" href="/racks/@Model.Id">Cancel</a></div>
+</form>
+@if (!isNew) { <partial name="/Common/Layout/_Delete.cshtml" model="Model.Input.Name" /> }

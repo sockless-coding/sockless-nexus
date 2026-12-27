@@ -23,6 +23,8 @@ public sealed class NexusDbContext(DbContextOptions<NexusDbContext> options) : I
     public DbSet<CollectionRun> Runs => Set<CollectionRun>();
     public DbSet<Link> Links => Set<Link>();
     public DbSet<Protection> Protections => Set<Protection>();
+    public DbSet<Rack> Racks => Set<Rack>();
+    public DbSet<Cable> Cables => Set<Cable>();
     public DbSet<Change> Changes => Set<Change>();
     public DbSet<Distinction> Distinctions => Set<Distinction>();
 
@@ -110,6 +112,29 @@ public sealed class NexusDbContext(DbContextOptions<NexusDbContext> options) : I
             e.Property(p => p.Id).ValueGeneratedNever();
             e.HasOne<Device>().WithMany().HasForeignKey(p => p.DeviceId).OnDelete(DeleteBehavior.Cascade);
             e.HasOne<NetworkInterface>().WithMany().HasForeignKey(p => p.InterfaceId).OnDelete(DeleteBehavior.Cascade);
+        });
+        builder.Entity<Rack>(e =>
+        {
+            e.Property(r => r.Id).ValueGeneratedNever();
+            e.HasOne<Location>().WithMany().HasForeignKey(r => r.LocationId).OnDelete(DeleteBehavior.Restrict);
+            e.HasMany(r => r.Items).WithOne().HasForeignKey(i => i.RackId).OnDelete(DeleteBehavior.Cascade);
+        });
+        builder.Entity<RackItem>(e =>
+        {
+            e.Property(i => i.Id).ValueGeneratedNever();
+            e.Property(i => i.Face).HasConversion<string>();
+            e.HasIndex(i => i.DeviceId).IsUnique();
+            e.HasOne<Device>().WithMany().HasForeignKey(i => i.DeviceId).OnDelete(DeleteBehavior.Cascade);
+        });
+        builder.Entity<Cable>(e =>
+        {
+            e.Property(c => c.Id).ValueGeneratedNever();
+            e.Property(c => c.Kind).HasConversion<string>();
+            e.HasOne<Device>().WithMany().HasForeignKey(c => c.FromId).OnDelete(DeleteBehavior.Cascade);
+            e.HasOne<Device>().WithMany().HasForeignKey(c => c.ToId).OnDelete(DeleteBehavior.Cascade);
+            // A source may drop a port. The cable is still there.
+            e.HasOne<NetworkInterface>().WithMany().HasForeignKey(c => c.FromInterfaceId).OnDelete(DeleteBehavior.SetNull);
+            e.HasOne<NetworkInterface>().WithMany().HasForeignKey(c => c.ToInterfaceId).OnDelete(DeleteBehavior.SetNull);
         });
         builder.Entity<Change>(e =>
         {

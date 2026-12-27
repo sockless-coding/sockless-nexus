@@ -1,0 +1,47 @@
+@page "/racks/{id:guid}"
+@model ShowRackModel
+@using Sockless.Nexus.Features.Racks
+@{ var rack = Model.Rack; ViewData["Title"] = rack.Name; ViewData["Section"] = "Racks"; var canEdit = User.Can(Capabilities.EditInventory); }
+<p class="breadcrumbs"><a href="/racks">Racks</a> / @rack.Name</p>
+<div class="page-header">
+    <div><h1>@rack.Name</h1><p>@(Model.LocationPath is { } path ? path + ", " : "")@rack.Used of @rack.Height units in use</p></div>
+    <div class="actions">
+        @if (canEdit) { <a class="btn" href="/racks/@rack.Id/items/new"><svg class="icon" aria-hidden="true"><use href="/icons.svg#plus"/></svg>Mount something</a><a class="btn" href="/racks/@rack.Id/edit">Edit</a> }
+        <a class="btn" href="/labels?rack=@rack.Id">Labels</a>
+    </div>
+</div>
+<partial name="/Common/Layout/_Errors.cshtml" />
+<section class="card">
+    <div class="racks">
+        @foreach (var face in Enum.GetValues<RackFace>()) { <partial name="/Features/Racks/_Elevation.cshtml" model="(Model, face)" /> }
+    </div>
+    @if (canEdit && rack.Items.Count > 0)
+    {
+        <p class="secondary small no-print">Drag something to move it. Or select it with Tab, move it with the arrow keys, and press Enter. Or use Move in the table.</p>
+        <form method="post" id="rack-move" asp-page-handler="Move" hidden><input type="hidden" name="mounted"><input type="hidden" name="unit"><input type="hidden" name="face"></form>
+    }
+</section>
+@if (rack.Notes is not null) { <section class="card"><h2>Notes</h2><p class="lines">@rack.Notes</p></section> }
+@if (rack.Items.Count > 0)
+{
+    <div class="table-card">
+        <table>
+            <thead><tr><th>What</th><th>Units</th><th>Side</th><th>Model and serial number</th><th>Addresses</th><th>Power from</th><th class="row-actions no-print">Actions</th></tr></thead>
+            <tbody>
+            @foreach (var item in Model.Items)
+            {
+                var device = Model.DeviceOf(item);
+                <tr>
+                    <td>@if (device is null) { @item.Label } else { <a href="/devices/@device.Id">@device.Name</a> @if (device.Status != DeviceStatus.Active) { <partial name="/Features/Devices/_Status.cshtml" model="device.Status" /> } }</td>
+                    <td class="mono">@(item.Unit == 0 ? "None" : item.Height == 1 ? $"{item.Unit}" : $"{item.Unit}–{item.Last}")</td>
+                    <td>@item.Face.Label()@(item.IsHalfDepth ? ", half depth" : "")</td>
+                    <td>@device?.Model <div class="mono secondary">@device?.SerialNumber</div></td>
+                    <td class="mono">@foreach (var ip in Model.AddressesOf(item)) { <div>@ip</div> }</td>
+                    <td>@foreach (var line in Model.PowerOf(item)) { <div>@line</div> }</td>
+                    <td class="row-actions no-print">@if (canEdit) { <a class="btn" href="/racks/@rack.Id/items/@item.Id" aria-label="Move @Model.NameOf(item)">Move</a> }</td>
+                </tr>
+            }
+            </tbody>
+        </table>
+    </div>
+}

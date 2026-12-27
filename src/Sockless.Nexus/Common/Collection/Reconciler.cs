@@ -137,8 +137,23 @@ public sealed class Reconciler(NexusDbContext db)
         MoveLinks(from.Id, to.Id);
         foreach (var change in db.Changes.Where(c => c.DeviceId == from.Id))
             change.DeviceId = to.Id;
+        MovePlaces(from.Id, to.Id);
         _devices.Remove(from);
         db.Devices.Remove(from);
+    }
+
+    /// <summary>In the rack and on cables. A device is in one place only, so the place of the one that stays wins.</summary>
+    private void MovePlaces(Guid from, Guid to)
+    {
+        var places = db.Set<RackItem>().Where(i => i.DeviceId == from || i.DeviceId == to).ToList();
+        if (places.Find(i => i.DeviceId == from) is { } place && !places.Exists(i => i.DeviceId == to))
+            place.DeviceId = to;
+        foreach (var cable in db.Cables.Where(c => c.FromId == from || c.ToId == from).ToList())
+        {
+            (cable.FromId, cable.ToId) = (cable.FromId == from ? to : cable.FromId, cable.ToId == from ? to : cable.ToId);
+            if (cable.FromId == cable.ToId)
+                db.Cables.Remove(cable);
+        }
     }
 
     /// <summary>Where a person said it is plugged in, unless the other device already has a place.</summary>

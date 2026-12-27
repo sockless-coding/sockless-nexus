@@ -1,0 +1,21 @@
+@page "/devices/{deviceId:guid}/cables/{id:guid}"
+@model EditCableModel
+@using Sockless.Nexus.Features.Cables
+@{ var isNew = Model.Id is null; var isPower = Model.Kind == CableKind.Power; ViewData["Title"] = isNew ? isPower ? "Add power cable" : "Add cable" : "Edit cable"; ViewData["Section"] = "Devices"; }
+<p class="breadcrumbs"><a href="/devices">Devices</a> / <a href="/devices/@Model.DeviceId">@Model.Device.Name</a> / Cable</p>
+<div class="page-header"><div><h1>@ViewData["Title"]</h1><p>@(isPower ? $"What {Model.Device.Name} gets its power from." : "From port to port. Nexus follows it through patch panels and wall outlets.")</p></div></div>
+<form method="post" class="form">
+    <partial name="/Common/Layout/_Errors.cshtml" />
+    <section class="card stack">
+        @if (!isPower) { <div class="field"><label asp-for="Input.Port">Port of @Model.Device.Name</label><select asp-for="Input.Port"><option value="">Not known</option>@foreach (var port in Model.Ports) { <option value="@port.Id" selected="@(port.Id == Model.Input.Port)">@port.Name</option> }</select><field-error for="Input.Port" /></div> }
+        <div class="field"><label asp-for="Input.Other">@(isPower ? "Power from" : "Goes to")</label>
+            <select asp-for="Input.Other"><option value="">Choose…</option>
+                @foreach (var (device, ports) in Model.Others) { <option value="@device.Id" selected="@(Model.Input.Other == device.Id.ToString())">@device.Name</option>@if (!isPower) { @foreach (var port in ports) { var value = $"{device.Id}/{port.Id}"; <option value="@value" selected="@(Model.Input.Other == value)">@device.Name, @port.Name</option> } } }
+            </select><field-error for="Input.Other" /></div>
+        @if (isPower) { <div class="field"><label asp-for="Input.Socket">Socket</label><input asp-for="Input.Socket" type="text" autocomplete="off"><p class="hint">As it is numbered on the power strip or UPS.</p><field-error for="Input.Socket" /></div> }
+        <div class="field"><label asp-for="Input.Label">Written on the cable</label><input asp-for="Input.Label" type="text" autocomplete="off"><field-error for="Input.Label" /></div>
+        <div class="field"><label asp-for="Input.Notes">Notes</label><input asp-for="Input.Notes" type="text" autocomplete="off"><p class="hint">Such as its colour and length.</p><field-error for="Input.Notes" /></div>
+    </section>
+    <div class="actions"><button class="btn primary" type="submit">Save cable</button><a class="btn" href="/devices/@Model.DeviceId">Cancel</a></div>
+</form>
+@if (!isNew) { <partial name="/Common/Layout/_Delete.cshtml" model='"this cable"' /> }

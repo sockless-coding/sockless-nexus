@@ -24,7 +24,7 @@ public sealed partial class GetDeviceModel(NexusDbContext db, TopologyReader top
     public List<(SourceRecord Record, Source Source)> Records { get; private set; } = [];
 
     /// <summary>A switch has ports. For other devices they are interfaces like any other, unless something is known that only ports have.</summary>
-    public bool ShowsPorts => Device.Kind == DeviceKind.Switch || Device.Interfaces.Exists(i => i.Kind == InterfaceKind.Physical && (i.UntaggedVlan is not null || i.TaggedVlans.Count > 0 || i.Poe is not null || i.IsUp is not null));
+    public bool ShowsPorts => Device.Kind is DeviceKind.Switch or DeviceKind.PatchPanel or DeviceKind.WallOutlet || Device.Interfaces.Exists(i => i.Kind == InterfaceKind.Physical && (i.UntaggedVlan is not null || i.TaggedVlans.Count > 0 || i.Poe is not null || i.IsUp is not null));
     public IEnumerable<NetworkInterface> Ports => Device.Interfaces.Where(i => ShowsPorts && i.Kind == InterfaceKind.Physical).OrderBy(i => Labels.SortKey(i.Name), StringComparer.Ordinal);
     public IEnumerable<NetworkInterface> Interfaces => Device.Interfaces.Where(i => !ShowsPorts || i.Kind != InterfaceKind.Physical).OrderBy(i => Labels.SortKey(i.Name), StringComparer.Ordinal);
 
@@ -49,6 +49,9 @@ public sealed partial class GetDeviceModel(NexusDbContext db, TopologyReader top
 
     [GeneratedRegex(@"[\d/]+$")]
     private static partial Regex Numbers();
+
+    public Cabling Cabling { get; private set; } = null!;
+    public (Rack Rack, RackItem Item)? RackPlace { get; private set; }
 
     /// <summary>What Nexus changed here lately.</summary>
     public List<Change> Changes { get; private set; } = [];
@@ -77,6 +80,9 @@ public sealed partial class GetDeviceModel(NexusDbContext db, TopologyReader top
         // A virtual machine is where its host is, and says so under "Runs on".
         Connections = [.. Topology.Topology.Of(Id)];
         Contradiction = Topology.Topology.Contradiction(Id);
+        Cabling = new(Topology.Devices, await db.Cables.AsNoTracking().ToListAsync(ct));
+        if (await db.Racks.AsNoTracking().Include(r => r.Items).FirstOrDefaultAsync(r => r.Items.Any(i => i.DeviceId == Id), ct) is { } rack)
+            RackPlace = (rack, rack.Items.First(i => i.DeviceId == Id));
         Changes = await db.Changes.AsNoTracking().Where(c => c.DeviceId == Id && c.Outcome != ChangeOutcome.Proposed).OrderByDescending(c => c.StartedAt).Take(5).ToListAsync(ct);
         if (User.Can(Capabilities.ChangeDevices))
         {

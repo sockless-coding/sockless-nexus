@@ -1,0 +1,44 @@
+@model GetDeviceModel
+@using Sockless.Nexus.Features.Devices
+@{
+    var id = Model.Device.Id;
+    var canEdit = User.Can(Capabilities.EditInventory);
+    var network = Model.Cabling.Network(id).OrderBy(c => Labels.SortKey(Model.PortOf(c.FromId == id ? c.From : c.To) ?? "~"), StringComparer.Ordinal).ToList();
+    var (supply, supplies) = (Model.Cabling.Supply(id), Model.Cabling.Supplies(id).OrderBy(c => Labels.SortKey(c.Socket ?? "~"), StringComparer.Ordinal).ToList());
+}
+@if (Model.RackPlace is not null || network.Count + supply.Count + supplies.Count > 0 || canEdit)
+{
+    <section class="card">
+        <div class="card-header"><h2>Place and cables</h2>
+            <div class="actions">
+                @if (canEdit) { <a class="btn" href="/devices/@id/cables/new" aria-label="Add network cable">Add cable</a><a class="btn" href="/devices/@id/cables/new?kind=Power">Add power</a> }
+                <a class="btn" href="/labels?device=@id">Label</a>
+            </div></div>
+        @if (Model.RackPlace is { } place) { <p>In <a href="/racks/@place.Rack.Id">@place.Rack.Name</a>, @(place.Item.Unit == 0 ? "beside the units" : place.Item.Height == 1 ? $"unit {place.Item.Unit}" : $"units {place.Item.Unit} to {place.Item.Last}"), @(place.Item.Face.Label().ToLowerInvariant()).</p> }
+        @if (network.Count > 0)
+        {
+            <table>
+                <thead><tr><th>Cable from</th><th>To</th><th>Written on it</th><th class="row-actions">Actions</th></tr></thead>
+                <tbody>
+                @foreach (var cable in network)
+                {
+                    <tr><td>@(Model.PortOf(cable.FromId == id ? cable.From : cable.To) ?? "Port not known")</td>
+                        <td>@foreach (var (at, end) in Model.Cabling.Follow(id, cable).Index()) { @(at == 0 ? "" : " → ")<a href="/devices/@end.DeviceId">@Model.NameOf(end.DeviceId)</a>@(Model.PortOf(end) is { } port ? ", " + port : "") }</td>
+                        <td>@cable.Label <div class="secondary">@cable.Notes</div></td>
+                        <td class="row-actions">@if (canEdit) { <a class="btn" href="/devices/@id/cables/@cable.Id" aria-label="Edit cable to @Model.NameOf(cable.FromId == id ? cable.ToId : cable.FromId)">Edit</a> }</td></tr>
+                }
+                </tbody>
+            </table>
+        }
+        @if (supply.Count > 0)
+        {
+            <h2>Power comes from</h2>
+            <ul class="plain">@foreach (var (cable, depth) in supply) { <li class="tree-@Math.Min(depth, 4)"><a href="/devices/@cable.ToId">@Model.NameOf(cable.ToId)</a>@(cable.Socket is { } socket ? ", " + socket : "")@(cable.Label is { } label ? $" ({label})" : "") @if (canEdit) { <a class="btn" href="/devices/@cable.FromId/cables/@cable.Id" aria-label="Edit power from @Model.NameOf(cable.ToId)">Edit</a> }</li> }</ul>
+        }
+        @if (supplies.Count > 0)
+        {
+            <h2>Gives power to</h2>
+            <ul class="plain">@foreach (var cable in supplies) { <li><a href="/devices/@cable.FromId">@Model.NameOf(cable.FromId)</a>@(cable.Socket is { } socket ? ", " + socket : "")</li> }</ul>
+        }
+    </section>
+}

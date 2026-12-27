@@ -17,6 +17,7 @@
     <meta name="htmx-config" content='{"historyCacheSize":0,"defaultSettleDelay":0,"includeIndicatorStyles":false,"allowEval":false,"allowScriptTags":false,"scrollIntoViewOnBoost":false}'>
     <script src="~/js/htmx.min.js" defer></script>
     <script src="~/js/navigation.js" defer></script>
+    <script src="~/js/rack.js" defer></script>
 </head>
 <body>
 <a class="skip-link" href="#main-content">Skip to main content</a>
@@ -29,6 +30,7 @@
             <a href="/devices" aria-current="@Current("Devices")"><svg class="icon" aria-hidden="true"><use href="/icons.svg#server-stack"/></svg>Devices</a>
             <a href="/networks" aria-current="@Current("Networks")"><svg class="icon" aria-hidden="true"><use href="/icons.svg#globe-alt"/></svg>Networks</a>
             <a href="/topology" aria-current="@Current("Topology")"><svg class="icon" aria-hidden="true"><use href="/icons.svg#share"/></svg>Topology</a>
+            <a href="/racks" aria-current="@Current("Racks")"><svg class="icon" aria-hidden="true"><use href="/icons.svg#queue-list"/></svg>Racks</a>
             <a href="/locations" aria-current="@Current("Locations")"><svg class="icon" aria-hidden="true"><use href="/icons.svg#map-pin"/></svg>Locations</a>
             @if (User.Can(Capabilities.RunCollections))
             {
