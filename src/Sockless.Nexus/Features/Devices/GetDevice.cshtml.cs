@@ -1,3 +1,4 @@
+using System.Text.RegularExpressions;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.RazorPages;
@@ -9,7 +10,7 @@ namespace Sockless.Nexus.Features.Devices;
 
 /// <summary>One device. Everyone may look; the handlers that change something check for more.</summary>
 [Authorize(Capabilities.View)]
-public sealed class GetDeviceModel(NexusDbContext db) : PageModel
+public sealed partial class GetDeviceModel(NexusDbContext db, TopologyReader topology) : PageModel
 {
     [BindProperty(SupportsGet = true)] public Guid Id { get; set; }
 
@@ -26,9 +27,27 @@ public sealed class GetDeviceModel(NexusDbContext db) : PageModel
     public IEnumerable<NetworkInterface> Ports => Device.Interfaces.Where(i => ShowsPorts && i.Kind == InterfaceKind.Physical).OrderBy(i => Labels.SortKey(i.Name), StringComparer.Ordinal);
     public IEnumerable<NetworkInterface> Interfaces => Device.Interfaces.Where(i => !ShowsPorts || i.Kind != InterfaceKind.Physical).OrderBy(i => Labels.SortKey(i.Name), StringComparer.Ordinal);
 
-    /// <summary>The switch or access point that a source says it hangs off.</summary>
-    public Device? Uplink { get; private set; }
-    public bool IsWireless { get; private set; }
+    /// <summary>What it is plugged into, and for a switch what is plugged into it.</summary>
+    public List<Connection> Connections { get; private set; } = [];
+
+    /// <summary>Seen somewhere else than a person entered.</summary>
+    public Connection? Contradiction { get; private set; }
+    public ProtectedPaths Protected { get; private set; } = null!;
+    public TopologyReader.Result Topology { get; private set; } = null!;
+    public string NameOf(Guid device) => Topology.Devices[device].Name;
+    public string? PortOf(LinkEnd end) => Topology.Devices[end.DeviceId].Interfaces.Find(i => i.Id == end.InterfaceId)?.Name;
+    public IEnumerable<Connection> On(NetworkInterface port) => Topology.Topology.On(Id, port.Id);
+    public bool IsConnectedByHand => Connections.Exists(c => c.Origin == LinkOrigin.Entered && c.Device.DeviceId == Id);
+
+    /// <summary>The number on the front, or the whole name when that isn't enough.</summary>
+    public string ShortName(NetworkInterface port) =>
+        ((Regex[])[LastNumber(), Numbers()]).Where(r => r.IsMatch(port.Name) && Ports.Count(p => r.Match(p.Name).Value == r.Match(port.Name).Value) == 1).Select(r => r.Match(port.Name).Value).FirstOrDefault(port.Name);
+
+    [GeneratedRegex(@"\d+$")]
+    private static partial Regex LastNumber();
+
+    [GeneratedRegex(@"[\d/]+$")]
+    private static partial Regex Numbers();
 
     private Dictionary<int, string> _vlans = [];
     public string Vlan(int id) => _vlans.TryGetValue(id, out var name) ? $"{id} {name}" : $"{id}";
@@ -44,11 +63,11 @@ public sealed class GetDeviceModel(NexusDbContext db) : PageModel
         var sources = await db.Sources.AsNoTracking().ToDictionaryAsync(s => s.Id, ct);
         Records = [.. (await db.Records.AsNoTracking().Where(r => r.DeviceId == Id).ToListAsync(ct)).OrderBy(r => r.MissingSince is not null).ThenBy(r => Source.Rank(sources[r.SourceId].Kind)).Select(r => (r, sources[r.SourceId]))];
 
-        if (Records.Select(r => r.Record).FirstOrDefault(r => r is { MissingSince: null, Facts.UplinkKey: not null }) is { } record)
-        {
-            IsWireless = record.Facts.IsWireless;
-            Uplink = await db.Devices.AsNoTracking().FirstOrDefaultAsync(d => d.Id != Id && db.Records.Any(r => r.SourceId == record.SourceId && r.Key == record.Facts.UplinkKey && r.DeviceId == d.Id), ct);
-        }
+        Topology = await topology.ReadAsync(ct);
+        Protected = await topology.ProtectAsync(Topology, ct);
+        // A virtual machine is where its host is, and says so under "Runs on".
+        Connections = [.. Topology.Topology.Of(Id)];
+        Contradiction = Topology.Topology.Contradiction(Id);
         // The names that the device itself uses, then those of the networks.
         _vlans = Records.SelectMany(r => r.Record.Facts.Vlans.Select(v => (v.Id, v.Name)))
             .Concat((await db.Networks.AsNoTracking().Where(n => n.VlanId != null).ToListAsync(ct)).Select(n => (n.VlanId!.Value, n.Name))).DistinctBy(v => v.Item1).ToDictionary();

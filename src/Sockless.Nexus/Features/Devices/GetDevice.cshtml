@@ -15,7 +15,6 @@
         <dt>Software</dt><dd>@(device.Software ?? "–")</dd>
         <dt>Location</dt><dd>@(Model.LocationPath ?? "–")</dd>
         @if (Model.Parent is { } parent) { <dt>Runs on</dt><dd><a href="/devices/@parent.Id">@parent.Name</a></dd> }
-        @if (Model.Uplink is { } uplink) { <dt>Connected to</dt><dd><a href="/devices/@uplink.Id">@uplink.Name</a>@(Model.IsWireless ? ", wireless" : "")</dd> }
         @if (device.Owner is not null) { <dt>Owner</dt><dd>@device.Owner</dd> }
         @if (device.PurchasedOn is not null) { <dt>Purchased</dt><dd>@device.PurchasedOn?.ToString("yyyy-MM-dd")</dd> }
         @if (device.WarrantyEndsOn is not null) { <dt>Warranty ends</dt><dd>@device.WarrantyEndsOn?.ToString("yyyy-MM-dd")</dd> }
@@ -27,6 +26,36 @@
         <p class="secondary">Discovered, but replaced by what was entered: @string.Join("; ", overruled.Select(o => $"{o.Field.ToLowerInvariant()} \"{o.Value}\""))</p>
     }
 </section>
+@if (device.HostId is null)
+{
+    <section class="card">
+        <div class="card-header"><h2>Connected to</h2>@if (canEdit) { <a class="btn" href="/devices/@device.Id/connection">@(Model.IsConnectedByHand ? "Edit" : "Enter by hand")</a> }</div>
+        @if (Model.Connections.Count == 0) { <p class="secondary">Not known. No switch or controller that Nexus reads has seen it.</p> }
+        else
+        {
+            <table>
+                <thead><tr><th>Device</th><th>Its port</th><th>Port here</th><th>How it is known</th></tr></thead>
+                <tbody>
+                @foreach (var connection in Model.Connections)
+                {
+                    var (here, there) = (connection.EndOf(device.Id), connection.OtherEnd(device.Id));
+                    var isBehind = !connection.IsDirect && connection.Device == here;
+                    <tr>
+                        <td><a href="/devices/@there.DeviceId">@Model.NameOf(there.DeviceId)</a>@(connection.IsWireless ? ", wireless" : "")</td>
+                        <td>@(Model.PortOf(there) is { } port ? (isBehind ? "Somewhere behind " : "") + port : connection.IsWireless ? "" : isBehind ? "Behind it, port unknown" : "Not known")</td>
+                        <td>@Model.PortOf(here)@(!connection.IsDirect && connection.Uplink == here ? ", with others in between" : "")</td>
+                        <td>@(connection.Origin.Label())</td>
+                    </tr>
+                }
+                </tbody>
+            </table>
+        }
+        @if (Model.Contradiction is { } seen)
+        {
+            <p class="callout warning">It was entered by hand, but @(Model.NameOf(seen.Uplink.DeviceId)) sees it@(Model.PortOf(seen.Uplink) is { } port ? " on " + port : ""). Was it moved?</p>
+        }
+    </section>
+}
 @if (Model.ShowsPorts) { <partial name="/Features/Devices/_Ports.cshtml" model="Model" /> }
 <section class="card">
     <div class="card-header"><h2>@(Model.ShowsPorts ? "Other interfaces" : "Interfaces")</h2>@if (canEdit) { <a class="btn" href="/devices/@device.Id/interfaces/new"><svg class="icon" aria-hidden="true"><use href="/icons.svg#plus"/></svg>Add interface</a> }</div>

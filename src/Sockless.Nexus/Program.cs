@@ -29,6 +29,7 @@ services.AddSingleton<DatabaseStartup>().AddHostedService(provider => provider.G
 
 services.AddSingleton<SecretVault>();
 services.AddScoped<Reconciler>();
+services.AddScoped<TopologyReader>();
 services.AddSingleton<ICollector, ProxmoxCollector>();
 services.AddSingleton<ICollector, PfSenseCollector>();
 services.AddSingleton<ICollector, UniFiCollector>();

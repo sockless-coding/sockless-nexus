@@ -10,10 +10,11 @@ Last updated: 2026-12-27. Read this first when picking the work up again, and up
 - Phase 2: sources, collection, matching, review list, merge and split, and Proxmox
 - Phase 3: pfSense over SSH, network pages with free addresses and conflicts, manufacturer names, phones listed apart
 - Phase 4: Juniper EX over NETCONF, UniFi, and ports with VLANs and power, also entered by hand
+- Phase 5: what is plugged in where, port layouts, topology page and protected paths
 
 ## Next
 
-1. Phase 5: topology
+1. Phase 6: changing devices
 2. Still open in the plan: `sudo` on pfSense, and whether UniFi switches are in scope (without an answer, SNMP isn't built)
 
 ## Not proven yet

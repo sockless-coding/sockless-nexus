@@ -12,6 +12,8 @@ public sealed class Reconciler(NexusDbContext db)
     private List<Device> _devices = [];
     private List<SourceRecord> _records = [];
     private Dictionary<Guid, SourceKind> _kinds = [];
+    private List<Link> _links = [];
+    private List<Protection> _protections = [];
 
     public async Task ApplyAsync(Source source, Snapshot snapshot, DateTimeOffset now, CancellationToken ct)
     {
@@ -81,6 +83,8 @@ public sealed class Reconciler(NexusDbContext db)
     {
         _devices = await db.Devices.Include(d => d.Interfaces).ThenInclude(i => i.Addresses).AsSplitQuery().ToListAsync(ct);
         _records = await db.Records.ToListAsync(ct);
+        _links = await db.Links.ToListAsync(ct);
+        _protections = await db.Protections.ToListAsync(ct);
         _kinds = await db.Sources.ToDictionaryAsync(s => s.Id, s => s.Kind, ct);
     }
 
@@ -130,8 +134,25 @@ public sealed class Reconciler(NexusDbContext db)
             item.DeviceId = to.Id;
             to.Interfaces.Add(item);
         }
+        MoveLinks(from.Id, to.Id);
         _devices.Remove(from);
         db.Devices.Remove(from);
+    }
+
+    /// <summary>Where a person said it is plugged in, unless the other device already has a place.</summary>
+    private void MoveLinks(Guid from, Guid to)
+    {
+        foreach (var link in _links.Where(l => l.UplinkId == from))
+            link.UplinkId = to;
+        if (_links.Find(l => l.DeviceId == from) is { } own && !_links.Exists(l => l.DeviceId == to))
+            own.DeviceId = to;
+        foreach (var useless in _links.Where(l => l.DeviceId == from || l.DeviceId == l.UplinkId).ToList())
+        {
+            _links.Remove(useless);
+            db.Links.Remove(useless);
+        }
+        foreach (var protection in _protections.Where(p => p.DeviceId == from))
+            protection.DeviceId = to;
     }
 
     private void Rebuild(IEnumerable<Guid?> devices, DateTimeOffset now)

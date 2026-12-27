@@ -1,0 +1,16 @@
+@model ShowTopologyModel.Node
+@using Sockless.Nexus.Features.Topology
+@{ var isHome = Model.Children.Count > 0 || Model.Phones > 0; }
+<li>
+    @if (isHome)
+    {
+        <details open>
+            <summary><svg class="icon" aria-hidden="true"><use href="/icons.svg#@Model.Device.Kind.Icon()"/></svg><a href="/devices/@Model.Device.Id">@Model.Device.Name</a> <span class="secondary small">@Model.How</span></summary>
+            <ul>
+                @foreach (var child in Model.Children) { <partial name="/Features/Topology/_Node.cshtml" model="child" /> }
+                @if (Model.Phones > 0) { <li class="secondary">@Model.Phones that made up their address</li> }
+            </ul>
+        </details>
+    }
+    else { <div class="leaf"><svg class="icon" aria-hidden="true"><use href="/icons.svg#@Model.Device.Kind.Icon()"/></svg><a href="/devices/@Model.Device.Id">@Model.Device.Name</a> <span class="secondary small">@Model.How</span></div> }
+</li>

@@ -80,7 +80,7 @@ public sealed class InventoryTests(PostgresFixture postgres) : IAsyncDisposable
             var response = await viewer.PostAsync($"/devices/{device.Id}?handler={handler}", new FormUrlEncodedContent(new Dictionary<string, string> { ["__RequestVerificationToken"] = token }), Ct);
             Assert.Equal((handler, "/access-denied"), (handler, response.Headers.Location?.AbsolutePath));
         }
-        foreach (var url in (string[])[$"/devices/{device.Id}/edit", $"/devices/{device.Id}/interfaces/new", $"/devices/{device.Id}/ports/new", $"/networks/{Guid.NewGuid()}/edit", $"/locations/{Guid.NewGuid()}"])
+        foreach (var url in (string[])[$"/devices/{device.Id}/edit", $"/devices/{device.Id}/interfaces/new", $"/devices/{device.Id}/ports/new", $"/devices/{device.Id}/connection", $"/networks/{Guid.NewGuid()}/edit", $"/locations/{Guid.NewGuid()}"])
             Assert.Equal((url, "/access-denied"), (url, (await viewer.GetAsync(url, Ct)).Headers.Location?.AbsolutePath));
         Assert.Equal(DeviceStatus.Active, (await QueryAsync(db => db.Devices.SingleAsync(Ct))).Status);
     }
@@ -165,7 +165,41 @@ public sealed class InventoryTests(PostgresFixture postgres) : IAsyncDisposable
         var html = await browser.GetStringAsync($"/devices/{device.Id}", Ct);
         Assert.Contains("Tagged: 20 IoT, 30", html);
         Assert.Contains("Turned off", html);
-        Assert.True(html.IndexOf("Port 2<", StringComparison.Ordinal) < html.IndexOf("Port 10<", StringComparison.Ordinal));
+        Assert.True(html.IndexOf("aria-label=\"Port 2,", StringComparison.Ordinal) < html.IndexOf("aria-label=\"Port 10,", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task A_connection_can_be_entered_and_protected()
+    {
+        var (sw, nas) = (Named("sw-desk"), Named("nas-1"));
+        sw.Entered.Kind = DeviceKind.Switch;
+        var port = new Domain.NetworkInterface { DeviceId = sw.Id, Name = "Port 7" };
+        sw.Interfaces.Add(port);
+        await AddAsync(sw);
+        await AddAsync(nas);
+        var browser = await _app.SignedInAsync(Role.Operator);
+        Assert.Contains("Choose where", await (await browser.SubmitAsync($"/devices/{nas.Id}/connection", new() { ["Uplink"] = "" })).TextAsync());
+        await CreatedAsync(browser, $"/devices/{nas.Id}/connection", new() { ["Uplink"] = $"{sw.Id}/{port.Id}" });
+        Assert.Matches("sw-desk</a></td>\\s*<td>Port 7</td>", await browser.GetStringAsync($"/devices/{nas.Id}", Ct));
+        Assert.Contains("aria-label=\"Port 7, state not known, nas-1\"", await browser.GetStringAsync($"/devices/{sw.Id}", Ct));
+        Assert.Contains("on Port 7, entered", await browser.GetStringAsync("/topology", Ct));
+
+        // Operators see what is protected, Admins decide.
+        var admin = await _app.SignedInAsync(Role.Admin);
+        Assert.Equal("/protection", (await admin.SubmitAsync("/protection", new() { ["port"] = port.Id.ToString() }, "?handler=Port")).Headers.Location?.ToString());
+        Assert.Equal("/protection", (await admin.SubmitAsync("/protection", new() { ["device"] = nas.Id.ToString() }, "?handler=Nexus")).Headers.Location?.ToString());
+        Assert.Contains("nas-1, protected\"", await browser.GetStringAsync($"/devices/{sw.Id}", Ct));
+        Assert.Contains("Nexus runs here", await browser.GetStringAsync("/protection", Ct));
+        var token = Regex.Match(await browser.GetStringAsync("/account/password", Ct), "__RequestVerificationToken\" type=\"hidden\" value=\"([^\"]+)").Groups[1].Value;
+        foreach (var handler in (string[])["Nexus", "Admin", "Port", "Remove"])
+        {
+            var id = (handler == "Port" ? port.Id : nas.Id).ToString();
+            var response = await browser.PostAsync($"/protection?handler={handler}", new FormUrlEncodedContent(new Dictionary<string, string> { ["__RequestVerificationToken"] = token, ["device"] = id, ["port"] = id, ["id"] = id }), Ct);
+            Assert.Equal((handler, "/access-denied"), (handler, response.Headers.Location?.AbsolutePath));
+        }
+
+        await browser.SubmitAsync($"/devices/{nas.Id}/connection", [], "?handler=Remove");
+        Assert.Equal(0, await QueryAsync(db => db.Links.CountAsync(Ct)));
     }
 
     [Fact]
