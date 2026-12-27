@@ -6,12 +6,13 @@
     var network = Model.Cabling.Network(id).OrderBy(c => Labels.SortKey(Model.PortOf(c.FromId == id ? c.From : c.To) ?? "~"), StringComparer.Ordinal).ToList();
     var (supply, supplies) = (Model.Cabling.Supply(id), Model.Cabling.Supplies(id).OrderBy(c => Labels.SortKey(c.Socket ?? "~"), StringComparer.Ordinal).ToList());
 }
-@if (Model.RackPlace is not null || network.Count + supply.Count + supplies.Count > 0 || canEdit)
+@if (Model.RackPlace is not null || Model.MapPlace is not null || network.Count + supply.Count + supplies.Count > 0 || canEdit)
 {
     <section class="card">
         <div class="card-header"><h2>Place and cables</h2>
             <div class="actions">
                 @if (canEdit) { <a class="btn" href="/devices/@id/cables/new" aria-label="Add network cable">Add cable</a><a class="btn" href="/devices/@id/cables/new?kind=Power">Add power</a> }
+                @if (Model.MapPlace is { } spot) { <a class="btn" href="/maps/@spot.Map.Id?pin=@spot.Pin.Id">Show on map</a> }
                 <a class="btn" href="/labels?device=@id">Label</a>
             </div></div>
         @if (Model.RackPlace is { } place) { <p>In <a href="/racks/@place.Rack.Id">@place.Rack.Name</a>, @(place.Item.Unit == 0 ? "beside the units" : place.Item.Height == 1 ? $"unit {place.Item.Unit}" : $"units {place.Item.Unit} to {place.Item.Last}"), @(place.Item.Face.Label().ToLowerInvariant()).</p> }

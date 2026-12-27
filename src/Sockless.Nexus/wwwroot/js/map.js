@@ -1,0 +1,153 @@
+// Floor maps: zoom, pan, and moving pins by dragging or with the arrow keys. It only fills in the forms of the page; the server decides.
+(() => {
+  const steps = [1, 1.5, 2, 3, 4, 6];
+  const views = {}; // where every map was left, because the page is loaded again after a pin is moved
+  let drag = null, keyed = null, moved = false;
+
+  const open = () => document.querySelector('.map');
+  const sheetOf = map => map.querySelector('.map-sheet');
+  const viewOf = map => views[map.dataset.map] ??= { zoom: 1, left: 0, top: 0 };
+  const form = () => document.getElementById('pin-move');
+  const clamp = value => Math.max(0, Math.min(100, value));
+  const round = value => `${Math.round(value * 100) / 100}`;
+
+  const positionAt = (map, x, y) => {
+    const box = sheetOf(map).getBoundingClientRect();
+    return { x: clamp((x - box.left) / box.width * 100), y: clamp((y - box.top) / box.height * 100) };
+  };
+
+  // Keeps what is at a point of the window in its place. Without one: the middle.
+  const zoomTo = (map, zoom, point) => {
+    const box = map.getBoundingClientRect(), view = viewOf(map);
+    const x = (point?.x ?? box.left + box.width / 2) - box.left, y = (point?.y ?? box.top + box.height / 2) - box.top;
+    const factor = zoom / view.zoom;
+    const [left, top] = [(map.scrollLeft + x) * factor - x, (map.scrollTop + y) * factor - y];
+    view.zoom = zoom;
+    sheetOf(map).style.width = `${zoom * 100}%`;
+    [map.scrollLeft, map.scrollTop] = [left, top];
+  };
+  const step = (map, direction, point) => {
+    const next = steps[steps.indexOf(viewOf(map).zoom) + direction];
+    if (next) zoomTo(map, next, point);
+  };
+
+  const start = () => {
+    const map = open();
+    if (!map || map.dataset.ready) return;
+    map.dataset.ready = 'true';
+    const view = viewOf(map);
+    sheetOf(map).style.width = `${view.zoom * 100}%`;
+    [map.scrollLeft, map.scrollTop] = [view.left, view.top];
+    const pin = map.querySelector('.pin.selected');
+    if (pin) {
+      const box = map.getBoundingClientRect(), sheet = sheetOf(map).getBoundingClientRect();
+      const x = pin.dataset.x / 100 * sheet.width, y = pin.dataset.y / 100 * sheet.height;
+      if (x < map.scrollLeft || x > map.scrollLeft + box.width || y < map.scrollTop || y > map.scrollTop + box.height)
+        [map.scrollLeft, map.scrollTop] = [x - box.width / 2, y - box.height / 2];
+    }
+    map.addEventListener('scroll', () => { [view.left, view.top] = [map.scrollLeft, map.scrollTop]; });
+    map.addEventListener('wheel', event => {
+      if (!event.ctrlKey) return;
+      event.preventDefault();
+      step(map, event.deltaY < 0 ? 1 : -1, { x: event.clientX, y: event.clientY });
+    }, { passive: false });
+  };
+
+  const show = (pin, at) => {
+    const place = pin.parentElement;
+    place.setAttribute('x', `${at.x}%`);
+    place.setAttribute('y', `${at.y}%`);
+  };
+  const back = pin => show(pin, pin.dataset);
+  const save = (pin, at) => {
+    const fields = form().elements;
+    fields.moved.value = pin.dataset.pin;
+    fields.x.value = round(at.x);
+    fields.y.value = round(at.y);
+    form().requestSubmit();
+  };
+
+  // A finger scrolls the map. On a phone, the form with the position moves a pin.
+  document.addEventListener('pointerdown', event => {
+    moved = false;
+    const map = event.target.closest('.map');
+    if (!map || event.button !== 0 || event.pointerType === 'touch') return;
+    const pin = event.target.closest('.pin');
+    const box = map.getBoundingClientRect();
+    if (!pin && (event.clientX > box.left + map.clientWidth || event.clientY > box.top + map.clientHeight)) return; // a scroll bar
+    drag = { map, pin: form() ? pin : null, x: event.clientX, y: event.clientY, left: map.scrollLeft, top: map.scrollTop, at: null };
+  });
+  document.addEventListener('pointermove', event => {
+    if (!drag) return;
+    const [dx, dy] = [event.clientX - drag.x, event.clientY - drag.y];
+    if (!moved && Math.hypot(dx, dy) < 5) return;
+    moved = true;
+    if (drag.pin) {
+      const box = sheetOf(drag.map).getBoundingClientRect();
+      drag.at = { x: clamp(+drag.pin.dataset.x + dx / box.width * 100), y: clamp(+drag.pin.dataset.y + dy / box.height * 100) };
+      show(drag.pin, drag.at);
+    } else {
+      [drag.map.scrollLeft, drag.map.scrollTop] = [drag.left - dx, drag.top - dy];
+    }
+  });
+  document.addEventListener('pointerup', () => {
+    if (drag?.at) save(drag.pin, drag.at);
+    drag = null;
+  });
+  document.addEventListener('pointercancel', () => {
+    if (drag?.at) back(drag.pin);
+    drag = null;
+  });
+  document.addEventListener('dragstart', event => { if (event.target.closest?.('.map')) event.preventDefault(); });
+
+  document.addEventListener('click', event => {
+    const map = event.target.closest('.map');
+    if (map && moved) {
+      event.preventDefault(); // the end of a drag is not a click on the link
+      moved = false;
+      return;
+    }
+    const button = event.target.closest('[data-map-zoom]');
+    if (button) {
+      const direction = +button.dataset.mapZoom;
+      direction ? step(open(), direction) : zoomTo(open(), 1);
+      return;
+    }
+    const place = document.getElementById('pin-place');
+    if (!map || !place || event.target.closest('.pin')) return;
+    const at = positionAt(map, event.clientX, event.clientY);
+    place.elements.x.value = round(at.x);
+    place.elements.y.value = round(at.y);
+    map.querySelector('.map-target')?.remove();
+    const target = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
+    for (const [key, value] of Object.entries({ class: 'map-target', r: 14, cx: `${at.x}%`, cy: `${at.y}%` })) target.setAttribute(key, value);
+    map.querySelector('.map-pins').append(target);
+  }, true);
+
+  document.addEventListener('keydown', event => {
+    const pin = event.target.closest?.('.pin');
+    if (!pin || !form()) return;
+    const way = { ArrowUp: [0, -1], ArrowDown: [0, 1], ArrowLeft: [-1, 0], ArrowRight: [1, 0] }[event.key];
+    if (way) {
+      event.preventDefault();
+      if (keyed?.pin !== pin) keyed = { pin, x: +pin.dataset.x, y: +pin.dataset.y };
+      const by = event.shiftKey ? 0.2 : 1;
+      [keyed.x, keyed.y] = [clamp(keyed.x + way[0] * by), clamp(keyed.y + way[1] * by)];
+      show(pin, keyed);
+    } else if (event.key === 'Enter' && keyed) {
+      event.preventDefault();
+      save(pin, keyed);
+      keyed = null;
+    } else if (event.key === 'Escape' && keyed) {
+      back(pin);
+      keyed = null;
+    }
+  });
+  document.addEventListener('focusout', event => {
+    if (keyed && event.target === keyed.pin) { back(keyed.pin); keyed = null; }
+  });
+
+  document.addEventListener('DOMContentLoaded', start);
+  document.addEventListener('htmx:afterSettle', start);
+  if (document.readyState !== 'loading') start();
+})();

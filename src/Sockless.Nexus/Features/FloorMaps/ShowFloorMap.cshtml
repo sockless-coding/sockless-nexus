@@ -1,0 +1,113 @@
+@page "/maps/{id:guid}"
+@model ShowFloorMapModel
+@using Sockless.Nexus.Features.FloorMaps
+@{ var map = Model.Map; ViewData["Title"] = map.Name; ViewData["Section"] = "Floor maps"; var canEdit = User.Can(Capabilities.EditInventory); var here = Model.LinkTo(Model.Selected?.Pin.Id, Model.Layer); }
+<p class="breadcrumbs"><a href="/maps">Floor maps</a> / @map.Name</p>
+<div class="page-header">
+    <div><h1>@map.Name</h1>@if (Model.LocationPath is { } path) { <p>@path</p> }</div>
+    @if (canEdit) { <a class="btn" href="/maps/@map.Id/edit">Edit</a> }
+</div>
+<partial name="/Common/Layout/_Errors.cshtml" />
+<section class="card">
+    <div class="card-header map-bar">
+        <nav class="actions" aria-label="Layers">@foreach (var layer in Enum.GetValues<MapLayer>()) { <a class="btn" href="@Model.LinkTo(Model.Pin, layer)" aria-current="@(layer == Model.Layer ? "true" : null)">@layer</a> }</nav>
+        <div class="actions no-print"><button class="btn" type="button" data-map-zoom="-1" aria-label="Zoom out">−</button><button class="btn" type="button" data-map-zoom="1" aria-label="Zoom in">+</button><button class="btn" type="button" data-map-zoom="0">Whole map</button></div>
+    </div>
+    <div class="map" data-map="@map.Id" tabindex="0" role="region" aria-label="Map of @map.Name">
+        <div class="map-sheet">
+            @* Browsers may not store it, so htmx keeps it when only the pins change. *@
+            <img id="picture-@map.ImageHash" hx-preserve="true" src="/maps/@map.Id?handler=Image&amp;v=@map.ImageHash" width="@map.Width" height="@map.Height" alt="">
+            <svg class="map-pins" role="group" aria-label="Pins">
+                @foreach (var shown in Model.Visible.OrderBy(s => s == Model.Selected))
+                {
+                    var classes = $"pin{(shown.IsMissing ? " missing" : "")}{(shown == Model.Selected ? " selected" : "")}";
+                    <svg x="@ShowFloorMapModel.Percent(shown.Pin.X)%" y="@ShowFloorMapModel.Percent(shown.Pin.Y)%">
+                        <a class="@classes" href="@Model.LinkTo(shown.Pin.Id, Model.Layer)" data-pin="@shown.Pin.Id" data-x="@ShowFloorMapModel.Percent(shown.Pin.X)" data-y="@ShowFloorMapModel.Percent(shown.Pin.Y)" aria-label="@shown.Name, @shown.Kind.ToLowerInvariant()@(shown.IsMissing ? ", missing" : "")" aria-current="@(shown == Model.Selected ? "true" : null)">
+                            @switch (shown.Shape)
+                            {
+                                case "square": <rect x="-14" y="-14" width="28" height="28" rx="3" /> break;
+                                case "diamond": <path class="shape" d="M0-17 17 0 0 17-17 0Z" /> break;
+                                default: <circle r="14" /> break;
+                            }
+                            <svg class="icon" x="-8" y="-8" width="16" height="16"><use href="/icons.svg#@shown.Icon" /></svg>
+                            @if (shown.IsMissing) { <g class="mark"><text x="14" y="-9" text-anchor="middle">!</text></g> }
+                            <text y="31" text-anchor="middle">@shown.Name</text>
+                        </a>
+                    </svg>
+                }
+            </svg>
+        </div>
+    </div>
+    @if (canEdit)
+    {
+        <p class="secondary small no-print">Drag a pin to move it. Or select it with Tab, move it with the arrow keys (Shift for small steps), and press Enter. Or enter its position below.</p>
+        <form method="post" asp-antiforgery="true" id="pin-move" action="@here&amp;handler=Move" hidden><input type="hidden" name="moved"><input type="hidden" name="x"><input type="hidden" name="y"></form>
+    }
+</section>
+@if (Model.Selected is { } selected)
+{
+    <section class="card" id="selected">
+        <div class="card-header"><h2><a href="@selected.Url">@selected.Name</a></h2>@if (selected.IsMissing) { <span class="badge danger">@(selected.Rack is null ? "Missing" : "Something in it is missing")</span> }</div>
+        <dl>
+            <dt>Kind</dt><dd>@selected.Kind</dd>
+            @if (selected.Rack is { } rack)
+            {
+                <dt>In it</dt><dd>@foreach (var (at, device) in Model.DevicesIn(rack).Index()) { @(at == 0 ? "" : ", ")<a href="/devices/@device.Id">@device.Name</a> }</dd>
+            }
+            @if (selected.Device is { } own)
+            {
+                @foreach (var way in Model.CablesOf(own.Id))
+                {
+                    <dt>Cable to</dt><dd>@foreach (var (at, end) in way.Index()) { @(at == 0 ? "" : " → ")<a href="/devices/@end.DeviceId@(end.InterfaceId is { } port ? $"#port-{port}" : "")">@Model.NameOf(end.DeviceId)@(Model.PortOf(end) is { } name ? $", {name}" : "")</a> }</dd>
+                }
+                @foreach (var connection in Model.ConnectionsOf(own.Id))
+                {
+                    <dt>@(connection.IsDirect ? "Connected to" : "Somewhere behind")</dt><dd><a href="/devices/@connection.Uplink.DeviceId@(connection.Uplink.InterfaceId is { } port ? $"#port-{port}" : "")">@Model.NameOf(connection.Uplink.DeviceId)@(Model.PortOf(connection.Uplink) is { } name ? $", {name}" : "")</a> <span class="secondary">(@connection.Origin.Label())</span></dd>
+                }
+                @if (own.Kind == DeviceKind.AccessPoint) { <dt>Wireless devices</dt><dd>@Model.WirelessOn(own.Id)</dd> }
+            }
+        </dl>
+        @if (canEdit)
+        {
+            <form method="post" asp-antiforgery="true" action="@here&amp;handler=Move" class="actions no-print">
+                <input type="hidden" name="moved" value="@selected.Pin.Id">
+                <div class="field"><label for="move-x">From the left, %</label><input id="move-x" name="x" type="number" min="0" max="100" step="any" value="@ShowFloorMapModel.Percent(selected.Pin.X)"></div>
+                <div class="field"><label for="move-y">From the top, %</label><input id="move-y" name="y" type="number" min="0" max="100" step="any" value="@ShowFloorMapModel.Percent(selected.Pin.Y)"></div>
+                <button class="btn" type="submit">Move</button>
+                <button class="btn" type="submit" formaction="@here&amp;handler=Remove">Take off the map</button>
+            </form>
+        }
+    </section>
+}
+@if (canEdit)
+{
+    <section class="card no-print">
+        <h2>Put something on the map</h2>
+        @if (Model.Unplaced.Count == 0) { <p class="secondary">Everything has a place.</p> }
+        else
+        {
+            <form method="post" asp-antiforgery="true" action="@here&amp;handler=Place" id="pin-place" class="actions">
+                <div class="field"><label for="thing">What</label><select id="thing" name="thing">@foreach (var (id, name) in Model.Unplaced) { <option value="@id">@name</option> }</select></div>
+                <div class="field"><label for="place-x">From the left, %</label><input id="place-x" name="x" type="number" min="0" max="100" step="any" value="50"></div>
+                <div class="field"><label for="place-y">From the top, %</label><input id="place-y" name="y" type="number" min="0" max="100" step="any" value="50"></div>
+                <button class="btn primary" type="submit">Place</button>
+            </form>
+            <p class="secondary small">Click on the map to fill in the position. What is in a rack is placed with the rack.</p>
+        }
+    </section>
+}
+@if (Model.All.Count > 0)
+{
+    <div class="table-card">
+        <table>
+            <thead><tr><th>On this map</th><th>Kind</th><th>Cable leads to</th></tr></thead>
+            <tbody>
+            @foreach (var shown in Model.Visible)
+            {
+                <tr><td><a href="@Model.LinkTo(shown.Pin.Id, Model.Layer)">@shown.Name</a></td><td>@shown.Kind</td>
+                    <td>@if (shown.Device is { } device) { foreach (var way in Model.CablesOf(device.Id)) { var end = way[^1]; <div>@Model.NameOf(end.DeviceId)@(Model.PortOf(end) is { } port ? $", {port}" : "")</div> } }</td></tr>
+            }
+            </tbody>
+        </table>
+    </div>
+}
