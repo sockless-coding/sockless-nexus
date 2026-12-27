@@ -13,7 +13,14 @@
     <section class="card stack">
         <div class="field"><label asp-for="Input.Name">Name</label><input asp-for="Input.Name" type="text"><field-error for="Input.Name" /></div>
         <div class="field"><label asp-for="Input.Address">Address</label><input asp-for="Input.Address" type="text" spellcheck="false"><p class="hint">@collector.AddressHint</p><field-error for="Input.Address" /></div>
-        @foreach (var field in collector.Fields)
+        @foreach (var field in collector.Fields.Where(f => f.IsFlag))
+        {
+            <div class="field">
+                <div class="check"><input id="field-@field.Name" name="Input.Fields[@field.Name]" type="checkbox" value="true" checked="@(Model.Input.Fields.GetValueOrDefault(field.Name) == "true")"><label for="field-@field.Name">@field.Label</label></div>
+                <p class="hint">@field.Hint</p>
+            </div>
+        }
+        @foreach (var field in collector.Fields.Where(f => !f.IsFlag))
         {
             <div class="field">
                 <label for="field-@field.Name">@field.Label</label>

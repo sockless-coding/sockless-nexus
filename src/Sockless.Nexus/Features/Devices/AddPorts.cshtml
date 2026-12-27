@@ -1,0 +1,20 @@
+@page "/devices/{deviceId:guid}/ports/new"
+@model AddPortsModel
+@using Sockless.Nexus.Features.Devices
+@{ ViewData["Title"] = "Add ports"; ViewData["Section"] = "Devices"; }
+<p class="breadcrumbs"><a href="/devices">Devices</a> / <a href="/devices/@Model.DeviceId">@Model.DeviceName</a> / New ports</p>
+<div class="page-header"><div><h1>Add ports</h1><p>For a switch that no source can read. What differs between ports can be changed on each of them afterwards.</p></div></div>
+<form method="post" class="form">
+    <partial name="/Common/Layout/_Errors.cshtml" />
+    <section class="card">
+        <div class="columns">
+            <div class="field"><label asp-for="Input.Prefix">Name before the number</label><input asp-for="Input.Prefix" type="text" autocomplete="off"><field-error for="Input.Prefix" /></div>
+            <div class="field"><label asp-for="Input.First">First number</label><input asp-for="Input.First" type="number" min="0" max="999"><field-error for="Input.First" /></div>
+            <div class="field"><label asp-for="Input.Count">How many</label><input asp-for="Input.Count" type="number" min="1" max="100"><field-error for="Input.Count" /></div>
+            <div class="field"><label asp-for="Input.WithPoe">How many of them give power, from the first on</label><input asp-for="Input.WithPoe" type="number" min="0" max="100"><field-error for="Input.WithPoe" /></div>
+            <div class="field"><label asp-for="Input.SpeedMbps">Speed in Mbit/s</label><input asp-for="Input.SpeedMbps" type="number" min="1"><field-error for="Input.SpeedMbps" /></div>
+            <div class="field"><label asp-for="Input.UntaggedVlan">VLAN without a tag</label><input asp-for="Input.UntaggedVlan" type="number" min="1" max="4094"><field-error for="Input.UntaggedVlan" /></div>
+        </div>
+    </section>
+    <div class="actions"><button class="btn primary" type="submit">Add ports</button><a class="btn" href="/devices/@Model.DeviceId">Cancel</a></div>
+</form>

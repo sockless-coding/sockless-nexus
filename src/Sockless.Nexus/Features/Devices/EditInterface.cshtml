@@ -13,7 +13,17 @@
             <div class="field"><label asp-for="Input.Mac">MAC address</label><input asp-for="Input.Mac" type="text" autocomplete="off"><field-error for="Input.Mac" /></div>
             <div class="field"><label asp-for="Input.SpeedMbps">Speed in Mbit/s</label><input asp-for="Input.SpeedMbps" type="number" min="1"><field-error for="Input.SpeedMbps" /></div>
         </div>
+        <div class="field"><label asp-for="Input.Description">Description</label><input asp-for="Input.Description" type="text" autocomplete="off"><field-error for="Input.Description" /></div>
         <div class="field"><label asp-for="Input.Addresses">IP addresses</label><textarea asp-for="Input.Addresses"></textarea><p class="hint">One per line.</p><field-error for="Input.Addresses" /></div>
+    </section>
+    <section class="card">
+        <h2>As a port of a switch</h2>
+        <div class="columns">
+            <div class="field"><label asp-for="Input.UntaggedVlan">VLAN without a tag</label><input asp-for="Input.UntaggedVlan" type="number" min="1" max="4094"><field-error for="Input.UntaggedVlan" /></div>
+            <div class="field"><label asp-for="Input.TaggedVlans">VLANs with a tag</label><input asp-for="Input.TaggedVlans" type="text" autocomplete="off"><p class="hint">Numbers with commas between them, such as 10, 20.</p><field-error for="Input.TaggedVlans" /></div>
+            <div class="field"><label asp-for="Input.Poe">Power over Ethernet</label><select asp-for="Input.Poe"><option value="">None, or not known</option><option value="On">On</option><option value="Off">Off</option></select></div>
+            <div class="field"><label asp-for="Input.IsEnabled">State</label><select asp-for="Input.IsEnabled"><option value="">Not entered</option><option value="true">Turned on</option><option value="false">Turned off</option></select></div>
+        </div>
     </section>
     <div class="actions"><button class="btn primary" type="submit">Save interface</button><a class="btn" href="/devices/@Model.DeviceId">Cancel</a></div>
 </form>

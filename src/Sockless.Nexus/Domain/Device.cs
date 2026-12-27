@@ -76,6 +76,9 @@ public sealed class Device
 
 public enum InterfaceKind { Physical, Virtual, Radio, Management }
 
+/// <summary>Power over Ethernet. Null where it isn't known, or the port has none.</summary>
+public enum Poe { Off, On, Delivering }
+
 public sealed class NetworkInterface
 {
     public Guid Id { get; init; } = Guid.CreateVersion7();
@@ -84,12 +87,20 @@ public sealed class NetworkInterface
     public InterfaceKind Kind { get; set; }
     public PhysicalAddress? Mac { get; set; }
     public int? SpeedMbps { get; set; }
+    public string? Description { get; set; }
+    public bool? IsEnabled { get; set; }
+
+    /// <summary>Whether there is a link. Only sources know.</summary>
+    public bool? IsUp { get; set; }
+    public Poe? Poe { get; set; }
+    public int? UntaggedVlan { get; set; }
+    public List<int> TaggedVlans { get; set; } = [];
 
     /// <summary>The source it was discovered by. Null when a person entered it: then no source may change or remove it.</summary>
     public Guid? SourceId { get; set; }
     public List<InterfaceAddress> Addresses { get; private set; } = [];
 
-    public object Snapshot() => new { Name, Kind = Kind.ToString(), Mac = Mac is null ? null : MacAddress.Format(Mac), SpeedMbps, Addresses = Addresses.Select(a => a.Ip.ToString()) };
+    public object Snapshot() => new { Name, Kind = Kind.ToString(), Mac = Mac is null ? null : MacAddress.Format(Mac), SpeedMbps, Description, IsEnabled, Poe = Poe?.ToString(), UntaggedVlan, TaggedVlans, Addresses = Addresses.Select(a => a.Ip.ToString()) };
 }
 
 public enum Assignment { Unknown, Static, Reservation, Lease }

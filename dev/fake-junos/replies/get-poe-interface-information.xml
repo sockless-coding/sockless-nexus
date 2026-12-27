@@ -1,0 +1,2 @@
+<poe><interface-information><interface-name>ge-0/0/0</interface-name><interface-enabled>Enabled</interface-enabled><interface-status>ON</interface-status></interface-information>
+<interface-information><interface-name>ge-0/0/1</interface-name><interface-enabled>Disabled</interface-enabled><interface-status>Disabled</interface-status></interface-information></poe>

@@ -15,6 +15,7 @@
         <dt>Software</dt><dd>@(device.Software ?? "–")</dd>
         <dt>Location</dt><dd>@(Model.LocationPath ?? "–")</dd>
         @if (Model.Parent is { } parent) { <dt>Runs on</dt><dd><a href="/devices/@parent.Id">@parent.Name</a></dd> }
+        @if (Model.Uplink is { } uplink) { <dt>Connected to</dt><dd><a href="/devices/@uplink.Id">@uplink.Name</a>@(Model.IsWireless ? ", wireless" : "")</dd> }
         @if (device.Owner is not null) { <dt>Owner</dt><dd>@device.Owner</dd> }
         @if (device.PurchasedOn is not null) { <dt>Purchased</dt><dd>@device.PurchasedOn?.ToString("yyyy-MM-dd")</dd> }
         @if (device.WarrantyEndsOn is not null) { <dt>Warranty ends</dt><dd>@device.WarrantyEndsOn?.ToString("yyyy-MM-dd")</dd> }
@@ -26,9 +27,10 @@
         <p class="secondary">Discovered, but replaced by what was entered: @string.Join("; ", overruled.Select(o => $"{o.Field.ToLowerInvariant()} \"{o.Value}\""))</p>
     }
 </section>
+@if (Model.ShowsPorts) { <partial name="/Features/Devices/_Ports.cshtml" model="Model" /> }
 <section class="card">
-    <div class="card-header"><h2>Interfaces</h2>@if (canEdit) { <a class="btn" href="/devices/@device.Id/interfaces/new"><svg class="icon" aria-hidden="true"><use href="/icons.svg#plus"/></svg>Add interface</a> }</div>
-    @if (device.Interfaces.Count == 0) { <p class="secondary">None yet.</p> }
+    <div class="card-header"><h2>@(Model.ShowsPorts ? "Other interfaces" : "Interfaces")</h2>@if (canEdit) { <a class="btn" href="/devices/@device.Id/interfaces/new"><svg class="icon" aria-hidden="true"><use href="/icons.svg#plus"/></svg>Add interface</a> }</div>
+    @if (!Model.Interfaces.Any()) { <p class="secondary">None yet.</p> }
     else
     {
         <table>
@@ -40,7 +42,7 @@
                     <td>@item.Name</td>
                     <td><span class="mono">@(item.Mac is null ? "" : MacAddress.Format(item.Mac))</span><div class="secondary small">@(Manufacturers.Find(item.Mac) ?? (item.Mac is not null && MacAddress.IsLocal(item.Mac) ? "Made up by software" : ""))</div></td>
                     <td class="mono">@foreach (var address in item.Addresses.OrderBy(a => Network.SortKey(a.Ip))) { <div>@address.Ip@(address.Assignment == Assignment.Unknown ? "" : $" ({address.Assignment.Label().ToLowerInvariant()})")</div> }</td>
-                    <td>@item.Kind.Label()@(item.SpeedMbps is { } speed ? $", {speed} Mbit/s" : "")</td>
+                    <td>@item.Kind.Label()@(item.SpeedMbps is { } speed ? $", {Labels.Speed(speed)}" : "")</td>
                     <td class="row-actions">@if (canEdit && item.SourceId is null) { <a class="btn" href="/devices/@device.Id/interfaces/@item.Id" aria-label="Edit @item.Name">Edit</a> }</td>
                 </tr>
             }

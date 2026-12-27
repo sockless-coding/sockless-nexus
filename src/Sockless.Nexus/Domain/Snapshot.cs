@@ -38,6 +38,13 @@ public sealed record DeviceFact(string Key)
 
     /// <summary>Key of the device it runs on, in the same source.</summary>
     public string? ParentKey { get; init; }
+
+    /// <summary>Key of the switch or access point it hangs off, in the same source. For a source that doesn't know the port.</summary>
+    public string? UplinkKey { get; init; }
+    public bool IsWireless { get; init; }
+
+    /// <summary>The VLANs that a switch or access point knows, with the names it uses.</summary>
+    public List<VlanFact> Vlans { get; init; } = [];
     public List<InterfaceFact> Interfaces { get; init; } = [];
 }
 
@@ -50,7 +57,30 @@ public sealed record InterfaceFact(string? Name)
     public InterfaceKind Kind { get; init; }
     public int? SpeedMbps { get; init; }
     public List<AddressFact> Addresses { get; init; } = [];
+
+    /// <summary>What a person wrote on the port in its switch.</summary>
+    public string? Description { get; init; }
+    public bool? IsEnabled { get; init; }
+    public bool? IsUp { get; init; }
+    public Poe? Poe { get; init; }
+
+    /// <summary>The VLAN of traffic without a tag.</summary>
+    public int? UntaggedVlan { get; init; }
+    public List<int> TaggedVlans { get; init; } = [];
+
+    /// <summary>What says over LLDP that it is on the other end.</summary>
+    public List<NeighbourFact> Neighbours { get; init; } = [];
+
+    /// <summary>From the forwarding table: which addresses are somewhere behind this port. That does not make them devices.</summary>
+    public List<SeenFact> Behind { get; init; } = [];
 }
+
+public sealed record VlanFact(int Id, string Name);
+
+/// <param name="Chassis">How the neighbour names itself, usually by a MAC address.</param>
+public sealed record NeighbourFact(string? Chassis, string? Port, string? PortDescription, string? Name);
+
+public sealed record SeenFact(PhysicalAddress Mac, int? VlanId);
 
 public sealed record AddressFact(IPAddress Ip, Assignment Assignment = Assignment.Unknown, DateTimeOffset? LastSeenAt = null);
 

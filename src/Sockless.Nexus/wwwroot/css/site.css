@@ -57,6 +57,7 @@ a:hover { color: var(--sl-accent-hover); text-decoration: underline; }
 
 /* Cards, tables */
 .card { padding: var(--sl-space-lg); background: var(--sl-card); border: 1px solid var(--sl-border); border-radius: var(--sl-radius-md); }
+.card:has(> table) { overflow-x: auto; }
 .card > * + * { margin-top: var(--sl-space-md); }
 .card-header { display: flex; align-items: center; justify-content: space-between; gap: var(--sl-space-md); }
 .table-card { overflow-x: auto; background: var(--sl-card); border: 1px solid var(--sl-border); border-radius: var(--sl-radius-md); }

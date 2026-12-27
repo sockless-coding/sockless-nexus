@@ -14,7 +14,7 @@ public static class Projection
     /// <summary>The most trusted source first. What a source no longer sees counts only when no other source sees the device.</summary>
     public static List<Origin> Order(IEnumerable<Origin> records)
     {
-        var all = records.OrderBy(o => Source.Rank(o.Kind)).ThenBy(o => !o.Record.Facts.IsWhole).ThenBy(o => o.Record.SourceId).ThenBy(o => o.Record.Key, StringComparer.Ordinal).ToList();
+        var all = records.OrderBy(o => !o.Record.Facts.IsWhole).ThenBy(o => Source.Rank(o.Kind)).ThenBy(o => o.Record.SourceId).ThenBy(o => o.Record.Key, StringComparer.Ordinal).ToList();
         var live = all.Where(o => o.Record.MissingSince is null).ToList();
         return live.Count > 0 ? live : all;
     }
@@ -75,12 +75,22 @@ public static class Projection
                 device.Interfaces.Add(item = new() { DeviceId = device.Id, SourceId = first.SourceId, Mac = mac });
             kept.Add(item.Id);
             if (item.SourceId is not null)
-                (item.SourceId, item.Name, item.Kind, item.SpeedMbps) = (first.SourceId, name, first.Fact.Kind, same.Select(x => x.Fact.SpeedMbps).FirstOrDefault(s => s is not null));
+                ApplyInterface(item, first.SourceId, name, [.. same.Select(x => x.Fact)]);
             ApplyAddresses(item, [.. addresses[same.Key]]);
         }
         device.Interfaces.RemoveAll(i => i.SourceId is not null && !kept.Contains(i.Id));
         foreach (var entered in device.Interfaces.Where(i => !kept.Contains(i.Id)))
             entered.Addresses.RemoveAll(a => a.SourceId is not null);
+    }
+
+    private static void ApplyInterface(NetworkInterface item, Guid source, string name, List<InterfaceFact> facts)
+    {
+        T? First<T>(Func<InterfaceFact, T?> pick) => facts.Select(pick).FirstOrDefault(v => v is not null);
+        (item.SourceId, item.Name, item.Kind, item.SpeedMbps, item.Description) = (source, name, facts[0].Kind, First(f => f.SpeedMbps), First(f => f.Description));
+        (item.IsEnabled, item.IsUp, item.Poe) = (First(f => f.IsEnabled), First(f => f.IsUp), First(f => f.Poe));
+        // Both come from the same source: half of one and half of the other would describe a port that doesn't exist.
+        var vlans = facts.Find(f => f.UntaggedVlan is not null || f.TaggedVlans.Count > 0);
+        (item.UntaggedVlan, item.TaggedVlans) = (vlans?.UntaggedVlan, vlans is null ? [] : [.. vlans.TaggedVlans.Order()]);
     }
 
     private static void ApplyAddresses(NetworkInterface item, List<(Guid SourceId, AddressFact Fact)> facts)

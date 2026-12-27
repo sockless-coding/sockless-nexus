@@ -19,7 +19,12 @@ public sealed class EditInterfaceModel(NexusDbContext db) : PageModel
         public InterfaceKind Kind { get; set; }
         [StringLength(30)] public string? Mac { get; set; }
         [Range(1, 1_000_000, ErrorMessage = "Enter a number from 1.")] public int? SpeedMbps { get; set; }
+        [StringLength(200)] public string? Description { get; set; }
         [StringLength(4000)] public string? Addresses { get; set; }
+        [Range(1, 4094, ErrorMessage = "Enter a number from 1 to 4094.")] public int? UntaggedVlan { get; set; }
+        [StringLength(1000)] public string? TaggedVlans { get; set; }
+        public Poe? Poe { get; set; }
+        public bool? IsEnabled { get; set; }
     }
 
     [BindProperty(SupportsGet = true)] public Guid DeviceId { get; set; }
@@ -34,7 +39,8 @@ public sealed class EditInterfaceModel(NexusDbContext db) : PageModel
         if (Id is not null)
             Input = new()
             {
-                Name = item.Name, Kind = item.Kind, Mac = item.Mac is null ? null : MacAddress.Format(item.Mac), SpeedMbps = item.SpeedMbps,
+                Name = item.Name, Kind = item.Kind, Mac = item.Mac is null ? null : MacAddress.Format(item.Mac), SpeedMbps = item.SpeedMbps, Description = item.Description,
+                UntaggedVlan = item.UntaggedVlan, TaggedVlans = string.Join(", ", item.TaggedVlans), Poe = item.Poe, IsEnabled = item.IsEnabled,
                 Addresses = string.Join('\n', item.Addresses.Where(a => a.SourceId is null).Select(a => a.Ip).OrderBy(Network.SortKey)),
             };
         return Page();
@@ -57,11 +63,18 @@ public sealed class EditInterfaceModel(NexusDbContext db) : PageModel
                 addresses.Add(ip);
             else
                 ModelState.AddModelError("Input.Addresses", $"\"{line}\" is not an IP address.");
+        List<int> tagged = [];
+        foreach (var part in (Input.TaggedVlans ?? "").Split([',', ' '], StringSplitOptions.RemoveEmptyEntries))
+            if (int.TryParse(part, out var vlan) && vlan is >= 1 and <= 4094)
+                tagged.Add(vlan);
+            else
+                ModelState.AddModelError("Input.TaggedVlans", $"\"{part}\" is not a VLAN. Enter numbers from 1 to 4094.");
         if (!ModelState.IsValid)
             return Page();
 
         var before = Id is null ? null : item.Snapshot();
         (item.Name, item.Kind, item.Mac, item.SpeedMbps) = (Input.Name.Trim(), Input.Kind, mac, Input.SpeedMbps);
+        (item.Description, item.UntaggedVlan, item.TaggedVlans, item.Poe, item.IsEnabled) = (Input.Description.OrNull(), Input.UntaggedVlan, [.. tagged.Distinct().Order()], Input.Poe, Input.IsEnabled);
         item.Addresses.RemoveAll(a => a.SourceId is null && !addresses.Contains(a.Ip));
         foreach (var ip in addresses.Distinct().Where(ip => !item.Addresses.Any(a => a.Ip.Equals(ip))))
         {

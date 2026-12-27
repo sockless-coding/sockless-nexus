@@ -80,7 +80,7 @@ public sealed class InventoryTests(PostgresFixture postgres) : IAsyncDisposable
             var response = await viewer.PostAsync($"/devices/{device.Id}?handler={handler}", new FormUrlEncodedContent(new Dictionary<string, string> { ["__RequestVerificationToken"] = token }), Ct);
             Assert.Equal((handler, "/access-denied"), (handler, response.Headers.Location?.AbsolutePath));
         }
-        foreach (var url in (string[])[$"/devices/{device.Id}/edit", $"/devices/{device.Id}/interfaces/new", $"/networks/{Guid.NewGuid()}/edit", $"/locations/{Guid.NewGuid()}"])
+        foreach (var url in (string[])[$"/devices/{device.Id}/edit", $"/devices/{device.Id}/interfaces/new", $"/devices/{device.Id}/ports/new", $"/networks/{Guid.NewGuid()}/edit", $"/locations/{Guid.NewGuid()}"])
             Assert.Equal((url, "/access-denied"), (url, (await viewer.GetAsync(url, Ct)).Headers.Location?.AbsolutePath));
         Assert.Equal(DeviceStatus.Active, (await QueryAsync(db => db.Devices.SingleAsync(Ct))).Status);
     }
@@ -143,6 +143,29 @@ public sealed class InventoryTests(PostgresFixture postgres) : IAsyncDisposable
 
         await browser.SubmitAsync(url, [], "?handler=Delete");
         Assert.Equal(0, await QueryAsync(db => db.Addresses.CountAsync(Ct)));
+    }
+
+    [Fact]
+    public async Task Ports_of_a_switch_can_be_entered_by_hand()
+    {
+        var device = Named("sw-desk");
+        device.Entered.Kind = DeviceKind.Switch;
+        await AddAsync(device);
+        await QueryAsync(db => { db.Networks.Add(new() { Name = "IoT", Prefix = IPNetwork.Parse("192.0.2.0/24"), VlanId = 20 }); return db.SaveChangesAsync(Ct); });
+        var browser = await _app.SignedInAsync(Role.Operator);
+        var fields = new Dictionary<string, string> { ["Input.Prefix"] = "Port", ["Input.First"] = "1", ["Input.Count"] = "10", ["Input.WithPoe"] = "4", ["Input.SpeedMbps"] = "1000", ["Input.UntaggedVlan"] = "10" };
+        await CreatedAsync(browser, $"/devices/{device.Id}/ports/new", fields);
+        Assert.Contains("There already is a \"Port 1\"", await (await browser.SubmitAsync($"/devices/{device.Id}/ports/new", fields)).TextAsync());
+
+        var ports = await QueryAsync(db => db.Interfaces.ToListAsync(Ct));
+        Assert.Equal((10, 4), (ports.Count, ports.Count(p => p.Poe == Poe.On)));
+        var url = $"/devices/{device.Id}/interfaces/{ports.Single(p => p.Name == "Port 2").Id}";
+        Assert.Contains("\"x\" is not a VLAN", await (await browser.SubmitAsync(url, new() { ["Input.Name"] = "Port 2", ["Input.TaggedVlans"] = "20, x" })).TextAsync());
+        await CreatedAsync(browser, url, new() { ["Input.Name"] = "Port 2", ["Input.Description"] = "camera", ["Input.UntaggedVlan"] = "10", ["Input.TaggedVlans"] = "30,20", ["Input.IsEnabled"] = "false" });
+        var html = await browser.GetStringAsync($"/devices/{device.Id}", Ct);
+        Assert.Contains("Tagged: 20 IoT, 30", html);
+        Assert.Contains("Turned off", html);
+        Assert.True(html.IndexOf("Port 2<", StringComparison.Ordinal) < html.IndexOf("Port 10<", StringComparison.Ordinal));
     }
 
     [Fact]

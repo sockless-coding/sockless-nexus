@@ -48,6 +48,7 @@ public sealed class NexusDbContext(DbContextOptions<NexusDbContext> options) : I
         {
             e.Property(i => i.Id).ValueGeneratedNever();
             e.Property(i => i.Kind).HasConversion<string>();
+            e.Property(i => i.Poe).HasConversion<string>();
             e.HasIndex(i => i.Mac);
             e.HasMany(i => i.Addresses).WithOne().HasForeignKey(a => a.InterfaceId).OnDelete(DeleteBehavior.Cascade);
         });

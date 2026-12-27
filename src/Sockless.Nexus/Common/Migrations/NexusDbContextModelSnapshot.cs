@@ -19,7 +19,7 @@ partial class NexusDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261227091430_Collection";
+    public override string LastMigrationId => "20261227094006_Ports";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -363,8 +363,17 @@ partial class NexusDbContextModelSnapshot : ModelSnapshot
                 b.Property<Guid>("Id")
                     .HasColumnType("uuid");
 
+                b.Property<string>("Description")
+                    .HasColumnType("text");
+
                 b.Property<Guid>("DeviceId")
                     .HasColumnType("uuid");
+
+                b.Property<bool?>("IsEnabled")
+                    .HasColumnType("boolean");
+
+                b.Property<bool?>("IsUp")
+                    .HasColumnType("boolean");
 
                 b.Property<string>("Kind")
                     .IsRequired()
@@ -377,10 +386,20 @@ partial class NexusDbContextModelSnapshot : ModelSnapshot
                     .IsRequired()
                     .HasColumnType("text");
 
+                b.Property<string>("Poe")
+                    .HasColumnType("text");
+
                 b.Property<Guid?>("SourceId")
                     .HasColumnType("uuid");
 
                 b.Property<int?>("SpeedMbps")
+                    .HasColumnType("integer");
+
+                b.PrimitiveCollection<List<int>>("TaggedVlans")
+                    .IsRequired()
+                    .HasColumnType("integer[]");
+
+                b.Property<int?>("UntaggedVlan")
                     .HasColumnType("integer");
 
                 b.HasKey("Id");

@@ -9,11 +9,12 @@ Last updated: 2026-12-27. Read this first when picking the work up again, and up
 - Phase 1: devices, interfaces, networks and locations by hand, CSV import and export
 - Phase 2: sources, collection, matching, review list, merge and split, and Proxmox
 - Phase 3: pfSense over SSH, network pages with free addresses and conflicts, manufacturer names, phones listed apart
+- Phase 4: Juniper EX over NETCONF, UniFi, and ports with VLANs and power, also entered by hand
 
 ## Next
 
-1. Phase 4: switches and access points, reading
-2. Before Phase 3 and 4: the open questions at the end of the plan about `sudo` on pfSense and UniFi switches
+1. Phase 5: topology
+2. Still open in the plan: `sudo` on pfSense, and whether UniFi switches are in scope (without an answer, SNMP isn't built)
 
 ## Not proven yet
 
@@ -21,7 +22,8 @@ Last updated: 2026-12-27. Read this first when picking the work up again, and up
 - Nothing was tried against a real device. "What each source gives" in the plan comes from documentation, and for UniFi from the published schema for Network 10.1.68
 - Proxmox: the collector has only seen the fake in `dev/Sockless.Nexus.Fakes`
 - pfSense: the scripts run against its real PHP code in a container, but never on a real firewall. Open: `sudo` there, what can be read without it, and the undo timer
-- Juniper: that older EX switches announce confirmed commits over NETCONF, their VLAN syntax, and whether SSH.NET can connect to them
+- UniFi: the collector has only seen a fake written from the schema
+- Juniper: the collector has only seen a fake with made-up answers. Open too: that older EX switches announce confirmed commits over NETCONF, their VLAN syntax, and which SSH algorithms they offer
 - TP-Link Easy Smart: that they really have no SNMP or LLDP. No source says either way
 - OPNsense: the path for Kea leases, and whether its API can undo a change by itself
 
@@ -32,4 +34,5 @@ Last updated: 2026-12-27. Read this first when picking the work up again, and up
 - Code that uses `Reconciler` needs a transaction with `NexusLock.Inventory`, and saves by itself.
 - A new page needs a line in `Roles_limit_pages_and_posts` and `Signed_out_visitors_are_sent_to_sign_in` in `AppTests`. An anonymous endpoint fails `Only_the_listed_endpoints_are_anonymous` until it is listed there on purpose.
 - `ViewData["Section"]` has to match the name in `Current("...")` in `_Layout.cshtml`, or the menu doesn't mark the page.
+- `.gitignore` leaves out every folder named `bin` or `obj`. Something that a test needs must not be in one: it works on your machine and fails in CI.
 - `wwwroot/icons.svg` only has the icons in use. Copy a new one from Heroicons 2.2.0 outline.

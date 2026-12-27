@@ -1,0 +1,2 @@
+<chassis-inventory xmlns="http://xml.juniper.net/junos/12.3R1/junos-chassis"><chassis><name>Chassis</name><serial-number>EX0000000001</serial-number><description>Example EX</description>
+<chassis-module><name>Routing Engine 0</name><serial-number>EX0000000001</serial-number></chassis-module></chassis></chassis-inventory>

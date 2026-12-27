@@ -360,12 +360,22 @@ The facts are described for "a firewall", not for pfSense, so OPNsense fits in l
 
 ### Phase 4: Switches and access points, reading
 
-- [ ] Juniper: NETCONF session, then ports, VLANs, forwarding table and LLDP
-- [ ] UniFi: devices, ports, networks, clients; wireless clients linked to their access point
-- [ ] Switches entered by hand, for the TP-Link: ports, VLANs, PoE
+- [x] Juniper: NETCONF session, then ports, VLANs, forwarding table and LLDP
+- [x] UniFi: devices, ports, networks, clients; wireless clients linked to their access point
+- [x] Switches entered by hand, for the TP-Link: ports, VLANs, PoE
 - [ ] Only if there are UniFi switches: SNMP client for LLDP neighbours and the forwarding table
 
 **Done when:** every switch and access point is listed with its ports and VLANs.
+
+**Status: done, but never on real devices.** Notes:
+
+- No SNMP: nobody said that there are UniFi switches, so the default holds. It can still be added.
+- Juniper: the element names come from programs that read the same answers (Juniper's `py-junos-eznc` and `junoscriptorium`, and NAV). `dev/fake-junos` answers in that form, behind an SSH server that only knows old encryption. No session of a real switch was recorded yet.
+- A switch with the newer VLAN syntax is recognised. Its ports are then shown without VLANs, and the run counts as partial.
+- Addresses in the forwarding table never become devices. They only say what is behind a port, for the next phase. Otherwise every address that an access point makes up would fill the inventory.
+- The switch is known by its serial number, so another one on the same address is another device.
+- UniFi has no VLANs of ports in its API, only the VLANs that exist. The port table shows what is known.
+- When two sources see a client, a name from the firewall wins over one from UniFi: a reservation has a name that a person chose.
 
 ### Phase 5: Topology
 
