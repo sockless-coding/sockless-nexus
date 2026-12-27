@@ -1,0 +1,2 @@
+@model ChangeOutcome
+<span class="badge @(Model switch { ChangeOutcome.Applied => "success", ChangeOutcome.Undone or ChangeOutcome.Unknown => "warning", ChangeOutcome.Failed => "danger", ChangeOutcome.Running => "info", _ => "" })">@(Model switch { ChangeOutcome.Proposed => "Preview", ChangeOutcome.Unknown => "Outcome unknown", _ => Model.Label() })</span>

@@ -1,22 +1,25 @@
 using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.RazorPages;
 using Microsoft.EntityFrameworkCore;
 using Sockless.Nexus.Common;
 using Sockless.Nexus.Common.Collection;
+using Sockless.Nexus.Common.DeviceChange;
 using Sockless.Nexus.Domain;
 
 namespace Sockless.Nexus.Features.Sources;
 
 /// <summary>State and history of a source. Operators may start a run; the other handlers check for more.</summary>
 [Authorize(Capabilities.RunCollections)]
-public sealed class GetSourceModel(NexusDbContext db, CollectionRunner runner, SecretVault vault, ILogger<GetSourceModel> logger) : PageModel
+public sealed class GetSourceModel(NexusDbContext db, CollectionRunner runner, SecretVault vault, DeviceChanger changer, UserManager<NexusUser> users, SignInManager<NexusUser> signIn, ILogger<GetSourceModel> logger) : PageModel
 {
     [BindProperty(SupportsGet = true)] public Guid Id { get; set; }
 
     public SourceState State { get; private set; } = null!;
     public string Label => runner.For(State.Source.Kind).Label;
     public string? PublicKey => User.Can(Capabilities.ManageSources) && vault.Reveal(State.Source.Fields).GetValueOrDefault(SshKey.Field) is { } key ? SshKey.PublicLine(key) : null;
+    public IChanger? Changer => changer.For(State.Source.Kind);
     public List<CollectionRun> Runs { get; private set; } = [];
     public Snapshot? Tested { get; private set; }
     public string? TestError { get; private set; }
@@ -73,6 +76,23 @@ public sealed class GetSourceModel(NexusDbContext db, CollectionRunner runner, S
         ? ChangeAsync("source.certificate-accepted", s => s.Pin = fingerprint, ct) : Task.FromResult<IActionResult>(BadRequest());
     public Task<IActionResult> OnPostEnableAsync(CancellationToken ct) => ChangeAsync("source.turned-on", s => s.Enabled = true, ct);
     public Task<IActionResult> OnPostDisableAsync(CancellationToken ct) => ChangeAsync("source.turned-off", s => s.Enabled = false, ct);
+    public Task<IActionResult> OnPostStopChangesAsync(CancellationToken ct) => ChangeAsync("source.changes-off", s => s.ChangesEnabled = false, ct);
+
+    /// <summary>The step after which Nexus can do harm, so it takes a second factor and the password.</summary>
+    public async Task<IActionResult> OnPostAllowChangesAsync(string? password, CancellationToken ct)
+    {
+        if (!User.Can(Capabilities.ManageSources))
+            return Forbid();
+        if (!await LoadAsync(ct) || Changer is null || await users.GetUserAsync(User) is not { } user)
+            return NotFound();
+        if (!user.TwoFactorEnabled)
+            ModelState.AddModelError("", "Turn on two-factor sign-in for your account first. Whoever changes devices needs it.");
+        else if (!State.Source.Enabled)
+            ModelState.AddModelError("", "Turn this source on first.");
+        else if (!(await signIn.CheckPasswordSignInAsync(user, password ?? "", lockoutOnFailure: true)).Succeeded)
+            ModelState.AddModelError("", "The password is wrong, or was wrong too often.");
+        return ModelState.IsValid ? await ChangeAsync("source.changes-on", s => s.ChangesEnabled = true, ct) : Page();
+    }
 
     private async Task<IActionResult> ChangeAsync(string action, Action<Source> change, CancellationToken ct)
     {

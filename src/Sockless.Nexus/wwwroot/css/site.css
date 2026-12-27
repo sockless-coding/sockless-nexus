@@ -176,3 +176,4 @@ tr:target { background: color-mix(in srgb, var(--sl-accent) 10%, transparent); }
 .topology summary { list-style: none; } .topology summary::before { content: '▾'; width: 0.75rem; color: var(--sl-text-secondary); } .topology details:not([open]) > summary::before { content: '▸'; }
 .topology summary, .topology .leaf { display: flex; flex-wrap: wrap; align-items: center; gap: 0 var(--sl-space-sm); } .topology .leaf { padding-left: 1.25rem; }
 .topology .icon { width: 1rem; height: 1rem; color: var(--sl-text-secondary); }
+del { color: var(--sl-danger); } ins { color: var(--sl-success); text-decoration: none; } ins::before { content: '+ '; }

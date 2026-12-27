@@ -1,0 +1,35 @@
+@page "/devices/{deviceId:guid}/ports/{portId:guid}/change"
+@model ChangePortModel
+@using Sockless.Nexus.Features.Ports
+@{ var port = Model.Port; ViewData["Title"] = $"Change {port.Name}"; ViewData["Section"] = "Devices"; }
+<p class="breadcrumbs"><a href="/devices">Devices</a> / <a href="/devices/@Model.DeviceId">@Model.Device.Name</a> / @port.Name</p>
+<div class="page-header"><div><h1>Change @port.Name</h1><p>First you see a preview. Nothing changes on @Model.Device.Name before you confirm it.</p></div></div>
+<partial name="/Common/Layout/_Errors.cshtml" />
+<form method="post" class="card">
+    <h2>Description</h2>
+    <div class="field"><label for="description">What is written on the port</label><input id="description" name="description" type="text" maxlength="200" value="@port.Description" autocomplete="off"></div>
+    <button class="btn" type="submit" asp-page-handler="Description">Preview new description</button>
+</form>
+@if (Model.Blocked is { } blocked)
+{
+    <p class="callout warning">@blocked Only the description can be changed. See <a href="/protection">Protected paths</a>.</p>
+}
+else
+{
+    <form method="post" class="card">
+        <h2>VLANs</h2>
+        <div class="field"><label for="untagged">Without a tag</label>
+            <select id="untagged" name="untagged"><option value="">None</option>@foreach (var vlan in Model.Vlans) { <option value="@vlan.Id" selected="@(port.UntaggedVlan == vlan.Id)">@vlan.Id @vlan.Name</option> }</select>
+            <p class="hint">For a device that knows nothing of VLANs.</p></div>
+        <fieldset><legend>With a tag</legend>
+            @foreach (var vlan in Model.Vlans) { <div class="check"><input id="vlan-@vlan.Id" name="tagged" type="checkbox" value="@vlan.Id" checked="@port.TaggedVlans.Contains(vlan.Id)"><label for="vlan-@vlan.Id">@vlan.Id @vlan.Name</label></div> }
+        </fieldset>
+        <button class="btn" type="submit" asp-page-handler="Vlans">Preview new VLANs</button>
+    </form>
+    <form method="post" class="card">
+        <h2>On or off</h2>
+        <p>The port is turned @(port.IsEnabled == false ? "off" : "on").</p>
+        <input type="hidden" name="enabled" value="@(port.IsEnabled == false ? "true" : "false")">
+        <button class="btn @(port.IsEnabled == false ? "" : "danger")" type="submit" asp-page-handler="Enabled">Preview turning it @(port.IsEnabled == false ? "on" : "off")</button>
+    </form>
+}

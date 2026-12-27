@@ -58,7 +58,7 @@
 }
 @if (Model.ShowsPorts) { <partial name="/Features/Devices/_Ports.cshtml" model="Model" /> }
 <section class="card">
-    <div class="card-header"><h2>@(Model.ShowsPorts ? "Other interfaces" : "Interfaces")</h2>@if (canEdit) { <a class="btn" href="/devices/@device.Id/interfaces/new"><svg class="icon" aria-hidden="true"><use href="/icons.svg#plus"/></svg>Add interface</a> }</div>
+    <div class="card-header"><h2>@(Model.ShowsPorts ? "Other interfaces" : "Interfaces")</h2><div class="actions">@if (Model.CanReserve) { <a class="btn" href="/devices/@device.Id/reservation">Fixed address and name</a> }@if (canEdit) { <a class="btn" href="/devices/@device.Id/interfaces/new"><svg class="icon" aria-hidden="true"><use href="/icons.svg#plus"/></svg>Add interface</a> }</div></div>
     @if (!Model.Interfaces.Any()) { <p class="secondary">None yet.</p> }
     else
     {
@@ -79,6 +79,16 @@
         </table>
     }
 </section>
+@if (Model.Changes.Count > 0)
+{
+    <section class="card">
+        <div class="card-header"><h2>Changed by Nexus</h2><a href="/changes?device=@device.Id">All changes</a></div>
+        <table>
+            <thead><tr><th>Change</th><th>Result</th><th>By</th><th>When</th></tr></thead>
+            <tbody>@foreach (var change in Model.Changes) { <tr><td><a href="/changes/@change.Id">@change.Summary</a></td><td><partial name="/Features/Changes/_Outcome.cshtml" model="change.Outcome" /></td><td>@change.By</td><td class="mono">@Labels.Time(change.StartedAt ?? change.ProposedAt)</td></tr> }</tbody>
+        </table>
+    </section>
+}
 @if (Model.Records.Count > 0)
 {
     <section class="card">

@@ -10,6 +10,9 @@ function pfSense_get_interface_addresses($interface) {
 function pfSense_interface_listget() {
 	return array_keys(json_decode(file_get_contents('/fake/interfaces.json'), true));
 }
+function pfSense_interface_getmtu($interface) {
+	return 1500;
+}
 function pfSense_fsync($path) {
 	return true;
 }

@@ -80,7 +80,7 @@ public sealed class AppTests(PostgresFixture postgres) : IAsyncDisposable
         await _app.ReadyAsync();
         var browser = _app.Browser();
         foreach (var url in (string[])["/", "/overview", "/users", "/users/new", "/audit", "/account/password", "/account/two-factor", "/access-denied",
-            "/devices", "/devices/new", "/devices/import", "/devices/export", "/networks", "/networks/new", "/locations", "/locations/new", "/topology", "/protection", "/review", "/sources", "/sources/new/Proxmox", "/sources/new/UniFi", "/sources/new/Juniper"])
+            "/devices", "/devices/new", "/devices/import", "/devices/export", "/networks", "/networks/new", "/locations", "/locations/new", "/topology", "/protection", "/changes", "/review", "/sources", "/sources/new/Proxmox", "/sources/new/UniFi", "/sources/new/Juniper"])
         {
             var response = await browser.GetAsync(url, Ct);
             Assert.Equal((url, "/sign-in"), (url, response.Headers.Location?.AbsolutePath));
@@ -94,7 +94,7 @@ public sealed class AppTests(PostgresFixture postgres) : IAsyncDisposable
         var @operator = await _app.SignedInAsync(Role.Operator);
         var viewer = await _app.SignedInAsync(Role.Viewer);
 
-        string[] everyone = ["/overview", "/devices", "/devices/export", "/networks", "/locations", "/topology", "/protection", "/account/password", "/account/two-factor"];
+        string[] everyone = ["/overview", "/devices", "/devices/export", "/networks", "/locations", "/topology", "/protection", "/changes", "/account/password", "/account/two-factor"];
         string[] operators = ["/devices/new", "/devices/import", "/networks/new", "/locations/new", "/review", "/sources"];
         string[] admins = ["/sources/new/Proxmox", "/sources/new/UniFi", "/sources/new/Juniper", "/users", "/users/new", "/audit"];
 

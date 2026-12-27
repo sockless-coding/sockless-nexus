@@ -12,6 +12,7 @@ public static class NetworkJson
     public static readonly JsonSerializerOptions Options = new()
     {
         DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingDefault,
+        AllowOutOfOrderMetadataProperties = true, // PostgreSQL sorts the properties of jsonb
         Converters = { new JsonStringEnumConverter(), new AddressConverter(), new MacConverter() },
     };
 

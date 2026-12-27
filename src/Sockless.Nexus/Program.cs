@@ -10,6 +10,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
 using Sockless.Nexus.Common;
 using Sockless.Nexus.Common.Collection;
+using Sockless.Nexus.Common.DeviceChange;
 using Sockless.Nexus.Domain;
 using Sockless.Nexus.Integrations.Juniper;
 using Sockless.Nexus.Integrations.PfSense;
@@ -34,6 +35,9 @@ services.AddSingleton<ICollector, ProxmoxCollector>();
 services.AddSingleton<ICollector, PfSenseCollector>();
 services.AddSingleton<ICollector, UniFiCollector>();
 services.AddSingleton<ICollector, JuniperCollector>();
+services.AddSingleton<IChanger, PfSenseChanger>();
+services.AddSingleton<IChanger, JuniperChanger>();
+services.AddSingleton<DeviceChanger>().AddHostedService(provider => provider.GetRequiredService<DeviceChanger>());
 services.AddSingleton<CollectionRunner>().AddHostedService(provider => provider.GetRequiredService<CollectionRunner>());
 
 services.AddDataProtection().SetApplicationName("sockless-nexus");

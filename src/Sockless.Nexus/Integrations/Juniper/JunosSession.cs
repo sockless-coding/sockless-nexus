@@ -16,8 +16,9 @@ public sealed class JunosSession : IDisposable
 
     private JunosSession(NetConfClient client) => _client = client;
 
-    public static async Task<JunosSession> OpenAsync(SourceConnection connection, CancellationToken ct) =>
-        new(await PinnedSsh.ConnectAsync(connection, connection[OldAlgorithms] == "true", info => new NetConfClient(info) { OperationTimeout = TimeSpan.FromSeconds(60) }, ct));
+    /// <param name="patience">In seconds, for one answer. An old switch needs a while to commit.</param>
+    public static async Task<JunosSession> OpenAsync(SourceConnection connection, CancellationToken ct, int patience = 60) =>
+        new(await PinnedSsh.ConnectAsync(connection, connection[OldAlgorithms] == "true", info => new NetConfClient(info) { OperationTimeout = TimeSpan.FromSeconds(patience) }, ct));
 
     /// <summary>What the device said it can do when the session started.</summary>
     public IEnumerable<string> Capabilities => _client.ServerCapabilities.GetElementsByTagName("capability", "*").Cast<XmlNode>().Select(n => n.InnerText.Trim());
