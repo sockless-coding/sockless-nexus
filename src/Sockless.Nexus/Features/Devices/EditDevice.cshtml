@@ -1,0 +1,31 @@
+@page "/devices/{id:guid}/edit"
+@model EditDeviceModel
+@using Sockless.Nexus.Features.Devices
+@{ var isNew = Model.Id is null; ViewData["Title"] = isNew ? "Add device" : "Edit device"; ViewData["Section"] = "Devices"; var found = Model.Discovered; }
+<p class="breadcrumbs"><a href="/devices">Devices</a> / @if (!isNew) { <a href="/devices/@Model.Id">@Model.DisplayName</a> <text>/ </text> }@(isNew ? "New" : "Edit")</p>
+<div class="page-header"><div><h1>@ViewData["Title"]</h1>@if (Model.HasDiscovered) { <p>Leave a field empty to use what was discovered.</p> }</div></div>
+<form method="post" class="form">
+    <partial name="/Common/Layout/_Errors.cshtml" />
+    <section class="card">
+        <div class="columns">
+            <div class="field"><label asp-for="Input.Name">Name</label><input asp-for="Input.Name" type="text" placeholder="@found.Name" autocomplete="off"><field-error for="Input.Name" /></div>
+            <div class="field"><label asp-for="Input.Kind">Kind</label><select asp-for="Input.Kind" asp-items="Labels.Options<DeviceKind>()"><option value="">@(found.Kind is { } kind ? $"As discovered: {kind.Label()}" : "Not known")</option></select></div>
+            <div class="field"><label asp-for="Input.Manufacturer">Manufacturer</label><input asp-for="Input.Manufacturer" type="text" placeholder="@found.Manufacturer"></div>
+            <div class="field"><label asp-for="Input.Model">Model</label><input asp-for="Input.Model" type="text" placeholder="@found.Model"></div>
+            <div class="field"><label asp-for="Input.SerialNumber">Serial number</label><input asp-for="Input.SerialNumber" type="text" placeholder="@found.SerialNumber" autocomplete="off"></div>
+            <div class="field"><label asp-for="Input.Software">Software or firmware</label><input asp-for="Input.Software" type="text" placeholder="@found.Software"></div>
+        </div>
+    </section>
+    <section class="card">
+        <div class="columns">
+            <div class="field"><label asp-for="Input.LocationId">Location</label><select asp-for="Input.LocationId"><option value="">None</option>@foreach (var node in Model.Tree.Nodes) { <option value="@node.Location.Id">@node.Path</option> }</select></div>
+            <div class="field"><label asp-for="Input.ParentId">Runs on</label><select asp-for="Input.ParentId"><option value="">Nothing, it is a device of its own</option>@foreach (var other in Model.Others) { <option value="@other.Id">@other.Name</option> }</select><field-error for="Input.ParentId" /></div>
+            <div class="field"><label asp-for="Input.Owner">Owner</label><input asp-for="Input.Owner" type="text"></div>
+            <div class="field"><label asp-for="Input.Tags">Tags</label><input asp-for="Input.Tags" type="text"><p class="hint">Separated by commas.</p></div>
+            <div class="field"><label asp-for="Input.PurchasedOn">Purchased</label><input asp-for="Input.PurchasedOn" type="date"><field-error for="Input.PurchasedOn" /></div>
+            <div class="field"><label asp-for="Input.WarrantyEndsOn">Warranty ends</label><input asp-for="Input.WarrantyEndsOn" type="date"><field-error for="Input.WarrantyEndsOn" /></div>
+        </div>
+        <div class="field"><label asp-for="Input.Notes">Notes</label><textarea asp-for="Input.Notes"></textarea></div>
+    </section>
+    <div class="actions"><button class="btn primary" type="submit">Save device</button><a class="btn" href="@(isNew ? "/devices" : $"/devices/{Model.Id}")">Cancel</a></div>
+</form>

@@ -3,8 +3,17 @@
 @using Sockless.Nexus.Features.Overview
 @{ ViewData["Title"] = "Overview"; ViewData["Section"] = "Overview"; }
 <div class="page-header"><div><h1>Overview</h1><p>What is on your network, and whether it is still there.</p></div></div>
-<section class="card empty">
-    <svg class="icon" aria-hidden="true"><use href="/icons.svg#server-stack"/></svg>
-    <p>No devices yet</p>
-    <p>This version can't hold devices. They come with the next one.</p>
-</section>
+@if (Model.Devices == 0)
+{
+    <section class="card empty">
+        <svg class="icon" aria-hidden="true"><use href="/icons.svg#server-stack"/></svg>
+        <p>No devices yet</p>
+        <p>@if (User.Can(Capabilities.EditInventory)) { <a href="/devices/new">Add the first one</a> } else { <text>Someone with the role Operator or Admin can add them.</text> }</p>
+    </section>
+    return;
+}
+<div class="stats">
+    <a class="stat" href="/devices"><span>Devices</span><strong>@Model.Devices</strong></a>
+    <a class="stat" href="/devices?status=Missing"><span>Missing</span><strong>@Model.Missing</strong></a>
+    <a class="stat" href="/networks"><span>Networks</span><strong>@Model.Networks</strong></a>
+</div>

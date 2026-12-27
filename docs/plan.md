@@ -1,6 +1,6 @@
 # Sockless Nexus: plan
 
-Status: 2026-12-27. Phase 0 is built.
+Status: 2026-12-27. Phases 0 and 1 are built.
 
 Read [STATUS.md](STATUS.md) first when picking the work up. This file holds the design and the phases.
 
@@ -305,11 +305,18 @@ Port the sign-in, layout and secret handling from Gate instead of designing them
 
 ### Phase 1: Inventory by hand
 
-- [ ] Devices: list with search and filters, create, edit, retire, delete
-- [ ] Interfaces, addresses, networks and VLANs
-- [ ] Locations, tags, and import and export as CSV
+- [x] Devices: list with search and filters, create, edit, retire, delete
+- [x] Interfaces, addresses, networks and VLANs
+- [x] Locations, tags, and import and export as CSV
 
 **Done when:** the lab could be documented by hand, without any source.
+
+**Status: done.** Notes:
+
+- Entered and discovered facts are two sets of columns on `Device`. A null `SourceId` on an interface, address or network means that a person entered it.
+- An address belongs to a network because it is in its range. That isn't stored.
+- Import only adds devices, all or none. It never updates existing ones.
+- Search runs in memory and shows at most 500 devices.
 
 ### Phase 2: Collection and matching, with Proxmox
 

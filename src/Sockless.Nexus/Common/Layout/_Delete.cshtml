@@ -1,0 +1,9 @@
+@model string
+@* Asks first without needing a script: the button is inside. It posts the surrounding page's Delete handler. *@
+<details class="confirm">
+    <summary class="btn danger">Delete…</summary>
+    <form method="post" class="callout danger">
+        <p>Delete @Model? This can't be undone.</p>
+        <button class="btn danger" type="submit" asp-page-handler="Delete">Delete</button>
+    </form>
+</details>

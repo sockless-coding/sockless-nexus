@@ -1,0 +1,29 @@
+@page "/locations"
+@model ListLocationsModel
+@using Sockless.Nexus.Features.Locations
+@{ ViewData["Title"] = "Locations"; ViewData["Section"] = "Locations"; var canEdit = User.Can(Capabilities.EditInventory); }
+<div class="page-header">
+    <div><h1>Locations</h1><p>Sites, buildings, floors and rooms.</p></div>
+    @if (canEdit) { <a class="btn" href="/locations/new"><svg class="icon" aria-hidden="true"><use href="/icons.svg#plus"/></svg>Add location</a> }
+</div>
+@if (Model.Tree.Nodes.Count == 0)
+{
+    <section class="card empty"><svg class="icon" aria-hidden="true"><use href="/icons.svg#map-pin"/></svg><p>No locations yet</p><p>Add your home or office first, then its floors and rooms.</p></section>
+    return;
+}
+<div class="table-card">
+    <table>
+        <thead><tr><th>Name</th><th>Kind</th><th>Devices</th><th class="row-actions">Actions</th></tr></thead>
+        <tbody>
+        @foreach (var node in Model.Tree.Nodes)
+        {
+            <tr>
+                <td><div class="tree-@Math.Min(node.Depth, 4)">@node.Location.Name</div></td>
+                <td>@node.Location.Kind.Label()</td>
+                <td><a href="/devices?location=@node.Location.Id" aria-label="Devices in @node.Path">@Model.Count(node.Location.Id)</a></td>
+                <td class="row-actions">@if (canEdit) { <a class="btn" href="/locations/@node.Location.Id" aria-label="Edit @node.Path">Edit</a> }</td>
+            </tr>
+        }
+        </tbody>
+    </table>
+</div>

@@ -1,0 +1,16 @@
+@page "/locations/{id:guid}"
+@model EditLocationModel
+@using Sockless.Nexus.Features.Locations
+@{ var isNew = Model.Id is null; ViewData["Title"] = isNew ? "Add location" : "Edit location"; ViewData["Section"] = "Locations"; }
+<p class="breadcrumbs"><a href="/locations">Locations</a> / @(isNew ? "New" : "Edit")</p>
+<div class="page-header"><div><h1>@ViewData["Title"]</h1></div></div>
+<form method="post" class="form">
+    <partial name="/Common/Layout/_Errors.cshtml" />
+    <section class="card">
+        <div class="field"><label asp-for="Input.Name">Name</label><input asp-for="Input.Name" type="text" autocomplete="off"><field-error for="Input.Name" /></div>
+        <div class="field"><label asp-for="Input.Kind">Kind</label><select asp-for="Input.Kind" asp-items="Labels.Options<LocationKind>()"></select></div>
+        <div class="field"><label asp-for="Input.ParentId">Is in</label><select asp-for="Input.ParentId"><option value="">Nothing, it is at the top</option>@foreach (var node in Model.Parents) { <option value="@node.Location.Id">@node.Path</option> }</select><field-error for="Input.ParentId" /></div>
+    </section>
+    <div class="actions"><button class="btn primary" type="submit">Save location</button><a class="btn" href="/locations">Cancel</a></div>
+</form>
+@if (!isNew) { <partial name="/Common/Layout/_Delete.cshtml" model="Model.Input.Name" /> }

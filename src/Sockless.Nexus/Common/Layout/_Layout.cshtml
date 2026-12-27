@@ -26,6 +26,9 @@
         <a class="brand" href="/overview"><img src="~/favicon.svg" alt=""><span><strong>Sockless</strong><span>Nexus</span></span></a>
         <nav class="nav" aria-label="Main">
             <a href="/overview" aria-current="@Current("Overview")"><svg class="icon" aria-hidden="true"><use href="/icons.svg#home"/></svg>Overview</a>
+            <a href="/devices" aria-current="@Current("Devices")"><svg class="icon" aria-hidden="true"><use href="/icons.svg#server-stack"/></svg>Devices</a>
+            <a href="/networks" aria-current="@Current("Networks")"><svg class="icon" aria-hidden="true"><use href="/icons.svg#globe-alt"/></svg>Networks</a>
+            <a href="/locations" aria-current="@Current("Locations")"><svg class="icon" aria-hidden="true"><use href="/icons.svg#map-pin"/></svg>Locations</a>
             @if (User.Can(Capabilities.ManageUsers))
             {
                 <hr>

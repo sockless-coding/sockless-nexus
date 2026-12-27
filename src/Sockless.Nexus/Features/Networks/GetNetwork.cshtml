@@ -1,0 +1,35 @@
+@page "/networks/{id:guid}"
+@model GetNetworkModel
+@using Sockless.Nexus.Features.Networks
+@{ var network = Model.Network; ViewData["Title"] = network.Name; ViewData["Section"] = "Networks"; }
+<p class="breadcrumbs"><a href="/networks">Networks</a> / @network.Name</p>
+<div class="page-header">
+    <div><h1>@network.Name</h1><p><span class="mono">@network.Prefix</span>@(network.VlanId is { } vlan ? $", VLAN {vlan}" : "")@if (network.Gateway is { } gateway) { <text>, gateway <span class="mono">@gateway</span></text> }</p></div>
+    @if (User.Can(Capabilities.EditInventory)) { <a class="btn" href="/networks/@network.Id/edit">Edit</a> }
+</div>
+@if (network.Notes is not null) { <p class="lines">@network.Notes</p> }
+@if (Model.Conflicts.Count > 0)
+{
+    <div class="callout warning" role="status"><p>Used by more than one interface: <span class="mono">@string.Join(", ", Model.Conflicts)</span>. Two devices with the same address disturb each other.</p></div>
+}
+<p>@Model.Rows.Select(r => r.Address.Ip).Distinct().Count() in use@(Model.Free is { } free ? $", {free} free" : "").@if (Model.NextFree is { } next) { <text> The first free one is <span class="mono">@next</span>.</text> }</p>
+@if (Model.Rows.Count > 0)
+{
+    <div class="table-card">
+        <table>
+            <thead><tr><th>Address</th><th>Device</th><th>MAC address</th><th>Assigned</th><th>Last seen</th></tr></thead>
+            <tbody>
+            @foreach (var row in Model.Rows)
+            {
+                <tr>
+                    <td class="mono">@row.Address.Ip @if (Model.Conflicts.Contains(row.Address.Ip)) { <span class="badge warning">Conflict</span> }</td>
+                    <td><a href="/devices/@row.Device.Id">@row.Device.Name</a></td>
+                    <td class="mono">@(row.Interface.Mac is null ? "" : MacAddress.Format(row.Interface.Mac))</td>
+                    <td>@(row.Address.Assignment == Assignment.Unknown ? "" : row.Address.Assignment.Label())</td>
+                    <td class="mono">@(row.Address.LastSeenAt is { } seen ? Labels.Time(seen) : "")</td>
+                </tr>
+            }
+            </tbody>
+        </table>
+    </div>
+}

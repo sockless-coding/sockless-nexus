@@ -1,0 +1,2 @@
+@model DeviceStatus
+<span class="badge @(Model switch { DeviceStatus.Active => "success", DeviceStatus.Missing => "warning", _ => "" })">@Model.Label()</span>
