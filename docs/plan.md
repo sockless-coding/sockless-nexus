@@ -473,15 +473,26 @@ Juniper has the best undo, but a mistake there is felt by everyone. So the machi
 
 ### Phase 10: Agent
 
-- [ ] Protocol, enrolment, report endpoint, list with version and last contact, revoke
-- [ ] Linux: hardware (SMBIOS), disks, interfaces, OS, LLDP neighbours where `lldpd` runs. As systemd service
-- [ ] Windows: the same, as Windows service
-- [ ] Network scan of its own subnet, for VLANs Nexus can't reach. Off by default, only networks an Admin has listed
-- [ ] Install commands, container image, update notice
+- [x] Protocol, enrolment, report endpoint, list with version and last contact, revoke
+- [x] Linux: hardware (SMBIOS), disks, interfaces, OS, LLDP neighbours where `lldpd` runs. As systemd service
+- [x] Windows: the same, as Windows service
+- [x] Network scan of its own subnet, for VLANs Nexus can't reach. Off by default, only networks an Admin has listed
+- [x] Install commands, container image, update notice
 
 The agent runs with as little privilege as it can. Reading serial numbers on Linux needs root, so it says what it couldn't read instead of failing.
 
 **Done when:** a physical server enrols with one command and lands on the device its MAC was already known by.
+
+**Status: built. Tried on a systemd machine in a container, not on a physical one.** Notes:
+
+- An agent is stored as a source that reports by itself. Matching, history and "missing" work as for every other source.
+- **What an agent says is not trusted.** Its word ranks below every system that an Admin connected. It can't call itself a switch. What it hears over LLDP shows where it is plugged in, but no protected path leads through it.
+- An agent that is silent doesn't make its machine missing. It may only be switched off.
+- On Linux it runs as a user that only exists while it runs, without any capability. Root hands over the credential and the serial number at the start, and that is all root does. Not with `LoadCredential` of systemd: that doesn't work in LXC.
+- In a container, the kernel shows the serial number and disks of the machine below. The agent leaves them out there, or Nexus would take the container for its host.
+- The scan asks for the MAC address of each address, and tries no ports. The Admin picks from the networks the agent says it is in, and the agent refuses any other. At most 1024 addresses for each network.
+- **Not tried:** installing the Windows service, and a physical Linux server. Reading on Windows was tried, and needs no admin rights.
+- There is nothing to download until the first release (phase 13). Until then, build it: `docker build -f deploy/Dockerfile.agent --target binary --output . .`
 
 ### Phase 11: Events and alerts
 

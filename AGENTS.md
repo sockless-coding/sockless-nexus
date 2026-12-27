@@ -55,6 +55,7 @@ Read `../sockless-guidelines/AGENTS.md` before any UI work and follow it: Sockle
 - Build and test: `dotnet build`, `dotnet test` (needs Docker; starts a throwaway PostgreSQL)
 - Run for development: `run.bat`, then http://localhost:5090
 - A made-up lab to collect from: `dotnet run --project dev/Sockless.Nexus.Fakes`, which prints addresses and secrets
+- The agent as a native program: `docker build -f deploy/Dockerfile.agent --target binary --output . .`, or see what it reads with `dotnet run --project src/Sockless.Nexus.Agent -- show`
 - New migration: `dotnet tool restore`, then `dotnet ef migrations add <Name> -o Common/Migrations` in `src/Sockless.Nexus`
 - The whole thing in containers: see `README.md`
 

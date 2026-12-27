@@ -54,6 +54,31 @@ public sealed class TopologyTests
         Assert.Equal(nas.Id, Assert.Single(topology.On(sw.Id, Port(sw, 1))).Device.DeviceId);
     }
 
+    /// <summary>What a computer with an agent says about its own cable.</summary>
+    private void Claims(Device device, int port, Device other, string theirPort) => RecordOf(device).Facts.Interfaces.Add(new($"p{port}") { PluggedInto = [new(MacAddress.Format(Mac(other)), theirPort, null, other.Name)] });
+
+    [Fact]
+    public void A_computer_may_say_where_it_is_but_not_overrule_a_switch_or_lie_on_the_way()
+    {
+        var (a, b, pc, nas) = (Add("a", DeviceKind.Switch, 4), Add("b", DeviceKind.Switch, 4), Add("pc", DeviceKind.Computer, 2), Add("nas", DeviceKind.Storage, 1));
+        Claims(pc, 1, a, "p1");
+        Is(Read(), pc, a, 1, LinkOrigin.Host);
+
+        // With a cable in each switch, it would be the only way between them.
+        Claims(pc, 2, b, "p1");
+        var topology = Read();
+        Assert.Null(topology.Path(a.Id, b.Id));
+        Assert.Single(topology.Path(pc.Id, b.Id)!);
+        Assert.Single(topology.Path(a.Id, pc.Id)!);
+
+        // A port of which a switch says something is taken.
+        Neighbour(a, 2, b, "p2");
+        Claims(nas, 1, a, "p2");
+        topology = Read();
+        Assert.Empty(topology.Of(nas.Id));
+        Assert.Equal(b.Id, Assert.Single(topology.Path(a.Id, b.Id)!).OtherEnd(a.Id).DeviceId);
+    }
+
     [Fact]
     public void Virtual_machines_are_where_their_host_is()
     {

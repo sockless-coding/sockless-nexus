@@ -19,6 +19,8 @@ public sealed class NexusDbContext(DbContextOptions<NexusDbContext> options) : I
     public DbSet<Network> Networks => Set<Network>();
     public DbSet<Location> Locations => Set<Location>();
     public DbSet<Source> Sources => Set<Source>();
+    public DbSet<Agent> Agents => Set<Agent>();
+    public DbSet<AgentInvitation> Invitations => Set<AgentInvitation>();
     public DbSet<SourceRecord> Records => Set<SourceRecord>();
     public DbSet<CollectionRun> Runs => Set<CollectionRun>();
     public DbSet<Link> Links => Set<Link>();
@@ -77,6 +79,13 @@ public sealed class NexusDbContext(DbContextOptions<NexusDbContext> options) : I
             e.Property(s => s.Id).ValueGeneratedNever();
             e.Property(s => s.Kind).HasConversion<string>();
         });
+        builder.Entity<Agent>(e =>
+        {
+            e.HasKey(a => a.SourceId);
+            e.HasIndex(a => a.CredentialHash).IsUnique();
+            e.HasOne<Source>().WithOne().HasForeignKey<Agent>(a => a.SourceId).OnDelete(DeleteBehavior.Cascade);
+        });
+        builder.Entity<AgentInvitation>(e => e.HasKey(i => i.TokenHash));
         builder.Entity<SourceRecord>(e =>
         {
             e.Property(r => r.Id).ValueGeneratedNever();

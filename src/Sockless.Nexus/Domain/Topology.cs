@@ -3,7 +3,7 @@ using System.Net.NetworkInformation;
 namespace Sockless.Nexus.Domain;
 
 /// <summary>How a connection is known, the most certain first.</summary>
-public enum LinkOrigin { Entered, Lldp, Controller, ForwardingTable }
+public enum LinkOrigin { Entered, Lldp, Controller, ForwardingTable, Host }
 
 public sealed record LinkEnd(Guid DeviceId, Guid? InterfaceId);
 
@@ -29,6 +29,9 @@ public sealed class Topology
     private readonly Dictionary<Guid, Device> _devices;
     private readonly Dictionary<LinkEnd, PortView> _ports = [];
     private readonly Dictionary<LinkEnd, LinkEnd> _neighbours = [];
+
+    /// <summary>Where computers say they are plugged in.</summary>
+    private readonly Dictionary<LinkEnd, LinkEnd> _claims = [];
     private readonly Dictionary<Guid, (Guid Uplink, bool IsWireless)> _controllers = [];
     private readonly Dictionary<Guid, Link> _entered;
     private readonly Dictionary<LinkEnd, LinkEnd> _enteredAt = [];
@@ -59,6 +62,10 @@ public sealed class Topology
         foreach (var device in _devices.Keys.Order())
             if (HostOf(device) == device && !_entered.ContainsKey(device) && Observe(device) is { } seen && (seen.IsDirect || !_connections.Exists(c => c.Device.DeviceId == device || c.Uplink.DeviceId == device)))
                 Add(seen);
+        // Last, and only on ports of which nothing else is known: a computer can say anything about itself.
+        foreach (var (host, port) in _claims.OrderBy(c => c.Key.DeviceId).ThenBy(c => c.Key.InterfaceId))
+            if (!_connections.Exists(c => (c.Device.InterfaceId is not null && (c.Device == port || c.Device == host)) || (c.Uplink.InterfaceId is not null && (c.Uplink == port || c.Uplink == host))))
+                Add(new(host, port, LinkOrigin.Host));
         _byDevice = _connections.SelectMany(c => new[] { (c.Device.DeviceId, c), (c.Uplink.DeviceId, c) }).ToLookup(x => x.DeviceId, x => x.c);
     }
 
@@ -95,7 +102,8 @@ public sealed class Topology
         var queue = new Queue<Guid>([from]);
         while (queue.TryDequeue(out var at) && at != to)
             foreach (var connection in _byDevice is null ? [] : _byDevice[at])
-                if (connection.OtherEnd(at).DeviceId is var next && next != without && via.TryAdd(next, connection))
+                // What only the computer itself says can start or end a way, but not lead through that computer.
+                if (connection.OtherEnd(at).DeviceId is var next && next != without && (connection.Origin != LinkOrigin.Host || connection.Device.DeviceId == from || connection.Device.DeviceId == to) && via.TryAdd(next, connection))
                     queue.Enqueue(next);
         if (!via.ContainsKey(to))
             return null;
@@ -118,6 +126,12 @@ public sealed class Topology
             var device = _devices[record.DeviceId!.Value];
             if (record.Facts.UplinkKey is { } uplinkKey && keys.TryGetValue((record.SourceId, uplinkKey), out var uplink) && uplink != device.Id)
                 _controllers.TryAdd(HostOf(device.Id), (uplink, record.Facts.IsWireless));
+            if (!IsInfrastructure(device.Id))
+                foreach (var fact in record.Facts.Interfaces)
+                    foreach (var neighbour in fact.PluggedInto)
+                        if (Find(device, fact) is { } own && OwnerOf(neighbour, owners) is { } other && _devices[other].Kind == DeviceKind.Switch
+                            && _devices[other].Interfaces.Find(i => Is(i, neighbour.Port) || Is(i, neighbour.PortDescription)) is { } on)
+                            _claims.TryAdd(new(HostOf(device.Id), own), new(other, on.Id));
             foreach (var fact in record.Facts.Interfaces.Where(f => f.Behind.Count + f.Neighbours.Count > 0))
                 if (Find(device, fact) is { } port)
                     ReadPort(new(device.Id, port), fact, owners);
@@ -134,7 +148,7 @@ public sealed class Topology
             else if (HostOf(owner) is var host && host != port.DeviceId)
                 view.Devices.Add(host);
         foreach (var neighbour in fact.Neighbours)
-            if (MacAddress.Parse(neighbour.Chassis) is { } chassis && owners.TryGetValue(chassis, out var owner) && HostOf(owner) is var host && host != port.DeviceId)
+            if (OwnerOf(neighbour, owners) is { } host && host != port.DeviceId)
             {
                 var own = _devices[host].Interfaces.Find(i => Is(i, neighbour.Port) || Is(i, neighbour.PortDescription));
                 _neighbours.TryAdd(port, new(host, own?.Id));
@@ -142,9 +156,12 @@ public sealed class Topology
             }
             else if ((neighbour.Name ?? neighbour.Chassis) is { } name)
                 UnknownNeighbours.TryAdd(port.InterfaceId!.Value, name);
-
-        static bool Is(NetworkInterface item, string? text) => text is not null && (item.Name.Equals(text, StringComparison.OrdinalIgnoreCase) || (item.Mac is not null && item.Mac.Equals(MacAddress.Parse(text))));
     }
+
+    private static bool Is(NetworkInterface item, string? text) => text is not null && (item.Name.Equals(text, StringComparison.OrdinalIgnoreCase) || (item.Mac is not null && item.Mac.Equals(MacAddress.Parse(text))));
+
+    private Guid? OwnerOf(NeighbourFact neighbour, Dictionary<PhysicalAddress, Guid> owners) =>
+        MacAddress.Parse(neighbour.Chassis) is { } chassis && owners.TryGetValue(chassis, out var owner) ? HostOf(owner) : null;
 
     private static Guid? Find(Device device, InterfaceFact fact) =>
         (device.Interfaces.Find(i => Equals(i.Mac, fact.Mac) && i.Name.Equals(fact.Name, StringComparison.OrdinalIgnoreCase))

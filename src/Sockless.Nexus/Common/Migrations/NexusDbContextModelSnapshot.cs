@@ -19,7 +19,7 @@ partial class NexusDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261227104857_FloorMaps";
+    public override string LastMigrationId => "20261227111505_Agents";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -92,6 +92,61 @@ partial class NexusDbContextModelSnapshot : ModelSnapshot
                 b.HasKey("UserId", "LoginProvider", "Name");
 
                 b.ToTable("AspNetUserTokens");
+            });
+
+        modelBuilder.Entity("Sockless.Nexus.Domain.Agent", b =>
+            {
+                b.Property<Guid>("SourceId")
+                    .HasColumnType("uuid");
+
+                b.Property<string>("CredentialHash")
+                    .IsRequired()
+                    .HasColumnType("text");
+
+                b.Property<DateTimeOffset>("EnrolledAt")
+                    .HasColumnType("timestamp with time zone");
+
+                b.Property<DateTimeOffset>("LastContactAt")
+                    .HasColumnType("timestamp with time zone");
+
+                b.Property<DateTimeOffset?>("LastReportAt")
+                    .HasColumnType("timestamp with time zone");
+
+                b.PrimitiveCollection<List<string>>("Networks")
+                    .IsRequired()
+                    .HasColumnType("text[]");
+
+                b.PrimitiveCollection<List<string>>("ScanNetworks")
+                    .IsRequired()
+                    .HasColumnType("text[]");
+
+                b.Property<string>("System")
+                    .IsRequired()
+                    .HasColumnType("text");
+
+                b.Property<string>("Version")
+                    .IsRequired()
+                    .HasColumnType("text");
+
+                b.HasKey("SourceId");
+
+                b.HasIndex("CredentialHash")
+                    .IsUnique();
+
+                b.ToTable("Agents");
+            });
+
+        modelBuilder.Entity("Sockless.Nexus.Domain.AgentInvitation", b =>
+            {
+                b.Property<string>("TokenHash")
+                    .HasColumnType("text");
+
+                b.Property<DateTimeOffset>("ExpiresAt")
+                    .HasColumnType("timestamp with time zone");
+
+                b.HasKey("TokenHash");
+
+                b.ToTable("Invitations");
             });
 
         modelBuilder.Entity("Sockless.Nexus.Domain.AuditEntry", b =>
@@ -904,6 +959,15 @@ partial class NexusDbContextModelSnapshot : ModelSnapshot
                 b.HasOne("Sockless.Nexus.Domain.NexusUser", null)
                     .WithMany()
                     .HasForeignKey("UserId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
+            });
+
+        modelBuilder.Entity("Sockless.Nexus.Domain.Agent", b =>
+            {
+                b.HasOne("Sockless.Nexus.Domain.Source", null)
+                    .WithOne()
+                    .HasForeignKey("Sockless.Nexus.Domain.Agent", "SourceId")
                     .OnDelete(DeleteBehavior.Cascade)
                     .IsRequired();
             });

@@ -5,6 +5,7 @@ WORKDIR /repo
 ARG TARGETARCH
 COPY Directory.Build.props global.json ./
 COPY src/Sockless.Nexus/Sockless.Nexus.csproj src/Sockless.Nexus/
+COPY src/Sockless.Nexus.Protocol/Sockless.Nexus.Protocol.csproj src/Sockless.Nexus.Protocol/
 RUN dotnet restore src/Sockless.Nexus -a $TARGETARCH
 COPY src/ src/
 # Set by the release workflow.

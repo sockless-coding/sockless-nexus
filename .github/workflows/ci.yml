@@ -39,6 +39,10 @@ jobs:
           printf 'DB_PASSWORD=ci-only\nNEXUS_SETUP_CODE=ci-only-setup-code\n' > deploy/.env
           docker compose -f deploy/compose.yaml up -d --build --wait --wait-timeout 120
           curl -fsS http://localhost:8090/sign-in -L | grep "First setup"
+      - name: The agent compiles to a native program and runs
+        run: |
+          docker build -q -f deploy/Dockerfile.agent -t agent .
+          docker run --rm agent show | grep "It runs in a container"
       - name: Show the log
         if: failure()
         run: docker compose -f deploy/compose.yaml logs

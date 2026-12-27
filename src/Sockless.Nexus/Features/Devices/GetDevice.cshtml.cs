@@ -23,6 +23,8 @@ public sealed partial class GetDeviceModel(NexusDbContext db, TopologyReader top
     /// <summary>What every source says about it, the most trusted first.</summary>
     public List<(SourceRecord Record, Source Source)> Records { get; private set; } = [];
 
+    public HardwareFact? Hardware => Records.Select(r => r.Record.Facts.Hardware).FirstOrDefault(h => h is not null);
+
     /// <summary>A switch has ports. For other devices they are interfaces like any other, unless something is known that only ports have.</summary>
     public bool ShowsPorts => Device.Kind is DeviceKind.Switch or DeviceKind.PatchPanel or DeviceKind.WallOutlet || Device.Interfaces.Exists(i => i.Kind == InterfaceKind.Physical && (i.UntaggedVlan is not null || i.TaggedVlans.Count > 0 || i.Poe is not null || i.IsUp is not null));
     public IEnumerable<NetworkInterface> Ports => Device.Interfaces.Where(i => ShowsPorts && i.Kind == InterfaceKind.Physical).OrderBy(i => Labels.SortKey(i.Name), StringComparer.Ordinal);

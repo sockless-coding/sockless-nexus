@@ -1,5 +1,7 @@
 <Solution>
   <Project Path="dev/Sockless.Nexus.Fakes/Sockless.Nexus.Fakes.csproj" />
+  <Project Path="src/Sockless.Nexus.Agent/Sockless.Nexus.Agent.csproj" />
+  <Project Path="src/Sockless.Nexus.Protocol/Sockless.Nexus.Protocol.csproj" />
   <Project Path="src/Sockless.Nexus/Sockless.Nexus.csproj" />
   <Project Path="tests/Sockless.Nexus.Tests/Sockless.Nexus.Tests.csproj" />
 </Solution>

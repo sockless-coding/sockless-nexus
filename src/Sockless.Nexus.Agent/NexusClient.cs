@@ -1,0 +1,76 @@
+using System.Net;
+using System.Net.Http.Headers;
+using System.Net.Http.Json;
+using System.Net.Security;
+using System.Security.Cryptography;
+using System.Text.Json.Serialization.Metadata;
+using Sockless.Nexus.Protocol;
+
+namespace Sockless.Nexus.Agent;
+
+/// <summary>The message is for people.</summary>
+internal sealed class AgentException(string message, Exception? inner = null) : Exception(message, inner);
+
+/// <summary>The connection to Nexus. Its certificate has to be valid, or be the pinned one. There is no way around that.</summary>
+internal sealed class NexusClient : IDisposable
+{
+    private readonly HttpClient _http;
+    private string? _refused;
+
+    public NexusClient(string server, string? pin)
+    {
+        _http = new(new SocketsHttpHandler
+        {
+            AllowAutoRedirect = false, UseCookies = false, ConnectTimeout = TimeSpan.FromSeconds(15),
+            SslOptions = new()
+            {
+                RemoteCertificateValidationCallback = (_, certificate, _, errors) =>
+                {
+                    var fingerprint = certificate?.GetCertHashString(HashAlgorithmName.SHA256);
+                    if (pin is null ? errors == SslPolicyErrors.None : fingerprint is not null && fingerprint.Equals(pin.Replace(":", ""), StringComparison.OrdinalIgnoreCase))
+                        return true;
+                    _refused = fingerprint;
+                    return false;
+                },
+            },
+        }) { BaseAddress = new(server), Timeout = TimeSpan.FromMinutes(1) };
+    }
+
+    public Task<EnrolResponse> EnrolAsync(EnrolRequest request, CancellationToken ct) =>
+        SendAsync(AgentProtocol.EnrolPath, request, null, ProtocolJson.Default.EnrolRequest, ProtocolJson.Default.EnrolResponse, ct);
+
+    public Task<ReportResponse> ReportAsync(AgentReport report, string credential, CancellationToken ct) =>
+        SendAsync(AgentProtocol.ReportPath, report, credential, ProtocolJson.Default.AgentReport, ProtocolJson.Default.ReportResponse, ct);
+
+    private async Task<TOut> SendAsync<TIn, TOut>(string path, TIn body, string? credential, JsonTypeInfo<TIn> input, JsonTypeInfo<TOut> output, CancellationToken ct)
+    {
+        using var request = new HttpRequestMessage(HttpMethod.Post, path) { Content = JsonContent.Create(body, input) };
+        if (credential is not null)
+            request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", credential);
+        try
+        {
+            using var response = await _http.SendAsync(request, ct);
+            if (response.StatusCode == HttpStatusCode.Unauthorized)
+                throw new AgentException(credential is null ? "Nexus doesn't accept this token. It works once, and for an hour. Get a new one." : "Nexus doesn't know this agent any more. Install it again with a new token.");
+            if (!response.IsSuccessStatusCode)
+                throw new AgentException($"Nexus answered {(int)response.StatusCode}.");
+            return await response.Content.ReadFromJsonAsync(output, ct) ?? throw new AgentException("Nexus gave an empty answer.");
+        }
+        catch (HttpRequestException e)
+        {
+            throw new AgentException(Interlocked.Exchange(ref _refused, null) is { } fingerprint
+                ? $"The certificate of Nexus is not trusted here. Its fingerprint is {fingerprint}. If that is the right one, install again with --pin {fingerprint}"
+                : $"Nexus can't be reached: {e.InnerException?.Message ?? e.Message}", e);
+        }
+        catch (OperationCanceledException e) when (!ct.IsCancellationRequested)
+        {
+            throw new AgentException("Nexus did not answer in time.", e);
+        }
+        catch (System.Text.Json.JsonException e)
+        {
+            throw new AgentException("The answer is not from Nexus. Is this the right address?", e);
+        }
+    }
+
+    public void Dispose() => _http.Dispose();
+}

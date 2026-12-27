@@ -29,7 +29,7 @@ public sealed class ListSourcesModel(NexusDbContext db, CollectionRunner runner,
 
     public async Task OnGetAsync(CancellationToken ct)
     {
-        foreach (var source in await db.Sources.AsNoTracking().OrderBy(s => s.Name).ToListAsync(ct))
+        foreach (var source in await db.Sources.AsNoTracking().Where(s => s.Kind != SourceKind.Agent).OrderBy(s => s.Name).ToListAsync(ct))
             Rows.Add(new(source, await db.Runs.AsNoTracking().Where(r => r.SourceId == source.Id).OrderByDescending(r => r.StartedAt).FirstOrDefaultAsync(ct), runner.IsRunning(source.Id)));
     }
 }

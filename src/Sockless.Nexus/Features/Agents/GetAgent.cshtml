@@ -1,0 +1,40 @@
+@page "/agents/{id:guid}"
+@model GetAgentModel
+@using Sockless.Nexus.Features.Agents
+@{ var (agent, source) = (Model.State.Agent, Model.State.Source); ViewData["Title"] = source.Name; ViewData["Section"] = "Agents"; }
+<p class="breadcrumbs"><a href="/agents">Agents</a> / @source.Name</p>
+<div class="page-header"><div><h1>@source.Name</h1><p><span class="badge @Model.State.Badge.Tone">@Model.State.Badge.Text</span></p></div></div>
+<partial name="/Common/Layout/_Errors.cshtml" />
+<section class="card">
+    <dl>
+        <dt>Device</dt><dd>@if (Model.Device is { } device) { <a href="/devices/@device.Id">@device.Name</a> } else { @("None: it has not reported one, or it waits in the review list") }</dd>
+        <dt>Last contact</dt><dd class="mono">@Labels.Time(agent.LastContactAt)</dd>
+        <dt>Enrolled</dt><dd class="mono">@Labels.Time(agent.EnrolledAt)</dd>
+        <dt>System</dt><dd class="mono">@agent.System</dd>
+        <dt>Version</dt><dd class="mono">@agent.Version @if (Model.State.IsOld) { <span class="badge warning">Nexus is @AgentState.Version</span> }</dd>
+    </dl>
+</section>
+@if (User.Can(Capabilities.ManageSources))
+{
+    <form method="post" class="card">
+        <h2>Settings</h2>
+        <div class="field"><label for="interval">Reports every, minutes</label><input id="interval" name="interval" type="number" min="5" max="1440" value="@source.IntervalMinutes"></div>
+        <fieldset>
+            <legend>Look for devices in</legend>
+            @foreach (var (at, network) in Model.Networks.Index()) { <div class="check"><input id="network-@at" type="checkbox" name="networks" value="@network" checked="@agent.ScanNetworks.Contains(network)"><label for="network-@at" class="mono">@network</label></div> }
+            @if (!Model.Networks.Any()) { <p class="secondary">It is in no network that is small enough: 1024 addresses at most.</p> }
+        </fieldset>
+        <p class="secondary small">It asks for the MAC address of every address in the network, and tries no ports. Turn it on where Nexus has no other source, such as in a VLAN of its own. Only scan networks that are yours.</p>
+        <button class="btn" type="submit" asp-page-handler="Save">Save</button>
+    </form>
+    <partial name="/Common/Layout/_Delete.cshtml" model="source.Name" />
+}
+@if (Model.Runs.Count > 0)
+{
+    <div class="table-card">
+        <table>
+            <thead><tr><th>Report</th><th>Result</th><th>Devices</th><th>Message</th></tr></thead>
+            <tbody>@foreach (var run in Model.Runs) { <tr><td class="mono">@Labels.Time(run.StartedAt)</td><td><span class="badge @(run.Outcome == RunOutcome.Complete ? "success" : "warning")">@run.Outcome.Label()</span></td><td class="mono">@run.Devices</td><td class="lines">@run.Message</td></tr> }</tbody>
+        </table>
+    </div>
+}

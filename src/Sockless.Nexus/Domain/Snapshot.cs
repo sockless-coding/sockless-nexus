@@ -50,7 +50,12 @@ public sealed record DeviceFact(string Key)
     /// <summary>The VLANs that a switch or access point knows, with the names it uses.</summary>
     public List<VlanFact> Vlans { get; init; } = [];
     public List<InterfaceFact> Interfaces { get; init; } = [];
+    public HardwareFact? Hardware { get; init; }
 }
+
+public sealed record HardwareFact(string? Processor, int? Cores, long? MemoryBytes, List<DiskFact> Disks);
+
+public sealed record DiskFact(string Name, string? Model, string? SerialNumber, long SizeBytes, bool? IsSolidState);
 
 public sealed record InterfaceFact(string? Name)
 {
@@ -74,6 +79,12 @@ public sealed record InterfaceFact(string? Name)
 
     /// <summary>What says over LLDP that it is on the other end.</summary>
     public List<NeighbourFact> Neighbours { get; init; } = [];
+
+    /// <summary>
+    /// What a computer hears over LLDP about where it is plugged in. Unlike <see cref="Neighbours"/>, which switches say, it is only
+    /// shown: no way to anything leads through it.
+    /// </summary>
+    public List<NeighbourFact> PluggedInto { get; init; } = [];
 
     /// <summary>From the forwarding table: which addresses are somewhere behind this port. That does not make them devices.</summary>
     public List<SeenFact> Behind { get; init; } = [];

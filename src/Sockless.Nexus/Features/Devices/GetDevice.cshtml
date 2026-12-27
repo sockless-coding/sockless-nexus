@@ -94,6 +94,23 @@
         </table>
     </section>
 }
+@if (Model.Hardware is { } hardware)
+{
+    <section class="card">
+        <h2>Hardware</h2>
+        <dl>
+            @if (hardware.Processor is not null || hardware.Cores is not null) { <dt>Processor</dt><dd>@hardware.Processor @(hardware.Cores is { } cores ? $"({cores} threads)" : "")</dd> }
+            @if (hardware.MemoryBytes is { } memory) { <dt>Memory</dt><dd>@Labels.Size(memory)</dd> }
+        </dl>
+        @if (hardware.Disks.Count > 0)
+        {
+            <table>
+                <thead><tr><th>Disk</th><th>Model</th><th>Size</th><th>Serial number</th></tr></thead>
+                <tbody>@foreach (var disk in hardware.Disks) { <tr><td>@disk.Name</td><td>@disk.Model @(disk.IsSolidState switch { true => "(SSD)", false => "(hard disk)", _ => "" })</td><td class="nowrap">@Labels.Size(disk.SizeBytes, isDisk: true)</td><td class="mono">@disk.SerialNumber</td></tr> }</tbody>
+            </table>
+        }
+    </section>
+}
 @if (Model.Records.Count > 0)
 {
     <section class="card">

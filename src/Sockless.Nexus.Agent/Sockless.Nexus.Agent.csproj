@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <AssemblyName>sockless-nexus-agent</AssemblyName>
+    <RootNamespace>Sockless.Nexus.Agent</RootNamespace>
+    <PublishAot>true</PublishAot>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <InvariantGlobalization>true</InvariantGlobalization>
+    <OptimizationPreference>Size</OptimizationPreference>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../Sockless.Nexus.Protocol/Sockless.Nexus.Protocol.csproj" />
+    <PackageReference Include="System.ServiceProcess.ServiceController" Version="11.0.1" />
+    <InternalsVisibleTo Include="Sockless.Nexus.Tests" />
+  </ItemGroup>
+</Project>
