@@ -17,8 +17,9 @@ public sealed class TopologyReader(NexusDbContext db)
 
     public async Task<ProtectedPaths> ProtectAsync(Result result, CancellationToken ct)
     {
-        // A guest of a hypervisor has a parent; everything else that a source knows itself is managed through it.
-        var sources = (await db.Sources.AsNoTracking().Where(s => s.Enabled).Select(s => s.Id).ToListAsync(ct)).ToHashSet();
+        // A guest of a hypervisor has a parent; everything else that a source knows itself is managed through it. An agent comes to
+        // Nexus, and not the other way.
+        var sources = (await db.Sources.AsNoTracking().Where(s => s.Enabled && s.Kind != SourceKind.Agent).Select(s => s.Id).ToListAsync(ct)).ToHashSet();
         var managed = result.Records.Where(r => r is { MissingSince: null, Facts: { IsWhole: true, ParentKey: null } } && sources.Contains(r.SourceId)).Select(r => r.DeviceId!.Value).ToHashSet();
         return new(result.Topology, result.Devices.Values, await db.Networks.AsNoTracking().ToListAsync(ct), await db.Protections.AsNoTracking().ToListAsync(ct), managed);
     }

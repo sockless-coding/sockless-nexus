@@ -15,10 +15,11 @@ Last updated: 2026-12-27. Read this first when picking the work up again, and up
 - Phase 7: restart and power-cycle through UniFi, start, shut down, name and tag in Proxmox, add VLANs, and a guided list for a new VLAN. Not the firewall part of it
 - Phase 8: racks with a drawing to drag in, patch panels, cables, power, and labels with QR codes
 - Phase 9: floor maps with pins for devices, racks and outlets, layers, and a list of what has no place yet
+- Phase 10: the agent for Linux, Windows and containers, with a scan of its own network
 
 ## Next
 
-1. Phase 10: the agent
+1. Phase 11: events and alerts
 2. The branch `infrastructure-components` in `sockless-guidelines` is not pushed or merged. It describes port layouts, racks, map pins and change previews
 3. Still open in the plan: `sudo` on pfSense, and whether UniFi switches are in scope (without an answer, SNMP isn't built)
 
@@ -34,11 +35,13 @@ Last updated: 2026-12-27. Read this first when picking the work up again, and up
 - UniFi: the collector has only seen a fake written from the schema
 - Juniper: the collector has only seen a fake with made-up answers. Open too: that older EX switches announce confirmed commits over NETCONF, their VLAN syntax, and which SSH algorithms they offer
 - TP-Link Easy Smart: that they really have no SNMP or LLDP. No source says either way
+- Agent: the Windows service was never installed, and the agent never ran on a physical server
 - OPNsense: the path for Kea leases, and whether its API can undo a change by itself
 
 ## Things that are easy to get wrong
 
 - A collector has to put everything it could not read in `Snapshot.Problems`. Otherwise the run counts as complete, and what was not read looks deleted.
+- What an agent reports is input from a stranger. Clean it in `ReportFromAgent.Understand`, and keep it out of anything that decides about protected paths.
 - `DeviceFact.Key` has to mean the same device forever. Ids that are given out again, such as VM numbers, need something added.
 - Code that uses `Reconciler` needs a transaction with `NexusLock.Inventory`, and saves by itself.
 - A new page needs a line in `Roles_limit_pages_and_posts` and `Signed_out_visitors_are_sent_to_sign_in` in `AppTests`. An anonymous endpoint fails `Only_the_listed_endpoints_are_anonymous` until it is listed there on purpose.

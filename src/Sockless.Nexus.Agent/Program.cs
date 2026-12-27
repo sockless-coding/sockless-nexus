@@ -1,0 +1,120 @@
+using System.Runtime.InteropServices;
+using System.Runtime.Versioning;
+using System.ServiceProcess;
+using System.Text.Json;
+using Sockless.Nexus.Protocol;
+
+namespace Sockless.Nexus.Agent;
+
+internal static class Program
+{
+    private static async Task<int> Main(string[] args)
+    {
+        const string Usage = """
+            sockless-nexus-agent: tells Sockless Nexus what this machine is. It takes no commands from it.
+
+              install --server <https://…> --token <token> [--pin <fingerprint>]   enrol, and run as a service
+              install                                                          the same for one that is enrolled: an update
+              uninstall                                                            stop, and remove the service
+              show                                                                 print what would be reported, and send nothing
+              run                                                                  report until stopped (this is what the service does)
+              version
+            """;
+
+        using var stop = new CancellationTokenSource();
+        using var interrupt = PosixSignalRegistration.Create(PosixSignal.SIGINT, Stop);
+        using var terminate = PosixSignalRegistration.Create(PosixSignal.SIGTERM, Stop);
+        void Stop(PosixSignalContext context)
+        {
+            context.Cancel = true;
+            stop.Cancel();
+        }
+
+        try
+        {
+            switch (args)
+            {
+                case ["install", .. var options]:
+                    Installer.CheckRights();
+                    // Without a token, this is an update of one that is enrolled already.
+                    Installer.Install(options.Length == 0 && AgentConfig.Load() is { } enrolled ? enrolled : await EnrolAsync(Option(options, "--server"), Option(options, "--token"), Option(options, "--pin")));
+                    Console.WriteLine("Done. This machine shows up in Nexus within a minute.");
+                    return 0;
+                case ["uninstall"]:
+                    Installer.CheckRights();
+                    Installer.Uninstall();
+                    Console.WriteLine("Removed. Remove the agent in Nexus too.");
+                    return 0;
+                case ["show"]:
+                    Console.WriteLine(JsonSerializer.Serialize(HostReader.Read(), new ProtocolJson(new(ProtocolJson.Default.Options) { WriteIndented = true }).AgentReport));
+                    return 0;
+                case ["hand-over"] when AgentConfig.RuntimeFolder is { } folder:
+                    AgentConfig.HandOver(folder);
+                    return 0;
+                case ["run"]:
+                    var config = AgentConfig.Load();
+                    if (config is null)
+                    {
+                        // A container enrols by itself the first time.
+                        config = await EnrolAsync(Environment.GetEnvironmentVariable("NEXUS_SERVER"), Environment.GetEnvironmentVariable("NEXUS_TOKEN"), Environment.GetEnvironmentVariable("NEXUS_PIN"));
+                        config.Save();
+                    }
+                    if (OperatingSystem.IsWindows() && !Environment.UserInteractive)
+                        ServiceBase.Run(new AgentService(config));
+                    else
+                        await AgentLoop.RunAsync(config, stop.Token);
+                    return 0;
+                case ["version"]:
+                    Console.WriteLine(HostReader.Version);
+                    return 0;
+                default:
+                    Console.Error.WriteLine(Usage);
+                    return 2;
+            }
+        }
+        catch (OperationCanceledException) when (stop.IsCancellationRequested)
+        {
+            return 0;
+        }
+        catch (AgentException e)
+        {
+            Console.Error.WriteLine(e.Message);
+            return 1;
+        }
+
+        static string? Option(string[] options, string name) => Array.IndexOf(options, name) is var at and >= 0 && at + 1 < options.Length ? options[at + 1] : null;
+
+        async Task<AgentConfig> EnrolAsync(string? server, string? token, string? pin)
+        {
+            if (string.IsNullOrEmpty(server) || string.IsNullOrEmpty(token))
+                throw new AgentException("The address of Nexus and a token are needed. An Admin gets both in Nexus, under Agents.");
+            if (AgentConfig.ParseServer(server) is not { } address)
+                throw new AgentException("The address of Nexus has to start with https://");
+            using var client = new NexusClient(address, string.IsNullOrEmpty(pin) ? null : pin);
+            var enrolled = await client.EnrolAsync(new(token, System.Net.Dns.GetHostName(), HostReader.System, HostReader.Version), stop.Token);
+            return new(address, string.IsNullOrEmpty(pin) ? null : pin, enrolled.Credential);
+        }
+    }
+}
+
+[SupportedOSPlatform("windows")]
+internal sealed class AgentService(AgentConfig config) : ServiceBase
+{
+    private readonly CancellationTokenSource _stop = new();
+    private Task _running = Task.CompletedTask;
+
+    protected override void OnStart(string[] args) => _running = Task.Run(() => AgentLoop.RunAsync(config, _stop.Token));
+
+    protected override void OnStop()
+    {
+        _stop.Cancel();
+        try
+        {
+            _running.Wait(TimeSpan.FromSeconds(10));
+        }
+        catch (AggregateException)
+        {
+            // stopped
+        }
+    }
+}

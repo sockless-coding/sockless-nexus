@@ -22,6 +22,7 @@ public static partial class Labels
         LinkOrigin.Entered => "entered",
         LinkOrigin.Lldp => "seen, it says so itself",
         LinkOrigin.Controller => "seen by its controller",
+        LinkOrigin.Host => "the device itself says so",
         _ => "worked out from addresses",
     };
 
@@ -46,6 +47,15 @@ public static partial class Labels
     };
 
     public static string Speed(int mbps) => mbps >= 1000 ? $"{(mbps / 1000m).ToString("0.#", System.Globalization.CultureInfo.InvariantCulture)} Gbit/s" : $"{mbps} Mbit/s";
+
+    public static string Size(long bytes, bool isDisk = false)
+    {
+        var (step, units) = isDisk ? (1000d, "kMGTP") : (1024d, "KMGTP"); // disks are sold in powers of ten, memory in powers of two
+        var (size, unit) = ((double)bytes, -1);
+        while (size >= step && unit < units.Length - 1)
+            (size, unit) = (size / step, unit + 1);
+        return $"{size.ToString(size < 10 ? "0.#" : "0", System.Globalization.CultureInfo.InvariantCulture)} {(unit < 0 ? "" : units[unit])}B";
+    }
 
     /// <summary>For sorting names the way people read them: port 2 comes before port 10.</summary>
     public static string SortKey(string name) => Digits().Replace(name, m => m.Value.PadLeft(10, '0')).ToUpperInvariant();

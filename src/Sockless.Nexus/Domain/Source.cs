@@ -1,8 +1,8 @@
 namespace Sockless.Nexus.Domain;
 
-public enum SourceKind { Proxmox, PfSense, UniFi, Juniper }
+public enum SourceKind { Proxmox, PfSense, UniFi, Juniper, Agent }
 
-/// <summary>A system that Nexus reads.</summary>
+/// <summary>A system that Nexus reads, or an agent that reports by itself.</summary>
 public sealed class Source
 {
     public Guid Id { get; init; } = Guid.CreateVersion7();
@@ -36,6 +36,8 @@ public sealed class Source
         SourceKind.Juniper => 2,
         SourceKind.PfSense => 5,
         SourceKind.UniFi => 6, // its names for clients are guesses, where a reservation has one that a person chose
+        // Whoever has the machine can make its agent say anything. It may not overrule a system that an Admin connected.
+        SourceKind.Agent => 8,
         _ => 9,
     };
 }

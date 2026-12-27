@@ -1,0 +1,268 @@
+using System.Net;
+using System.Net.Http.Headers;
+using System.Net.Http.Json;
+using System.Text;
+using System.Text.RegularExpressions;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
+using Sockless.Nexus.Agent;
+using Sockless.Nexus.Common;
+using Sockless.Nexus.Domain;
+using Sockless.Nexus.Features.Agents;
+using Sockless.Nexus.Protocol;
+
+namespace Sockless.Nexus.Tests;
+
+/// <summary>What the agent reads, and what Nexus makes of it.</summary>
+public sealed class AgentTests(PostgresFixture postgres) : IAsyncDisposable
+{
+    private readonly NexusApp _app = new(postgres.NewDatabase());
+    private readonly string _root = Directory.CreateTempSubdirectory("nexus-agent-").FullName;
+    private static CancellationToken Ct => TestContext.Current.CancellationToken;
+
+    public ValueTask DisposeAsync()
+    {
+        Directory.Delete(_root, recursive: true);
+        return _app.DisposeAsync();
+    }
+
+    private async Task<T> QueryAsync<T>(Func<NexusDbContext, Task<T>> query)
+    {
+        await using var scope = _app.Services.CreateAsyncScope();
+        return await query(scope.ServiceProvider.GetRequiredService<NexusDbContext>());
+    }
+
+    // ---- The agent ----
+
+    private void Files(params (string Path, string Text)[] files)
+    {
+        foreach (var (path, text) in files)
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(Path.Combine(_root, path))!);
+            File.WriteAllText(Path.Combine(_root, path), text);
+        }
+    }
+
+    [Fact]
+    public void Linux_hardware_is_read_from_files()
+    {
+        Files(("etc/os-release", "NAME=\"Example\"\nPRETTY_NAME=\"Example Linux 13\"\n"), ("proc/meminfo", "MemTotal:       16384000 kB\nMemFree: 1 kB\n"),
+            ("proc/cpuinfo", "processor\t: 0\nmodel name\t: Example CPU\n\nprocessor\t: 1\nmodel name\t: Example CPU\n"),
+            ("sys/class/dmi/id/sys_vendor", "Example Inc.\n"), ("sys/class/dmi/id/product_name", "X100\n"), ("sys/class/dmi/id/chassis_type", "23\n"),
+            ("sys/block/sda/size", "2000\n"), ("sys/block/sda/dev", "8-0\n"), ("sys/block/sda/device/model", "Disk One  \n"), ("sys/block/sda/queue/rotational", "0\n"), ("run/udev/data/b8-0", "E:ID_SERIAL_SHORT=D1\n"),
+            ("sys/block/sr0/size", "2000\n"), ("sys/block/sr0/device/model", "DVD\n"), ("sys/block/dm-0/size", "2000\n"));
+        List<string> notes = [];
+        var host = new LinuxHost(_root).Read(notes)!;
+        Assert.Equal((HostForm.Server, "Example Inc.", "X100", "Example Linux 13", "Example CPU", 2, 16384000L * 1024), (host.Form, host.Manufacturer, host.Model, host.Software, host.Processor, host.Cores, host.MemoryBytes));
+        Assert.Equal(new DiskReport("sda", "Disk One", "D1", 1024000, true), Assert.Single(host.Disks));
+        Assert.Contains("needs root", Assert.Single(notes)); // says so instead of failing
+
+        Files(("sys/class/dmi/id/product_serial", "SN-1\n"), ("sys/class/dmi/id/product_uuid", "11111111-2222-3333-4444-555555555555\n"));
+        host = new LinuxHost(_root).Read(notes = [])!;
+        Assert.Equal(("SN-1", Guid.Parse("11111111-2222-3333-4444-555555555555"), 0), (host.SerialNumber, host.SystemId, notes.Count));
+
+        // In a container, all of that belongs to the machine below it.
+        Files(("run/systemd/container", "lxc"));
+        host = new LinuxHost(_root).Read([])!;
+        Assert.Equal((null, null, null, 0, "Example Linux 13"), (host.SerialNumber, host.SystemId, host.Model, host.Disks.Count, host.Software));
+        Files((".dockerenv", ""));
+        Assert.Null(new LinuxHost(_root).Read([]));
+        new LinuxHost(_root).HandOverIdentity(_root);
+        Assert.False(File.Exists(Path.Combine(_root, "identity.json")));
+    }
+
+    [Fact]
+    public void The_firmware_table_of_windows_is_read()
+    {
+        static byte[] Entry(byte type, byte[] body, params string[] strings) => [type, (byte)(body.Length + 4), 0, 0, .. body, .. strings.SelectMany(s => (byte[])[.. Encoding.UTF8.GetBytes(s), 0]), .. strings.Length == 0 ? new byte[2] : new byte[1]];
+        var id = Guid.Parse("00112233-4455-6677-8899-aabbccddeeff");
+        byte[] table = [.. new byte[8], .. Entry(0, [0, 0]), .. Entry(1, [1, 2, 0, 3, .. id.ToByteArray(), 6, 0, 0], "Example Inc.", "X100", "SN-1"), .. Entry(3, [1, 0x83, 0], "Example"), .. Entry(127, [])];
+        Assert.Equal(new Smbios("Example Inc.", "X100", "SN-1", id, 3), Smbios.Parse(table));
+        for (var length = 0; length < table.Length; length++)
+            Smbios.Parse(table.AsSpan(0, length)); // cut off anywhere, it doesn't fail
+    }
+
+    [Fact]
+    public void Neighbours_and_scans_are_understood()
+    {
+        // Made up, in the form that lldpcli -f json0 writes.
+        const string json = """{"lldp":[{"interface":[{"name":"eth0","via":"LLDP","chassis":[{"id":[{"type":"mac","value":"00:00:5e:00:53:01"}],"name":[{"value":"sw"}]}],"port":[{"id":[{"type":"ifname","value":"p1"}],"descr":[{"value":"desk"}]}]},{"name":"eth0","via":"CDPv2","chassis":[{"id":[{"type":"local","value":"x"}]}]}]}]}""";
+        Assert.Equal([("eth0", new NeighbourReport("00:00:5e:00:53:01", "p1", "desk", "sw"))], Lldp.Parse(json));
+        Assert.Empty(Lldp.Parse("""{"lldp":[{}]}"""));
+        Assert.Equal([new("00:00:5e:00:53:02", "192.0.2.7")], Scanner.ParseArp(["IP address  HW type  Flags  HW address  Mask  Device", "192.0.2.7  0x1  0x2  00:00:5e:00:53:02  *  eth0", "192.0.2.8  0x1  0x0  00:00:00:00:00:00  *  eth0"]));
+        Assert.Equal(["192.0.2.1", "192.0.2.2"], Scanner.Hosts(IPNetwork.Parse("192.0.2.0/30")).Select(a => a.ToString()));
+        Assert.Equal("192.0.2.128/25", HostReader.Containing(IPAddress.Parse("192.0.2.200"), 25).ToString());
+        Assert.True(HostReader.IsInside("br-0123456789ab") && !HostReader.IsInside("br-lan"));
+    }
+
+    [Fact]
+    public async Task The_agent_only_scans_its_own_networks_and_only_talks_https()
+    {
+        var report = new AgentReport { Networks = ["192.0.2.0/24"] };
+        await Scanner.ScanAsync(["198.51.100.0/24", "192.0.2.0/16", "nonsense"], report, Ct);
+        Assert.Equal((3, 0), (report.Problems.Count, report.Seen.Count));
+        Assert.Equal(["https://nexus.example.com", "http://localhost:5090", null, null, null],
+            new[] { "https://nexus.example.com/agents", "http://localhost:5090", "http://nexus.example.com", "https://user@nexus.example.com", "nexus" }.Select(AgentConfig.ParseServer));
+    }
+
+    // ---- Nexus ----
+
+    private async Task<string> InviteAsync(HttpClient admin) =>
+        Regex.Match(await (await admin.SubmitAsync("/agents", [], "?handler=Invite")).TextAsync(), "--token ([0-9a-f]{64})").Groups[1].Value;
+
+    private Task<HttpResponseMessage> EnrolAsync(string token) => _app.Browser().PostAsJsonAsync(AgentProtocol.EnrolPath, new EnrolRequest(token, "server-1", "linux-x64", "1.0"), ProtocolJson.Default.EnrolRequest, Ct);
+
+    private async Task<string> EnrolledAsync(HttpClient admin)
+    {
+        var response = await EnrolAsync(await InviteAsync(admin));
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        return (await response.Content.ReadFromJsonAsync(ProtocolJson.Default.EnrolResponse, Ct))!.Credential;
+    }
+
+    private async Task<HttpResponseMessage> SendAsync(string? credential, HttpContent content)
+    {
+        // As if the last report was longer ago. The first one may come right after enrolling.
+        await QueryAsync(db => db.Agents.Where(a => a.LastReportAt != null).ExecuteUpdateAsync(a => a.SetProperty(x => x.LastReportAt, x => x.LastReportAt!.Value.AddMinutes(-1)), Ct));
+        using var request = new HttpRequestMessage(HttpMethod.Post, AgentProtocol.ReportPath) { Content = content };
+        if (credential is not null)
+            request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", credential);
+        return await _app.Browser().SendAsync(request, Ct);
+    }
+
+    private async Task<ReportResponse> ReportAsync(string credential, AgentReport report)
+    {
+        var response = await SendAsync(credential, JsonContent.Create(report, ProtocolJson.Default.AgentReport));
+        Assert.True(response.IsSuccessStatusCode, response.StatusCode.ToString());
+        return (await response.Content.ReadFromJsonAsync(ProtocolJson.Default.ReportResponse, Ct))!;
+    }
+
+    private static AgentReport Machine(string mac = "00:00:5e:00:53:10") => new()
+    {
+        Version = "1.0", System = "linux-x64", Networks = ["192.0.2.0/24", "10.0.0.0/8", "192.0.2.1/24"],
+        Host = new()
+        {
+            Name = "server-1", Form = HostForm.Server, Manufacturer = "Example Inc.", Model = "X100", SerialNumber = "SN-1", Processor = "Example CPU", Cores = 8, MemoryBytes = 16L << 30,
+            Disks = [new("sda", "Disk One", "D1", 1_000_000_000_000, true)], Interfaces = [new("eth0") { Mac = mac, IsUp = true, Addresses = ["192.0.2.10"] }],
+        },
+    };
+
+    [Fact]
+    public async Task A_machine_enrols_and_lands_on_the_device_its_mac_was_known_by()
+    {
+        await _app.ReadyAsync();
+        var known = new Device();
+        known.Entered.Name = "My server";
+        known.Interfaces.Add(new() { DeviceId = known.Id, Name = "lan", Mac = MacAddress.Parse("00:00:5e:00:53:10") });
+        await QueryAsync(db => { db.Devices.Add(known); return db.SaveChangesAsync(Ct); });
+
+        var admin = await _app.SignedInAsync(Role.Admin);
+        var credential = await EnrolledAsync(admin);
+        Assert.Equal(15, (await ReportAsync(credential, Machine())).IntervalMinutes);
+        var device = await QueryAsync(db => db.Devices.AsNoTracking().Include(d => d.Interfaces).ThenInclude(i => i.Addresses).SingleAsync(Ct));
+        Assert.Equal((known.Id, "My server", "SN-1", DeviceKind.Server, "192.0.2.10"), (device.Id, device.Name, device.SerialNumber, device.Kind, device.Interfaces.Single().Addresses.Single().Ip.ToString()));
+        var html = WebUtility.HtmlDecode(await admin.GetStringAsync($"/devices/{device.Id}", Ct));
+        Assert.Contains("(8 threads)", html);
+        Assert.Contains("1 TB", html);
+        Assert.Contains("16 GB", html);
+
+        // Nexus never signs in to it, so it doesn't belong to what has to stay reachable.
+        await using var scope = _app.Services.CreateAsyncScope();
+        var reader = scope.ServiceProvider.GetRequiredService<TopologyReader>();
+        Assert.DoesNotContain(device.Id, (await reader.ProtectAsync(await reader.ReadAsync(Ct), Ct)).Devices.Keys);
+
+        // An agent is not something Nexus collects from.
+        var agent = await QueryAsync(db => db.Sources.AsNoTracking().SingleAsync(Ct));
+        Assert.DoesNotContain("server-1", await admin.GetStringAsync("/sources", Ct));
+        foreach (var url in new[] { $"/sources/{agent.Id}", $"/sources/{agent.Id}/edit", "/sources/new/Agent" })
+            Assert.Equal(HttpStatusCode.NotFound, (await admin.GetAsync(url, Ct)).StatusCode);
+
+        // Its credential is worth nothing after it was removed, and the device stays.
+        Assert.Contains("Reporting", await admin.GetStringAsync("/agents", Ct));
+        Assert.Equal("/agents", (await admin.SubmitAsync($"/agents/{agent.Id}", [], "?handler=Delete")).Headers.Location?.ToString());
+        Assert.Equal(HttpStatusCode.Unauthorized, (await SendAsync(credential, JsonContent.Create(Machine(), ProtocolJson.Default.AgentReport))).StatusCode);
+        Assert.Equal((1, DeviceStatus.Active), await QueryAsync(async db => (await db.Devices.CountAsync(Ct), (await db.Devices.AsNoTracking().SingleAsync(Ct)).Status)));
+        Assert.Equal(["agent.invited", "agent.enrolled", "agent.removed"], await QueryAsync(db => db.Audit.Where(a => a.Action.StartsWith("agent.")).OrderBy(a => a.Id).Select(a => a.Action).ToListAsync(Ct)));
+    }
+
+    [Fact]
+    public async Task A_token_works_once_and_not_for_long()
+    {
+        var admin = await _app.SignedInAsync(Role.Admin);
+        var token = await InviteAsync(admin);
+        var answers = await Task.WhenAll(Enumerable.Range(0, 5).Select(_ => EnrolAsync(token)));
+        Assert.Equal((1, 4), (answers.Count(a => a.StatusCode == HttpStatusCode.OK), answers.Count(a => a.StatusCode == HttpStatusCode.Unauthorized)));
+
+        var late = await InviteAsync(admin);
+        await QueryAsync(db => db.Invitations.ExecuteUpdateAsync(i => i.SetProperty(x => x.ExpiresAt, DateTimeOffset.UtcNow.AddSeconds(-1)), Ct));
+        Assert.Equal(HttpStatusCode.Unauthorized, (await EnrolAsync(late)).StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await EnrolAsync("guess")).StatusCode);
+
+        // Neither the token nor the credential is in the database.
+        var credential = await EnrolledAsync(admin);
+        Assert.DoesNotContain(credential, await QueryAsync(db => db.Agents.Select(a => a.CredentialHash).ToListAsync(Ct)));
+        foreach (var wrong in new[] { null, "", "guess", AgentSecret.Hash(credential) })
+            Assert.Equal(HttpStatusCode.Unauthorized, (await SendAsync(wrong, JsonContent.Create(Machine(), ProtocolJson.Default.AgentReport))).StatusCode);
+    }
+
+    [Fact]
+    public async Task Nonsense_from_an_agent_does_no_harm()
+    {
+        var admin = await _app.SignedInAsync(Role.Admin);
+        var credential = await EnrolledAsync(admin);
+        foreach (var body in new[] { "", "null", "{", "[]", "{\"host\":5}", "{\"seen\":null}" })
+            Assert.InRange((int)(await SendAsync(credential, new StringContent(body, Encoding.UTF8, "application/json"))).StatusCode, 400, 499);
+        Assert.InRange((int)(await SendAsync(credential, new StringContent(new string(' ', AgentProtocol.MaxReportBytes + 1), Encoding.UTF8, "application/json"))).StatusCode, 400, 499);
+
+        Assert.Equal(HttpStatusCode.OK, (await SendAsync(credential, new StringContent("""{"networks":[null],"problems":[null],"seen":[null],"host":{"disks":[null],"interfaces":[null,{"name":"x","addresses":[null],"neighbours":[null]}]}}""", Encoding.UTF8, "application/json"))).StatusCode);
+
+        await ReportAsync(credential, new()
+        {
+            Version = new('x', 5000), Host = new() { Name = "a\0b\n<script>\ud800", Form = (HostForm)77, Interfaces = [.. Enumerable.Range(0, 1000).Select(i => new InterfaceReport($"e{i}") { Mac = "nonsense", Addresses = ["x", "192.0.2.1"] })] },
+            Seen = [new("00:00:5e:00:53:20", "192.0.2.20"), new("ff:ff:ff:ff:ff:ff", "192.0.2.21")], // it was not told to scan
+        });
+        var device = await QueryAsync(db => db.Devices.AsNoTracking().Include(d => d.Interfaces).SingleAsync(Ct));
+        Assert.Equal(("ab<script>\uFFFD", DeviceKind.Other, 256), (device.Name, device.Kind, device.Interfaces.Count));
+        Assert.Contains("ab&lt;script&gt;", await admin.GetStringAsync($"/devices/{device.Id}", Ct));
+
+        // Too soon after the last one.
+        using var again = new HttpRequestMessage(HttpMethod.Post, AgentProtocol.ReportPath) { Content = JsonContent.Create(Machine(), ProtocolJson.Default.AgentReport) };
+        again.Headers.Authorization = new("Bearer", credential);
+        Assert.Equal(HttpStatusCode.TooManyRequests, (await _app.Browser().SendAsync(again, Ct)).StatusCode);
+    }
+
+    [Fact]
+    public async Task An_admin_chooses_what_is_scanned()
+    {
+        var admin = await _app.SignedInAsync(Role.Admin);
+        var credential = await EnrolledAsync(admin);
+        Assert.Empty((await ReportAsync(credential, Machine())).ScanNetworks);
+        var agent = await QueryAsync(db => db.Agents.AsNoTracking().SingleAsync(Ct));
+        Assert.Equal(["192.0.2.0/24"], agent.Networks); // the others are too large, or not a network
+        var url = $"/agents/{agent.SourceId}";
+
+        Assert.Contains("not in one of these networks", await (await admin.SubmitAsync(url, new() { ["networks"] = "198.51.100.0/24", ["interval"] = "15" }, "?handler=Save")).TextAsync());
+        Assert.Contains("from 5 to 1440", await (await admin.SubmitAsync(url, new() { ["interval"] = "1" }, "?handler=Save")).TextAsync());
+        await admin.SubmitAsync(url, new() { ["networks"] = "192.0.2.0/24", ["interval"] = "30" }, "?handler=Save");
+
+        var seen = Machine() with { Seen = [new("00:00:5e:00:53:20", "192.0.2.20"), new("00:00:5e:00:53:21", "198.51.100.1"), new("00:00:5e:00:53:10", "192.0.2.10")] };
+        var answer = await ReportAsync(credential, seen);
+        Assert.Equal((30, "192.0.2.0/24"), (answer.IntervalMinutes, Assert.Single(answer.ScanNetworks)));
+        Assert.Equal(2, await QueryAsync(db => db.Devices.CountAsync(Ct))); // the machine, and what it found in the network it was given
+
+        // No longer looking is not the same as gone.
+        await admin.SubmitAsync(url, new() { ["interval"] = "30" }, "?handler=Save");
+        await ReportAsync(credential, Machine());
+        Assert.Equal((2, 0), await QueryAsync(async db => (await db.Devices.CountAsync(d => d.Status == DeviceStatus.Active, Ct), await db.Records.CountAsync(r => r.MissingSince != null, Ct))));
+
+        await QueryAsync(db => db.Agents.ExecuteUpdateAsync(a => a.SetProperty(x => x.LastContactAt, x => x.LastContactAt.AddHours(-2)), Ct));
+        Assert.Contains("Silent", await admin.GetStringAsync("/agents", Ct));
+
+        var @operator = await _app.SignedInAsync(Role.Operator);
+        Assert.DoesNotContain("handler=Save", await @operator.GetStringAsync(url, Ct));
+        foreach (var (page, handler) in new[] { ("/agents", "Invite"), (url, "Save"), (url, "Delete") })
+        {
+            var token = Regex.Match(await @operator.GetStringAsync("/account/password", Ct), "__RequestVerificationToken\" type=\"hidden\" value=\"([^\"]+)").Groups[1].Value;
+            Assert.Equal("/access-denied", (await @operator.PostAsync($"{page}?handler={handler}", new FormUrlEncodedContent(new Dictionary<string, string> { ["__RequestVerificationToken"] = token, ["interval"] = "15" }), Ct)).Headers.Location?.AbsolutePath);
+        }
+    }
+}

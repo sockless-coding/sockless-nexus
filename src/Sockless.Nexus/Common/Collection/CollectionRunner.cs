@@ -36,7 +36,7 @@ public sealed class CollectionRunner(IServiceScopeFactory scopes, DatabaseStartu
             {
                 await using var scope = scopes.CreateAsyncScope();
                 var now = DateTimeOffset.UtcNow;
-                foreach (var id in await scope.ServiceProvider.GetRequiredService<NexusDbContext>().Sources.Where(s => s.Enabled && s.NextRunAt <= now).Select(s => s.Id).ToListAsync(ct))
+                foreach (var id in await scope.ServiceProvider.GetRequiredService<NexusDbContext>().Sources.Where(s => s.Enabled && s.Kind != SourceKind.Agent && s.NextRunAt <= now).Select(s => s.Id).ToListAsync(ct))
                     if (!_running.ContainsKey(id))
                     {
                         var start = new TaskCompletionSource();
@@ -109,19 +109,26 @@ public sealed class CollectionRunner(IServiceScopeFactory scopes, DatabaseStartu
         if (await db.Sources.FirstOrDefaultAsync(s => s.Id == id, ct) is not { Enabled: true } source || source.Address != read.Address || source.Fields != read.Fields || source.Pin != read.Pin)
             return;
 
+        await SaveAsync(db, scope.ServiceProvider.GetRequiredService<Reconciler>(), source, snapshot, problem, started, ct);
+        await transaction.CommitAsync(ct);
+    }
+
+    /// <summary>Stores what a source said, and that it did. Expects a transaction that holds <see cref="NexusLock.Inventory"/>.</summary>
+    /// <param name="snapshot">Null when it said nothing, with the reason in <paramref name="problem"/>.</param>
+    public static async Task SaveAsync(NexusDbContext db, Reconciler reconciler, Source source, Snapshot? snapshot, string? problem, DateTimeOffset started, CancellationToken ct)
+    {
         var now = DateTimeOffset.UtcNow;
         if (snapshot is not null)
-            await scope.ServiceProvider.GetRequiredService<Reconciler>().ApplyAsync(source, snapshot, now, ct);
+            await reconciler.ApplyAsync(source, snapshot, now, ct);
         source.Failures = snapshot is null ? source.Failures + 1 : 0;
         source.NextRunAt = now + source.Wait();
         db.Runs.Add(new()
         {
-            SourceId = id, StartedAt = started, EndedAt = now, Devices = snapshot?.Devices.Count ?? 0,
+            SourceId = source.Id, StartedAt = started, EndedAt = now, Devices = snapshot?.Devices.Count ?? 0,
             Outcome = snapshot is null ? RunOutcome.Failed : snapshot.IsComplete ? RunOutcome.Complete : RunOutcome.Partial,
             Message = problem ?? (snapshot!.Problems.Count + snapshot.Notes.Count == 0 ? null : string.Join("\n", [.. snapshot.Problems, .. snapshot.Notes])),
         });
         await db.SaveChangesAsync(ct);
-        await transaction.CommitAsync(ct);
-        await db.Runs.Where(r => r.SourceId == id).OrderByDescending(r => r.StartedAt).Skip(KeptRuns).ExecuteDeleteAsync(ct);
+        await db.Runs.Where(r => r.SourceId == source.Id).OrderByDescending(r => r.StartedAt).Skip(KeptRuns).ExecuteDeleteAsync(ct);
     }
 }

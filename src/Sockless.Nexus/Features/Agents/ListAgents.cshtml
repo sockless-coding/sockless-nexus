@@ -1,0 +1,44 @@
+@page "/agents"
+@model ListAgentsModel
+@using Sockless.Nexus.Features.Agents
+@{ ViewData["Title"] = "Agents"; ViewData["Section"] = "Agents"; }
+<div class="page-header">
+    <div><h1>Agents</h1><p>Small programs on your machines that tell Nexus about them. They take no commands.</p></div>
+    @if (User.Can(Capabilities.ManageSources)) { <form method="post"><button class="btn" type="submit" asp-page-handler="Invite"><svg class="icon" aria-hidden="true"><use href="/icons.svg#plus"/></svg>Add agent</button></form> }
+</div>
+@if (Model.Token is not null)
+{
+    <section class="card" role="status">
+        <h2>Install an agent</h2>
+        <p>Run one of these on the machine. They hold a token that works once, and for an hour. It is not shown again.</p>
+        @if (!Model.IsReachable) { <p class="callout warning">You opened Nexus without HTTPS. An agent only sends its credential over HTTPS, so open this page at the HTTPS address of Nexus and add the agent there.</p> }
+        @if (!Model.IsReleased) { <p class="callout warning">This is a development version of Nexus, so there is nothing to download for it. Build the agent yourself from <span class="mono">src/Sockless.Nexus.Agent</span>, and run only the last line.</p> }
+        <h3>Linux with systemd</h3><pre>@Model.Linux</pre>
+        <h3>Windows, in PowerShell as administrator</h3><pre>@Model.Windows</pre>
+        <h3>Container</h3><p>Sees nothing of the hardware. It is meant for scanning a network that Nexus can't reach.</p><pre>@Model.Container</pre>
+    </section>
+}
+@if (Model.Rows.Count == 0)
+{
+    if (Model.Token is null) { <section class="card empty"><svg class="icon" aria-hidden="true"><use href="/icons.svg#signal"/></svg><p>No agents yet</p><p>@(User.Can(Capabilities.ManageSources) ? "Add one to get serial numbers, disks and addresses from a machine." : "An Admin can add them.")</p></section> }
+    return;
+}
+<div class="table-card">
+    <table>
+        <thead><tr><th>Name</th><th>Status</th><th>Last contact</th><th>System</th><th>Version</th><th>Scans</th></tr></thead>
+        <tbody>
+        @foreach (var row in Model.Rows)
+        {
+            <tr>
+                <td><a href="/agents/@row.Source.Id">@row.Source.Name</a></td>
+                <td><span class="badge @row.Badge.Tone">@row.Badge.Text</span></td>
+                <td class="mono">@Labels.Time(row.Agent.LastContactAt)</td>
+                <td class="mono">@row.Agent.System</td>
+                <td class="mono">@row.Agent.Version @if (row.IsOld) { <span class="badge warning">Not the version of Nexus</span> }</td>
+                <td class="mono">@(row.Agent.ScanNetworks.Count == 0 ? "–" : string.Join(" ", row.Agent.ScanNetworks))</td>
+            </tr>
+        }
+        </tbody>
+    </table>
+</div>
+@if (Model.Rows.Exists(r => r.IsOld) && User.Can(Capabilities.ManageSources)) { <p class="secondary">To update an agent, download the version of Nexus to the machine, and run <span class="mono">install</span> with nothing behind it. It keeps its place here.</p> }

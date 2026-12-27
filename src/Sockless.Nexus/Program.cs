@@ -12,6 +12,7 @@ using Sockless.Nexus.Common;
 using Sockless.Nexus.Common.Collection;
 using Sockless.Nexus.Common.DeviceChange;
 using Sockless.Nexus.Domain;
+using Sockless.Nexus.Features.Agents;
 using Sockless.Nexus.Integrations.Juniper;
 using Sockless.Nexus.Integrations.PfSense;
 using Sockless.Nexus.Integrations.Proxmox;
@@ -141,6 +142,8 @@ app.UseAuthorization();
 // marked no-store: browsers would load every style, font and icon again on every page.
 app.MapStaticAssets().AllowAnonymous().ShortCircuit();
 app.MapGet("/health", (DatabaseStartup database) => database.IsReady ? Results.Text("ok") : Results.Text("starting", statusCode: StatusCodes.Status503ServiceUnavailable)).AllowAnonymous();
+EnrolAgent.Map(app);
+ReportFromAgent.Map(app);
 app.MapRazorPages().WithStaticAssets();
 
 await app.RunAsync();

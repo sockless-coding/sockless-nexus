@@ -98,7 +98,7 @@ public sealed class EditSourceModel(NexusDbContext db, IEnumerable<ICollector> c
 
     private async Task<Source?> LoadAsync(CancellationToken ct)
     {
-        var source = Id is not null ? await db.Sources.FirstOrDefaultAsync(s => s.Id == Id, ct) : Enum.IsDefined(Kind) ? new() { Kind = Kind } : null;
+        var source = Id is not null ? await db.Sources.FirstOrDefaultAsync(s => s.Id == Id && s.Kind != SourceKind.Agent, ct) : Enum.IsDefined(Kind) && Kind != SourceKind.Agent ? new() { Kind = Kind } : null;
         if (source is not null)
         {
             Collector = collectors.Single(c => c.Kind == source.Kind);

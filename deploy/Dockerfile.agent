@@ -1,0 +1,24 @@
+# Build from the repository root: docker build -f deploy/Dockerfile.agent .
+# The program alone, for a machine without Docker: add --target binary --output <folder>
+FROM mcr.microsoft.com/dotnet/sdk:11.0 AS build
+RUN apt-get update && apt-get install -y --no-install-recommends clang zlib1g-dev && rm -rf /var/lib/apt/lists/*
+WORKDIR /repo
+COPY Directory.Build.props global.json ./
+COPY src/Sockless.Nexus.Protocol/ src/Sockless.Nexus.Protocol/
+COPY src/Sockless.Nexus.Agent/ src/Sockless.Nexus.Agent/
+# Set by the release workflow.
+ARG VERSION=0.0.0-dev
+RUN dotnet publish src/Sockless.Nexus.Agent -c Release -o /app -p:Version=$VERSION && rm -f /app/*.dbg /app/*.pdb && mkdir /data
+
+FROM scratch AS binary
+COPY --from=build /app/sockless-nexus-agent /
+
+FROM mcr.microsoft.com/dotnet/runtime-deps:11.0-resolute-chiseled
+# New named volumes take over this ownership, which is what lets the agent run without root.
+COPY --from=build --chown=$APP_UID:$APP_UID /data /data
+COPY --from=build /app/sockless-nexus-agent /app/
+ENV NEXUS_AGENT_DATA=/data
+VOLUME /data
+USER $APP_UID
+ENTRYPOINT ["/app/sockless-nexus-agent"]
+CMD ["run"]

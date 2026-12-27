@@ -31,7 +31,7 @@ public sealed class GetSourceModel(NexusDbContext db, CollectionRunner runner, S
 
     public async Task<IActionResult> OnPostRunAsync(CancellationToken ct)
     {
-        if (await db.Sources.FirstOrDefaultAsync(s => s.Id == Id && s.Enabled, ct) is not { } source)
+        if (await db.Sources.FirstOrDefaultAsync(s => s.Id == Id && s.Enabled && s.Kind != SourceKind.Agent, ct) is not { } source)
             return NotFound();
         source.NextRunAt = DateTimeOffset.UtcNow;
         await db.SaveChangesAsync(ct);
@@ -98,7 +98,7 @@ public sealed class GetSourceModel(NexusDbContext db, CollectionRunner runner, S
     {
         if (!User.Can(Capabilities.ManageSources))
             return Forbid();
-        if (await db.Sources.FirstOrDefaultAsync(s => s.Id == Id, ct) is not { } source)
+        if (await db.Sources.FirstOrDefaultAsync(s => s.Id == Id && s.Kind != SourceKind.Agent, ct) is not { } source)
             return NotFound();
         var before = source.Snapshot();
         change(source);
@@ -111,7 +111,7 @@ public sealed class GetSourceModel(NexusDbContext db, CollectionRunner runner, S
 
     private async Task<bool> LoadAsync(CancellationToken ct)
     {
-        if (await db.Sources.AsNoTracking().FirstOrDefaultAsync(s => s.Id == Id, ct) is not { } source)
+        if (await db.Sources.AsNoTracking().FirstOrDefaultAsync(s => s.Id == Id && s.Kind != SourceKind.Agent, ct) is not { } source)
             return false;
         Runs = await db.Runs.AsNoTracking().Where(r => r.SourceId == Id).OrderByDescending(r => r.StartedAt).Take(20).ToListAsync(ct);
         State = new(source, Runs.FirstOrDefault(), runner.IsRunning(Id));

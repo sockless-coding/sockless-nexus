@@ -6,6 +6,9 @@
     <EmbeddedResource Include="Data/*.gz;Integrations/**/*.php" />
   </ItemGroup>
   <ItemGroup>
+    <ProjectReference Include="../Sockless.Nexus.Protocol/Sockless.Nexus.Protocol.csproj" />
+  </ItemGroup>
+  <ItemGroup>
     <PackageReference Include="Microsoft.AspNetCore.Identity.EntityFrameworkCore" Version="11.0.1" />
     <PackageReference Include="Microsoft.EntityFrameworkCore.Design" Version="11.0.1" PrivateAssets="all" />
     <PackageReference Include="Net.Codecrete.QrCodeGenerator" Version="3.2.1" />
