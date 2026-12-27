@@ -8,12 +8,14 @@ public enum Role { Viewer, Operator, Admin }
 public static class Capabilities
 {
     public const string View = "view";
+    public const string EditInventory = "edit-inventory";
     public const string ManageUsers = "manage-users";
     public const string ReadAudit = "read-audit";
 
     public static readonly IReadOnlyDictionary<string, Role[]> Grants = new Dictionary<string, Role[]>
     {
         [View] = [Role.Viewer, Role.Operator, Role.Admin],
+        [EditInventory] = [Role.Operator, Role.Admin],
         [ManageUsers] = [Role.Admin],
         [ReadAudit] = [Role.Admin],
     };

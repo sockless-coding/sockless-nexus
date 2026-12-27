@@ -79,7 +79,8 @@ public sealed class AppTests(PostgresFixture postgres) : IAsyncDisposable
     {
         await _app.ReadyAsync();
         var browser = _app.Browser();
-        foreach (var url in (string[])["/", "/overview", "/users", "/users/new", "/audit", "/account/password", "/account/two-factor", "/access-denied"])
+        foreach (var url in (string[])["/", "/overview", "/users", "/users/new", "/audit", "/account/password", "/account/two-factor", "/access-denied",
+            "/devices", "/devices/new", "/devices/import", "/devices/export", "/networks", "/networks/new", "/locations", "/locations/new"])
         {
             var response = await browser.GetAsync(url, Ct);
             Assert.Equal((url, "/sign-in"), (url, response.Headers.Location?.AbsolutePath));
@@ -93,8 +94,8 @@ public sealed class AppTests(PostgresFixture postgres) : IAsyncDisposable
         var @operator = await _app.SignedInAsync(Role.Operator);
         var viewer = await _app.SignedInAsync(Role.Viewer);
 
-        string[] everyone = ["/overview", "/account/password", "/account/two-factor"];
-        string[] operators = [];
+        string[] everyone = ["/overview", "/devices", "/devices/export", "/networks", "/locations", "/account/password", "/account/two-factor"];
+        string[] operators = ["/devices/new", "/devices/import", "/networks/new", "/locations/new"];
         string[] admins = ["/users", "/users/new", "/audit"];
 
         await ExpectAsync(viewer, everyone, [.. operators, .. admins]);

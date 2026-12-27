@@ -1,0 +1,61 @@
+@page "/devices/{id:guid}"
+@model GetDeviceModel
+@using Sockless.Nexus.Features.Devices
+@{ var device = Model.Device; ViewData["Title"] = device.Name; ViewData["Section"] = "Devices"; var canEdit = User.Can(Capabilities.EditInventory); }
+<p class="breadcrumbs"><a href="/devices">Devices</a> / @device.Name</p>
+<div class="page-header">
+    <div><h1>@device.Name</h1><p>@device.Kind.Label() <partial name="/Features/Devices/_Status.cshtml" model="device.Status" /></p></div>
+    @if (canEdit) { <a class="btn" href="/devices/@device.Id/edit">Edit</a> }
+</div>
+<section class="card">
+    <dl>
+        <dt>Manufacturer</dt><dd>@(device.Manufacturer ?? "–")</dd>
+        <dt>Model</dt><dd>@(device.Model ?? "–")</dd>
+        <dt>Serial number</dt><dd class="mono">@(device.SerialNumber ?? "–")</dd>
+        <dt>Software</dt><dd>@(device.Software ?? "–")</dd>
+        <dt>Location</dt><dd>@(Model.LocationPath ?? "–")</dd>
+        @if (Model.Parent is { } parent) { <dt>Runs on</dt><dd><a href="/devices/@parent.Id">@parent.Name</a></dd> }
+        @if (device.Owner is not null) { <dt>Owner</dt><dd>@device.Owner</dd> }
+        @if (device.PurchasedOn is not null) { <dt>Purchased</dt><dd>@device.PurchasedOn?.ToString("yyyy-MM-dd")</dd> }
+        @if (device.WarrantyEndsOn is not null) { <dt>Warranty ends</dt><dd>@device.WarrantyEndsOn?.ToString("yyyy-MM-dd")</dd> }
+        @if (device.Tags.Count > 0) { <dt>Tags</dt><dd class="tags">@foreach (var tag in device.Tags) { <span class="badge">@tag</span> }</dd> }
+        @if (device.Notes is not null) { <dt>Notes</dt><dd class="lines">@device.Notes</dd> }
+    </dl>
+    @if (device.Overruled().ToList() is { Count: > 0 } overruled)
+    {
+        <p class="secondary">Discovered, but replaced by what was entered: @string.Join("; ", overruled.Select(o => $"{o.Field.ToLowerInvariant()} \"{o.Value}\""))</p>
+    }
+</section>
+<section class="card">
+    <div class="card-header"><h2>Interfaces</h2>@if (canEdit) { <a class="btn" href="/devices/@device.Id/interfaces/new"><svg class="icon" aria-hidden="true"><use href="/icons.svg#plus"/></svg>Add interface</a> }</div>
+    @if (device.Interfaces.Count == 0) { <p class="secondary">None yet.</p> }
+    else
+    {
+        <table>
+            <thead><tr><th>Name</th><th>MAC address</th><th>Addresses</th><th>Kind</th><th class="row-actions">Actions</th></tr></thead>
+            <tbody>
+            @foreach (var item in Model.Interfaces)
+            {
+                <tr>
+                    <td>@item.Name</td>
+                    <td class="mono">@(item.Mac is null ? "" : MacAddress.Format(item.Mac))</td>
+                    <td class="mono">@foreach (var address in item.Addresses.OrderBy(a => Network.SortKey(a.Ip))) { <div>@address.Ip@(address.Assignment == Assignment.Unknown ? "" : $" ({address.Assignment.Label().ToLowerInvariant()})")</div> }</td>
+                    <td>@item.Kind.Label()@(item.SpeedMbps is { } speed ? $", {speed} Mbit/s" : "")</td>
+                    <td class="row-actions">@if (canEdit && item.SourceId is null) { <a class="btn" href="/devices/@device.Id/interfaces/@item.Id" aria-label="Edit @item.Name">Edit</a> }</td>
+                </tr>
+            }
+            </tbody>
+        </table>
+    }
+</section>
+@if (Model.Children.Count > 0)
+{
+    <section class="card"><h2>Runs here</h2><ul class="notes">@foreach (var child in Model.Children) { <li><a href="/devices/@child.Id">@child.Name</a>, @child.Kind.Label().ToLowerInvariant()</li> }</ul></section>
+}
+@if (canEdit)
+{
+    <div class="actions">
+        <form method="post"><button class="btn" type="submit" asp-page-handler="@(device.Status == DeviceStatus.Retired ? "Restore" : "Retire")">@(device.Status == DeviceStatus.Retired ? "Put back in use" : "Retire")</button></form>
+        <partial name="/Common/Layout/_Delete.cshtml" model="device.Name" />
+    </div>
+}

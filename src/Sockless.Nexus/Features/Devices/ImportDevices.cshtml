@@ -1,0 +1,18 @@
+@page "/devices/import"
+@model ImportDevicesModel
+@using Sockless.Nexus.Features.Devices
+@{ ViewData["Title"] = "Import devices"; ViewData["Section"] = "Devices"; }
+<p class="breadcrumbs"><a href="/devices">Devices</a> / Import</p>
+<div class="page-header"><div><h1>Import devices</h1><p>Adds every line of a CSV file as a new device. All of them, or none when a line has a mistake.</p></div></div>
+<form method="post" enctype="multipart/form-data" class="card">
+    <partial name="/Common/Layout/_Errors.cshtml" />
+    <div class="field"><label for="file">CSV file</label><input id="file" name="file" type="file" accept=".csv,text/csv"></div>
+    <button class="btn primary" type="submit">Import</button>
+</form>
+<section class="card">
+    <h2>What the file looks like</h2>
+    <p>The first line names the columns, in any order. Only <span class="mono">name</span> is needed. The easiest start is a file from Export.</p>
+    <pre>@string.Join(",", ExportDevicesModel.Columns)
+nas-1,Storage,Example,X100,SN-1,,Home / Office,,2025-01-31,2028-01-31,"backup, media",00:00:5e:00:53:01,192.0.2.10,,Active</pre>
+    <ul class="notes"><li>Locations have to exist already.</li><li>With several MAC addresses, separate them with spaces. Addresses go to the first interface.</li></ul>
+</section>

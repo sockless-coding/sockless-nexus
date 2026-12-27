@@ -1,0 +1,20 @@
+@page "/devices/{deviceId:guid}/interfaces/{id:guid}"
+@model EditInterfaceModel
+@using Sockless.Nexus.Features.Devices
+@{ var isNew = Model.Id is null; ViewData["Title"] = isNew ? "Add interface" : "Edit interface"; ViewData["Section"] = "Devices"; }
+<p class="breadcrumbs"><a href="/devices">Devices</a> / <a href="/devices/@Model.DeviceId">@Model.DeviceName</a> / @(isNew ? "New interface" : Model.Input.Name)</p>
+<div class="page-header"><div><h1>@ViewData["Title"]</h1></div></div>
+<form method="post" class="form">
+    <partial name="/Common/Layout/_Errors.cshtml" />
+    <section class="card">
+        <div class="columns">
+            <div class="field"><label asp-for="Input.Name">Name</label><input asp-for="Input.Name" type="text" placeholder="eth0" autocomplete="off"><field-error for="Input.Name" /></div>
+            <div class="field"><label asp-for="Input.Kind">Kind</label><select asp-for="Input.Kind" asp-items="Labels.Options<InterfaceKind>()"></select></div>
+            <div class="field"><label asp-for="Input.Mac">MAC address</label><input asp-for="Input.Mac" type="text" autocomplete="off"><field-error for="Input.Mac" /></div>
+            <div class="field"><label asp-for="Input.SpeedMbps">Speed in Mbit/s</label><input asp-for="Input.SpeedMbps" type="number" min="1"><field-error for="Input.SpeedMbps" /></div>
+        </div>
+        <div class="field"><label asp-for="Input.Addresses">IP addresses</label><textarea asp-for="Input.Addresses"></textarea><p class="hint">One per line.</p><field-error for="Input.Addresses" /></div>
+    </section>
+    <div class="actions"><button class="btn primary" type="submit">Save interface</button><a class="btn" href="/devices/@Model.DeviceId">Cancel</a></div>
+</form>
+@if (!isNew) { <partial name="/Common/Layout/_Delete.cshtml" model="Model.Input.Name" /> }

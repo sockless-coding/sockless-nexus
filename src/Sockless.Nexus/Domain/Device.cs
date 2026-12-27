@@ -1,0 +1,96 @@
+using System.Net;
+using System.Net.NetworkInformation;
+using Sockless.Nexus.Common;
+
+namespace Sockless.Nexus.Domain;
+
+public enum DeviceKind { Other, Router, Switch, AccessPoint, Server, VirtualMachine, Container, Computer, Phone, Printer, Camera, Storage, Ups, PatchPanel }
+public enum DeviceStatus { Active, Missing, Retired }
+
+/// <summary>What can be both entered by a person and discovered by a source. Null means "not known".</summary>
+public sealed class DeviceFacts
+{
+    public string? Name { get; set; }
+    public DeviceKind? Kind { get; set; }
+    public string? Manufacturer { get; set; }
+    public string? Model { get; set; }
+    public string? SerialNumber { get; set; }
+    public string? Software { get; set; }
+}
+
+public sealed class Device
+{
+    public Guid Id { get; init; } = Guid.CreateVersion7();
+
+    /// <summary>Only changed by people. Wins over <see cref="Discovered"/>.</summary>
+    public DeviceFacts Entered { get; private set; } = new();
+
+    /// <summary>Only changed by reconciliation.</summary>
+    public DeviceFacts Discovered { get; private set; } = new();
+
+    public DeviceStatus Status { get; set; }
+    public string? Owner { get; set; }
+    public DateOnly? PurchasedOn { get; set; }
+    public DateOnly? WarrantyEndsOn { get; set; }
+    public string? Notes { get; set; }
+    public List<string> Tags { get; set; } = [];
+
+    /// <summary>What it runs on, such as the server of a virtual machine.</summary>
+    public Guid? ParentId { get; set; }
+    public Guid? LocationId { get; set; }
+    public DateTimeOffset CreatedAt { get; init; } = DateTimeOffset.UtcNow;
+    public List<NetworkInterface> Interfaces { get; private set; } = [];
+
+    public string Name => Entered.Name ?? Discovered.Name ?? "Unnamed";
+    public DeviceKind Kind => Entered.Kind ?? Discovered.Kind ?? DeviceKind.Other;
+    public string? Manufacturer => Entered.Manufacturer ?? Discovered.Manufacturer;
+    public string? Model => Entered.Model ?? Discovered.Model;
+    public string? SerialNumber => Entered.SerialNumber ?? Discovered.SerialNumber;
+    public string? Software => Entered.Software ?? Discovered.Software;
+
+    /// <summary>What sources say differently from what a person entered. Shown next to it, so that nothing is hidden.</summary>
+    public IEnumerable<(string Field, string Value)> Overruled()
+    {
+        (string, string?, string?)[] all =
+        [
+            ("Name", Entered.Name, Discovered.Name), ("Kind", Entered.Kind?.Label(), Discovered.Kind?.Label()), ("Manufacturer", Entered.Manufacturer, Discovered.Manufacturer),
+            ("Model", Entered.Model, Discovered.Model), ("Serial number", Entered.SerialNumber, Discovered.SerialNumber), ("Software", Entered.Software, Discovered.Software),
+        ];
+        return from field in all where field.Item2 is not null && field.Item3 is not null && field.Item2 != field.Item3 select (field.Item1, field.Item3!);
+    }
+
+    public object Snapshot() => new
+    {
+        Name, Kind = Kind.ToString(), Status = Status.ToString(), Manufacturer, Model, SerialNumber, Software, Owner, PurchasedOn, WarrantyEndsOn, Notes, Tags, ParentId, LocationId,
+    };
+}
+
+public enum InterfaceKind { Physical, Virtual, Radio, Management }
+
+public sealed class NetworkInterface
+{
+    public Guid Id { get; init; } = Guid.CreateVersion7();
+    public Guid DeviceId { get; set; }
+    public string Name { get; set; } = "";
+    public InterfaceKind Kind { get; set; }
+    public PhysicalAddress? Mac { get; set; }
+    public int? SpeedMbps { get; set; }
+
+    /// <summary>The source it was discovered by. Null when a person entered it: then no source may change or remove it.</summary>
+    public Guid? SourceId { get; set; }
+    public List<InterfaceAddress> Addresses { get; private set; } = [];
+
+    public object Snapshot() => new { Name, Kind = Kind.ToString(), Mac = Mac is null ? null : MacAddress.Format(Mac), SpeedMbps, Addresses = Addresses.Select(a => a.Ip.ToString()) };
+}
+
+public enum Assignment { Unknown, Static, Reservation, Lease }
+
+public sealed class InterfaceAddress
+{
+    public Guid Id { get; init; } = Guid.CreateVersion7();
+    public Guid InterfaceId { get; set; }
+    public required IPAddress Ip { get; set; }
+    public Assignment Assignment { get; set; }
+    public Guid? SourceId { get; set; }
+    public DateTimeOffset? LastSeenAt { get; set; }
+}

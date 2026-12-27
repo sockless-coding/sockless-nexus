@@ -1,0 +1,24 @@
+@page "/networks"
+@model ListNetworksModel
+@using Sockless.Nexus.Features.Networks
+@{ ViewData["Title"] = "Networks"; ViewData["Section"] = "Networks"; }
+<div class="page-header">
+    <div><h1>Networks</h1><p>Address ranges and VLANs, and how full they are.</p></div>
+    @if (User.Can(Capabilities.EditInventory)) { <a class="btn" href="/networks/new"><svg class="icon" aria-hidden="true"><use href="/icons.svg#plus"/></svg>Add network</a> }
+</div>
+@if (Model.Rows.Count == 0)
+{
+    <section class="card empty"><svg class="icon" aria-hidden="true"><use href="/icons.svg#globe-alt"/></svg><p>No networks yet</p><p>Add one to see which of its addresses are in use.</p></section>
+    return;
+}
+<div class="table-card">
+    <table>
+        <thead><tr><th>Name</th><th>Range</th><th>VLAN</th><th>Gateway</th><th>In use</th></tr></thead>
+        <tbody>
+        @foreach (var (network, used) in Model.Rows)
+        {
+            <tr><td><a href="/networks/@network.Id">@network.Name</a></td><td class="mono">@network.Prefix</td><td class="mono">@network.VlanId</td><td class="mono">@network.Gateway</td><td class="mono">@used</td></tr>
+        }
+        </tbody>
+    </table>
+</div>

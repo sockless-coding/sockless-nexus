@@ -69,6 +69,10 @@ services.AddRazorPages(pages =>
 {
     pages.RootDirectory = "/Features";
     pages.Conventions.AddPageRoute("/Users/EditUser", "/users/new");
+    pages.Conventions.AddPageRoute("/Devices/EditDevice", "/devices/new");
+    pages.Conventions.AddPageRoute("/Devices/EditInterface", "/devices/{deviceId:guid}/interfaces/new");
+    pages.Conventions.AddPageRoute("/Networks/EditNetwork", "/networks/new");
+    pages.Conventions.AddPageRoute("/Locations/EditLocation", "/locations/new");
 });
 
 services.AddOptions<ForwardedHeadersOptions>().Configure<IOptions<NexusOptions>>((forwarded, nexus) =>

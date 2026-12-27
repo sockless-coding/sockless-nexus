@@ -134,3 +134,24 @@ fieldset { margin: 0; padding: 0; border: 0; min-width: 0; }
   dl { grid-template-columns: 1fr; }
   dt { margin-top: var(--sl-space-sm); }
 }
+
+/* Numbers on the overview */
+.stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr)); gap: var(--sl-space-md); }
+.stat { display: block; padding: 1.25rem; background: var(--sl-card); border: 1px solid var(--sl-border); border-radius: var(--sl-radius-md); }
+.stat:hover { text-decoration: none; border-color: var(--sl-accent-line); }
+.stat span { display: block; color: var(--sl-text-secondary); }
+.stat strong { display: block; font-size: 1.75rem; font-weight: 600; line-height: 1.2; color: var(--sl-text-heading); }
+
+/* Search above a table */
+.filters { display: flex; flex-wrap: wrap; align-items: end; gap: var(--sl-space-md); }
+.filters .field { flex: 1 1 10rem; }
+.filters .btn { padding: 0.625rem 1rem; }
+
+/* Asking before deleting */
+.confirm > summary { list-style: none; }
+.confirm > summary::-webkit-details-marker { display: none; }
+.confirm[open] > summary { display: none; }
+.confirm .callout > * + * { margin-top: var(--sl-space-sm); }
+
+.tree-1 { padding-left: 1.5rem; } .tree-2 { padding-left: 3rem; } .tree-3 { padding-left: 4.5rem; } .tree-4 { padding-left: 6rem; }
+.tags { display: flex; flex-wrap: wrap; gap: var(--sl-space-xs); }
