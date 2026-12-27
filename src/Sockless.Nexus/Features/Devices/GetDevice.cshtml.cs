@@ -20,7 +20,18 @@ public sealed class GetDeviceModel(NexusDbContext db) : PageModel
 
     /// <summary>What every source says about it, the most trusted first.</summary>
     public List<(SourceRecord Record, Source Source)> Records { get; private set; } = [];
-    public IEnumerable<NetworkInterface> Interfaces => Device.Interfaces.OrderBy(i => i.Name, StringComparer.CurrentCultureIgnoreCase);
+
+    /// <summary>A switch has ports. For other devices they are interfaces like any other, unless something is known that only ports have.</summary>
+    public bool ShowsPorts => Device.Kind == DeviceKind.Switch || Device.Interfaces.Exists(i => i.Kind == InterfaceKind.Physical && (i.UntaggedVlan is not null || i.TaggedVlans.Count > 0 || i.Poe is not null || i.IsUp is not null));
+    public IEnumerable<NetworkInterface> Ports => Device.Interfaces.Where(i => ShowsPorts && i.Kind == InterfaceKind.Physical).OrderBy(i => Labels.SortKey(i.Name), StringComparer.Ordinal);
+    public IEnumerable<NetworkInterface> Interfaces => Device.Interfaces.Where(i => !ShowsPorts || i.Kind != InterfaceKind.Physical).OrderBy(i => Labels.SortKey(i.Name), StringComparer.Ordinal);
+
+    /// <summary>The switch or access point that a source says it hangs off.</summary>
+    public Device? Uplink { get; private set; }
+    public bool IsWireless { get; private set; }
+
+    private Dictionary<int, string> _vlans = [];
+    public string Vlan(int id) => _vlans.TryGetValue(id, out var name) ? $"{id} {name}" : $"{id}";
 
     public async Task<IActionResult> OnGetAsync(CancellationToken ct)
     {
@@ -32,6 +43,15 @@ public sealed class GetDeviceModel(NexusDbContext db) : PageModel
         LocationPath = new LocationTree(await db.Locations.AsNoTracking().ToListAsync(ct)).Path(device.LocationId);
         var sources = await db.Sources.AsNoTracking().ToDictionaryAsync(s => s.Id, ct);
         Records = [.. (await db.Records.AsNoTracking().Where(r => r.DeviceId == Id).ToListAsync(ct)).OrderBy(r => r.MissingSince is not null).ThenBy(r => Source.Rank(sources[r.SourceId].Kind)).Select(r => (r, sources[r.SourceId]))];
+
+        if (Records.Select(r => r.Record).FirstOrDefault(r => r is { MissingSince: null, Facts.UplinkKey: not null }) is { } record)
+        {
+            IsWireless = record.Facts.IsWireless;
+            Uplink = await db.Devices.AsNoTracking().FirstOrDefaultAsync(d => d.Id != Id && db.Records.Any(r => r.SourceId == record.SourceId && r.Key == record.Facts.UplinkKey && r.DeviceId == d.Id), ct);
+        }
+        // The names that the device itself uses, then those of the networks.
+        _vlans = Records.SelectMany(r => r.Record.Facts.Vlans.Select(v => (v.Id, v.Name)))
+            .Concat((await db.Networks.AsNoTracking().Where(n => n.VlanId != null).ToListAsync(ct)).Select(n => (n.VlanId!.Value, n.Name))).DistinctBy(v => v.Item1).ToDictionary();
         return Page();
     }
 

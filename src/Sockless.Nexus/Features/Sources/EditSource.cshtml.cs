@@ -50,7 +50,9 @@ public sealed class EditSourceModel(NexusDbContext db, IEnumerable<ICollector> c
         var stored = vault.Reveal(source.Fields);
         var moved = Id is not null && address != source.Address;
         var fields = new Dictionary<string, string>();
-        foreach (var field in Collector.Fields)
+        foreach (var field in Collector.Fields.Where(f => f.IsFlag && Input.Fields.GetValueOrDefault(f.Name) == "true"))
+            fields[field.Name] = "true";
+        foreach (var field in Collector.Fields.Where(f => !f.IsFlag))
         {
             var value = Input.Fields.GetValueOrDefault(field.Name).OrNull() ?? (field.Secret && !moved ? stored.GetValueOrDefault(field.Name) : null);
             if (value is null || value.Length > 4000 || value.Any(char.IsControl))

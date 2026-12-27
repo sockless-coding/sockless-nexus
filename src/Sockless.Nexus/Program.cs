@@ -11,8 +11,10 @@ using Microsoft.Extensions.Options;
 using Sockless.Nexus.Common;
 using Sockless.Nexus.Common.Collection;
 using Sockless.Nexus.Domain;
+using Sockless.Nexus.Integrations.Juniper;
 using Sockless.Nexus.Integrations.PfSense;
 using Sockless.Nexus.Integrations.Proxmox;
+using Sockless.Nexus.Integrations.UniFi;
 
 if (args is ["healthcheck"])
     return await HealthCheck.RunAsync();
@@ -29,6 +31,8 @@ services.AddSingleton<SecretVault>();
 services.AddScoped<Reconciler>();
 services.AddSingleton<ICollector, ProxmoxCollector>();
 services.AddSingleton<ICollector, PfSenseCollector>();
+services.AddSingleton<ICollector, UniFiCollector>();
+services.AddSingleton<ICollector, JuniperCollector>();
 services.AddSingleton<CollectionRunner>().AddHostedService(provider => provider.GetRequiredService<CollectionRunner>());
 
 services.AddDataProtection().SetApplicationName("sockless-nexus");

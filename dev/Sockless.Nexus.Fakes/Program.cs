@@ -11,6 +11,12 @@ public static class Lab
         await proxmox.StartAsync(18006);
         Console.WriteLine($"Proxmox VE   {proxmox.Address}   token {FakeProxmox.Token}   secret {FakeProxmox.Secret}");
 
+        var unifi = new FakeUniFi();
+        await unifi.StartAsync(18443);
+        Console.WriteLine($"UniFi        {unifi.Address}   key {FakeUniFi.Key}");
+
+        Console.WriteLine("Juniper EX   docker build -t fake-junos dev/fake-junos, then docker run -p 127.0.0.1:18830:830 fake-junos   user nexus, with the key that Nexus shows");
+
         await Task.Delay(Timeout.Infinite);
     }
 }

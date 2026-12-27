@@ -1,0 +1,28 @@
+@model GetDeviceModel
+@using Sockless.Nexus.Features.Devices
+@{ var device = Model.Device; var canEdit = User.Can(Capabilities.EditInventory); }
+<section class="card">
+    <div class="card-header"><h2>Ports</h2>@if (canEdit && Model.Ports.All(p => p.SourceId is null)) { <a class="btn" href="/devices/@device.Id/ports/new"><svg class="icon" aria-hidden="true"><use href="/icons.svg#plus"/></svg>Add ports</a> }</div>
+    @if (!Model.Ports.Any()) { <p class="secondary">None yet. When no source can read this switch, add its ports by hand.</p> }
+    else
+    {
+        <table>
+            <thead><tr><th>Port</th><th>State</th><th>VLANs</th><th>Power</th><th>Description</th><th class="row-actions">Actions</th></tr></thead>
+            <tbody>
+            @foreach (var port in Model.Ports)
+            {
+                <tr>
+                    <td>@port.Name</td>
+                    <td>@if (port.IsEnabled == false) { <span class="badge">Turned off</span> } else if (port.IsUp is { } up) { <span class="badge @(up ? "success" : "")">@(up ? "Up" : "Down")</span> }
+                        @if (port.SpeedMbps is { } speed) { <span class="secondary">@Labels.Speed(speed)</span> }</td>
+                    <td>@if (port.UntaggedVlan is { } vlan) { <div>@Model.Vlan(vlan)</div> }
+                        @if (port.TaggedVlans.Count > 0) { <div class="secondary">Tagged: @string.Join(", ", port.TaggedVlans.Select(Model.Vlan))</div> }</td>
+                    <td>@(port.Poe?.Label())</td>
+                    <td>@port.Description</td>
+                    <td class="row-actions">@if (canEdit && port.SourceId is null) { <a class="btn" href="/devices/@device.Id/interfaces/@port.Id" aria-label="Edit @port.Name">Edit</a> }</td>
+                </tr>
+            }
+            </tbody>
+        </table>
+    }
+</section>

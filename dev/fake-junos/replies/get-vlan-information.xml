@@ -1,0 +1,6 @@
+<vlan-information xmlns="http://xml.juniper.net/junos/12.3R1/junos-esw" junos:style="brief">
+<vlan><vlan-instance>0</vlan-instance><vlan-name>default</vlan-name></vlan>
+<vlan><vlan-instance>0</vlan-instance><vlan-name>guests</vlan-name><vlan-tag>30</vlan-tag></vlan>
+<vlan><vlan-instance>0</vlan-instance><vlan-name>iot</vlan-name><vlan-tag>20</vlan-tag><vlan-detail><vlan-member-list><vlan-member><vlan-member-interface>ge-0/0/0.0*</vlan-member-interface></vlan-member></vlan-member-list></vlan-detail></vlan>
+<vlan><vlan-instance>0</vlan-instance><vlan-name>main</vlan-name><vlan-tag>10</vlan-tag></vlan>
+</vlan-information>

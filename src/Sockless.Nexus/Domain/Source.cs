@@ -1,6 +1,6 @@
 namespace Sockless.Nexus.Domain;
 
-public enum SourceKind { Proxmox, PfSense }
+public enum SourceKind { Proxmox, PfSense, UniFi, Juniper }
 
 /// <summary>A system that Nexus reads.</summary>
 public sealed class Source
@@ -26,11 +26,13 @@ public sealed class Source
 
     public TimeSpan Wait() => TimeSpan.FromMinutes(Math.Max(IntervalMinutes, Math.Min(IntervalMinutes * Math.Pow(2, Math.Min(Failures, 10)), 240)));
 
-    /// <summary>Whose word counts when sources differ. Those that manage a device know more about it than those that only see it.</summary>
+    /// <summary>Whose word counts when sources differ, among those that know the device itself and then among those that only see it.</summary>
     public static int Rank(SourceKind kind) => kind switch
     {
         SourceKind.Proxmox => 1,
+        SourceKind.Juniper => 2,
         SourceKind.PfSense => 5,
+        SourceKind.UniFi => 6, // its names for clients are guesses, where a reservation has one that a person chose
         _ => 9,
     };
 }

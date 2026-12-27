@@ -1,0 +1,9 @@
+Port 830
+HostKey /etc/ssh/ssh_host_rsa_key
+KexAlgorithms diffie-hellman-group14-sha1
+HostKeyAlgorithms ssh-rsa
+PubkeyAcceptedAlgorithms ssh-rsa
+Ciphers aes128-ctr,aes128-cbc
+MACs hmac-sha1
+PasswordAuthentication no
+Subsystem netconf /usr/bin/python3 /fake/netconf.py

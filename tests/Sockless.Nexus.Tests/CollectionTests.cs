@@ -46,10 +46,10 @@ public sealed class CollectionTests(PostgresFixture postgres) : IAsyncDisposable
         return snapshot;
     }
 
-    private async Task<Guid> SourceAsync(string name)
+    private async Task<Guid> SourceAsync(string name, SourceKind kind = SourceKind.Proxmox)
     {
         await _app.ReadyAsync();
-        var source = new Source { Name = name, Kind = SourceKind.Proxmox, Address = "https://192.0.2.1/" };
+        var source = new Source { Name = name, Kind = kind, Address = "https://192.0.2.1/" };
         await QueryAsync(db => { db.Sources.Add(source); return db.SaveChangesAsync(Ct); });
         return source.Id;
     }
@@ -439,5 +439,43 @@ public sealed class CollectionTests(PostgresFixture postgres) : IAsyncDisposable
         await browser.SubmitAsync($"/networks/{network.Id}/edit", new() { ["Input.Name"] = "Home", ["Input.Prefix"] = "192.0.2.0/24" });
         await ApplyAsync(source, snapshot);
         Assert.Equal("Home", (await QueryAsync(db => db.Networks.SingleAsync(Ct))).Name);
+    }
+
+    [Fact]
+    public async Task A_device_page_shows_its_ports_and_what_it_is_connected_to()
+    {
+        var (unifi, junos) = (await SourceAsync("UniFi", SourceKind.UniFi), await SourceAsync("Switch", SourceKind.Juniper));
+        var (ap, tv) = (MacAddress.Parse("00:00:5e:00:53:12"), MacAddress.Parse("00:00:5e:00:53:21"));
+        await ApplyAsync(unifi, Of(
+            new DeviceFact("device/ap") { IsWhole = true, Name = "ap-hall", Kind = DeviceKind.AccessPoint, Interfaces = [new("Management") { Mac = ap, Kind = InterfaceKind.Management }] },
+            new DeviceFact("client/tv") { Name = "tv", UplinkKey = "device/ap", IsWireless = true, Interfaces = [new(null) { Mac = tv }] }));
+        var port = new InterfaceFact("ge-0/0/0") { IsEnabled = true, IsUp = true, SpeedMbps = 1000, UntaggedVlan = 10, TaggedVlans = [30, 20], Behind = [new(ap!, 10), new(tv!, 10)] };
+        await ApplyAsync(junos, Of(new DeviceFact("chassis/1") { IsWhole = true, Name = "sw-core", Kind = DeviceKind.Switch, SerialNumber = "EX0001", Vlans = [new(10, "main"), new(20, "iot")], Interfaces = [port] }));
+
+        var devices = await DevicesAsync();
+        Assert.Equal(["ap-hall", "sw-core", "tv"], devices.Select(d => d.Name).Order()); // nothing new because of the forwarding table
+        var viewer = await _app.SignedInAsync(Role.Viewer);
+        var page = await viewer.GetStringAsync($"/devices/{devices.Single(d => d.Name == "tv").Id}", Ct);
+        Assert.Matches("Connected to</dt><dd><a href=\"/devices/[^\"]+\">ap-hall</a>, wireless", page);
+        page = await viewer.GetStringAsync($"/devices/{devices.Single(d => d.Name == "sw-core").Id}", Ct);
+        Assert.Contains("10 main", page);
+        Assert.Contains("Tagged: 20 iot, 30", page);
+
+        // The port keeps its row when it changes, and loses what is no longer said.
+        await ApplyAsync(junos, Of(new DeviceFact("chassis/1") { IsWhole = true, Name = "sw-core", Interfaces = [new("ge-0/0/0") { IsUp = false }] }));
+        var (before, after) = (devices.Single(d => d.Name == "sw-core").Interfaces.Single(), (await DevicesAsync()).Single(d => d.Name == "sw-core").Interfaces.Single());
+        Assert.Equal((before.Id, false, (int?)null, 0), (after.Id, after.IsUp, after.UntaggedVlan, after.TaggedVlans.Count));
+    }
+
+    [Fact]
+    public async Task A_checkbox_of_a_source_is_stored_and_can_be_cleared()
+    {
+        var admin = await _app.SignedInAsync(Role.Admin);
+        var form = new Dictionary<string, string> { ["Input.Name"] = "Switch", ["Input.Address"] = "switch.example.com", ["Input.IntervalMinutes"] = "15", ["Input.Fields[user]"] = "nexus" };
+        var url = (await admin.SubmitAsync("/sources/new/Juniper", new(form) { ["Input.Fields[oldAlgorithms]"] = "true" })).Headers.Location!.ToString();
+        Assert.Contains("ssh://switch.example.com:830/", await admin.GetStringAsync(url, Ct));
+        Assert.Contains("checked", await admin.GetStringAsync(url + "/edit", Ct));
+        Assert.Equal(url, (await admin.SubmitAsync(url + "/edit", form)).Headers.Location?.ToString());
+        Assert.DoesNotContain("checked", await admin.GetStringAsync(url + "/edit", Ct));
     }
 }

@@ -16,8 +16,16 @@ public static partial class Labels
 
     public static string Time(DateTimeOffset at) => at.UtcDateTime.ToString("yyyy-MM-dd HH:mm");
 
+    public static string Speed(int mbps) => mbps >= 1000 ? $"{(mbps / 1000m).ToString("0.#", System.Globalization.CultureInfo.InvariantCulture)} Gbit/s" : $"{mbps} Mbit/s";
+
+    /// <summary>For sorting names the way people read them: port 2 comes before port 10.</summary>
+    public static string SortKey(string name) => Digits().Replace(name, m => m.Value.PadLeft(10, '0')).ToUpperInvariant();
+
     /// <summary>Null for text without content, so that "nothing entered" has one meaning.</summary>
     public static string? OrNull(this string? text) => string.IsNullOrWhiteSpace(text) ? null : text.Trim();
+
+    [GeneratedRegex("[0-9]+")]
+    private static partial Regex Digits();
 
     [GeneratedRegex("[A-Z]")]
     private static partial Regex WordStart();
