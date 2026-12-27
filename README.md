@@ -2,17 +2,101 @@
 
 A self-hosted inventory of every device in a home lab: what it is, what it is connected to, and whether it is still there. Part of the Sockless suite, with [Sockless Gate](https://github.com/sockless-coding/sockless-gate) and [Sockless Port](https://github.com/sockless-coding/sockless-port).
 
-**Early work.** So far there is sign-in, users and an audit log, and no devices yet. See [docs/plan.md](docs/plan.md) for where it is going and [docs/STATUS.md](docs/STATUS.md) for where it is.
+- **Collects by itself** from pfSense, UniFi, Juniper EX switches and Proxmox VE, and from agents on Linux and Windows. Anything else you enter by hand or import as CSV.
+- **One device, not five:** what several sources say about the same device is put together. When that isn't certain, it asks you.
+- **Networks:** addresses, free ones, reservations and conflicts.
+- **Topology:** what is plugged in where, down to the port, with VLANs and power.
+- **Racks and floor maps:** draw where everything is, and print labels with a QR code.
+- **Changes on devices**, such as a DHCP reservation or a VLAN on a port: with a preview, a password, a check afterwards and a way back. Off until you allow it.
+- **History and alerts** by webhook or email, for example for a device that nobody knows.
+- **Roles and audit log:** Viewer, Operator and Admin, and a record of every change.
 
-## Run it
+What you enter yourself is never overwritten, and a device never disappears because a source was unreachable.
 
-Needs Docker with Compose.
+**It has not been tried on real devices yet**, only against stand-ins made from the vendors' documentation. Let it read for a while before you allow changes. [docs/STATUS.md](docs/STATUS.md) lists what is not proven.
 
-1. In `deploy/`, copy `.env.example` to `.env` and fill in `DB_PASSWORD` and `NEXUS_SETUP_CODE`.
-2. Run `docker compose up -d --build` in that folder.
-3. Open <http://localhost:8090> on the same machine and create the first administrator with the setup code.
+## Install
 
-From other machines it only works over HTTPS, through a reverse proxy such as Sockless Gate: set `NEXUS_HOSTNAME`, and `NEXUS_ADDRESS` when the proxy runs on another machine. Keep it on the LAN and never expose it to the internet.
+You need Docker with Compose.
+
+1. Get this repository, and go to `deploy/`.
+2. Copy `.env.example` to `.env` and fill in `DB_PASSWORD` and `NEXUS_SETUP_CODE`.
+3. Run `docker compose up -d`. This downloads the newest release, or builds the code here when there is none. To always build it yourself, add `--build`.
+4. Open <http://localhost:8090> on the same machine and create the first administrator with the setup code.
+
+From other machines it only works over HTTPS, through a reverse proxy such as Sockless Gate: set `NEXUS_HOSTNAME`, and `NEXUS_ADDRESS` when the proxy runs on another machine.
+
+**Keep it on the LAN and never expose it to the internet.** It holds the keys to your network. Turn on two-factor sign-in for every Admin, under your own name at the bottom of the menu.
+
+## Add your devices
+
+Under **Sources**, an Admin adds one source for each firewall, switch, controller or cluster. Make an account for Nexus only on each of them.
+
+After saving, press **Test connection**. Nexus shows the fingerprint of the certificate or SSH key it met. Compare it with the one on the device before you accept it. After that, press **Turn on**.
+
+### pfSense
+
+It uses SSH, so no API package is needed.
+
+1. Under **System > Advanced > Admin Access**, turn on SSH with *Public Key Only*. Allow it only from the address of Nexus, with a firewall rule.
+2. Create a user for Nexus with the privilege *User - System: Shell account access*.
+3. Install the package `sudo`, and let that user run `/usr/local/bin/php` as root without a password.
+4. Add the source in Nexus. Its page then shows a public key: store it with the user on pfSense.
+
+**This key can do anything on the firewall.** pfSense offers nothing narrower for what Nexus reads.
+
+### UniFi
+
+1. In UniFi Network on the console, open **Settings > Control Plane > Integrations**. Some versions have it under another name.
+2. Create an API key and enter it in Nexus. It has all rights of the admin that made it.
+
+### Juniper EX
+
+1. Turn on NETCONF: `set system services netconf ssh`
+2. Create a user that can only read: `set system login user nexus class read-only`
+3. Add the source in Nexus, and store the public key from its page with that user.
+4. Allow NETCONF (port 830) only from the address of Nexus.
+
+A switch with old software may need **Allow old encryption**.
+
+### Proxmox VE
+
+1. Under **Datacenter > Permissions**, create a user such as `nexus@pve`, and an API token for it with privilege separation.
+2. Give the user and the token the role `PVEAuditor` on `/`, with *Propagate*.
+3. For the addresses inside virtual machines, also give a role with `VM.GuestAgent.Audit` (version 9) or `VM.Monitor` (version 8).
+
+One source is enough for a whole cluster.
+
+### Servers and computers
+
+Under **Agents**, press **Add agent**. It shows one command each for Linux, Windows and a container. The agent reports serial numbers, disks, addresses and, with `lldpd` on Linux, the switch port. It takes no commands. It can also scan its own network, after you choose that on its page.
+
+To update an agent, download the new version to the machine and run it with `install` and nothing behind it.
+
+### TP-Link and everything else
+
+TP-Link's Easy Smart switches have no interface that Nexus could use safely. Enter such a device by hand, with its ports, or import a list under **Devices**. Other sources still see what is connected.
+
+## Allow changes
+
+Nexus only reads until an Admin allows changes for a source, on its page. That takes a local account with two-factor sign-in.
+
+1. Let it read for a week or so first, and check that what it shows is right.
+2. Under **Topology > Protected paths**, say which ports lead to Nexus, and to the computer you work on. Nexus then refuses to touch them.
+3. Follow the steps on the page of the source. Proxmox needs a second token, and Juniper another login class.
+4. Start with something harmless, such as the description of a port that nobody uses.
+
+Every change shows a preview first and is checked afterwards. Nexus refuses versions it was not tested on: it changes pfSense 2.7.2, UniFi Network 10, Proxmox VE 9, and Junos 12.3 and 15.1.
+
+## Back up, restore and update
+
+In `deploy/`:
+
+- `./backup.sh` saves everything in one file under `backups/`, while Nexus keeps running. It keeps the newest 14. Run it every night with cron, and copy the files to another machine.
+- `./restore.sh backups/<file>` puts one back, on this server or a new one. It saves what is there now first.
+- To update, make a backup, then run `docker compose pull` and `docker compose up -d`. To stay on one version, set `NEXUS_VERSION` in `.env`.
+
+**A backup contains the passwords and keys to your devices.** Keep it where only you can read it.
 
 ## Sign-in through a provider
 

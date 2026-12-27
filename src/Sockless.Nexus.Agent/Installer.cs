@@ -111,11 +111,10 @@ internal static class Installer
     {
         // Its own account, which has no password and no rights.
         const string Account = @"NT SERVICE\" + WindowsService;
-        var folder = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "Sockless Nexus Agent");
-        var program = Path.Combine(folder, Name + ".exe");
+        var program = Path.Combine(AgentConfig.ProgramFolder, Name + ".exe");
         Run("sc.exe", "stop", WindowsService);
         Thread.Sleep(2000);
-        Directory.CreateDirectory(folder);
+        Directory.CreateDirectory(AgentConfig.ProgramFolder);
         if (!program.Equals(Environment.ProcessPath, StringComparison.OrdinalIgnoreCase))
             File.Copy(Environment.ProcessPath!, program, overwrite: true);
         if (Run("sc.exe", "query", WindowsService) != 0)

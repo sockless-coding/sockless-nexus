@@ -18,12 +18,17 @@ Last updated: 2026-12-27. Read this first when picking the work up again, and up
 - Phase 10: the agent for Linux, Windows and containers, with a scan of its own network
 - Phase 11: history, new devices to confirm, alerts by webhook and email, and an overview of what needs attention
 - Phase 12, the part in this repository: a read-only API for other programs, and OpenID Connect sign-in
+- Phase 13, except for the first release and the trial: release workflow, backup and restore, README with setup per vendor, and a security review
+
+The security review looked at role checks, secrets, certificates and host keys, commands and scripts, what agents and devices send, uploads, CSV, logs, the containers and known problems in packages. It found one thing: on Windows, any local user could prepare the folder for the agent's credential and read it later. It is in Program Files now.
 
 ## Next
 
-1. Phase 13, the release, and OPNsense. The rest of phase 12 needs APIs in Port and Gate first
-2. The branch `infrastructure-components` in `sockless-guidelines` is not pushed or merged. It describes port layouts, racks, map pins and change previews
-3. Still open in the plan: `sudo` on pfSense, and whether UniFi switches are in scope (without an answer, SNMP isn't built)
+1. The first release: Actions > Release > Run workflow, on `main`. New packages on ghcr.io start private, so make both public after it
+2. The trial against the real lab, by its owner: read only at first
+3. OPNsense, and the rest of phase 12, which needs APIs in Port and Gate first
+4. The branch `infrastructure-components` in `sockless-guidelines` is not pushed or merged. It describes port layouts, racks, map pins and change previews
+5. Still open in the plan: `sudo` on pfSense, and whether UniFi switches are in scope (without an answer, SNMP isn't built)
 
 ## Not proven yet
 
@@ -38,7 +43,8 @@ Last updated: 2026-12-27. Read this first when picking the work up again, and up
 - UniFi: the collector has only seen a fake written from the schema
 - Juniper: the collector has only seen a fake with made-up answers. Open too: that older EX switches announce confirmed commits over NETCONF, their VLAN syntax, and which SSH algorithms they offer
 - TP-Link Easy Smart: that they really have no SNMP or LLDP. No source says either way
-- Agent: the Windows service was never installed, and the agent never ran on a physical server
+- The release workflow never ran
+- Agent: it never ran on a physical server. The Windows service is only installed in the CI, against a stand-in for Nexus
 - OPNsense: the path for Kea leases, and whether its API can undo a change by itself
 
 ## Things that are easy to get wrong

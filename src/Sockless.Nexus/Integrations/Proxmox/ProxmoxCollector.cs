@@ -21,8 +21,8 @@ public sealed class ProxmoxCollector : ICollector
     [
         "Create a user for Nexus, such as nexus@pve (Datacenter, Permissions, Users).",
         "Create an API token for it, with privilege separation.",
-        "Give the token the role PVEAuditor on the path /, with propagate.",
-        "To read the addresses inside virtual machines, also give it a role with VM.GuestAgent.Audit (Proxmox VE 9) or VM.Monitor (8).",
+        "Give both the user and the token the role PVEAuditor on the path /, with propagate. A token never has more rights than its user.",
+        "To read the addresses inside virtual machines, also give both a role with VM.GuestAgent.Audit (Proxmox VE 9) or VM.Monitor (8).",
     ];
     public SourceField[] Fields => [new("token", "Token ID", "As Proxmox shows it: nexus@pve!inventory"), new("secret", "Token secret", Secret: true),
         new(ChangeToken, "Token for changes, ID", "Only when Nexus may change machines. Leave both empty otherwise. Collecting never uses it.", ForChanges: true), new(ChangeSecret, "Token for changes, secret", Secret: true, ForChanges: true)];

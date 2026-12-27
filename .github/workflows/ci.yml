@@ -39,6 +39,22 @@ jobs:
           printf 'DB_PASSWORD=ci-only\nNEXUS_SETUP_CODE=ci-only-setup-code\n' > deploy/.env
           docker compose -f deploy/compose.yaml up -d --build --wait --wait-timeout 120
           curl -fsS http://localhost:8090/sign-in -L | grep "First setup"
+      - name: A backup brings everything back
+        run: |
+          cd deploy
+          sql() { docker compose exec -T db psql -U nexus -d nexus -tAc "$1"; }
+          keys() { docker compose exec -T nexus sh -c 'cat /keys/*.xml' | sha256sum; }
+          sql "INSERT INTO \"Networks\" (\"Id\", \"Name\", \"Prefix\") VALUES (gen_random_uuid(), 'kept', '192.0.2.0/24')"
+          before="$(keys)"
+          ./backup.sh
+          file="$(ls backups/sockless-nexus-*.tar.gz)"
+          docker compose down -v
+          printf 'DB_PASSWORD=another-one\n' > .env
+          ./restore.sh --yes "$file"
+          test "$(sql 'SELECT "Name" FROM "Networks"')" = kept
+          test "$(keys)" = "$before"
+          docker compose exec -T nexus dotnet Sockless.Nexus.dll healthcheck
+          ./restore.sh --yes "$file" && ls backups/before-restore-*
       - name: The agent compiles to a native program and runs
         run: |
           docker build -q -f deploy/Dockerfile.agent -t agent .
@@ -46,3 +62,22 @@ jobs:
       - name: Show the log
         if: failure()
         run: docker compose -f deploy/compose.yaml logs
+
+  windows-agent:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          global-json-file: global.json
+      - name: The agent compiles to a native program and runs
+        shell: bash
+        run: |
+          dotnet publish src/Sockless.Nexus.Agent -c Release -r win-x64 -o out
+          out/sockless-nexus-agent.exe show
+      - name: It installs, updates and removes itself as a service
+        shell: pwsh
+        run: ./dev/try-windows-agent.ps1 out/sockless-nexus-agent.exe
