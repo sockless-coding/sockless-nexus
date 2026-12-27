@@ -38,7 +38,7 @@
             {
                 <tr>
                     <td>@item.Name</td>
-                    <td class="mono">@(item.Mac is null ? "" : MacAddress.Format(item.Mac))</td>
+                    <td><span class="mono">@(item.Mac is null ? "" : MacAddress.Format(item.Mac))</span><div class="secondary small">@(Manufacturers.Find(item.Mac) ?? (item.Mac is not null && MacAddress.IsLocal(item.Mac) ? "Made up by software" : ""))</div></td>
                     <td class="mono">@foreach (var address in item.Addresses.OrderBy(a => Network.SortKey(a.Ip))) { <div>@address.Ip@(address.Assignment == Assignment.Unknown ? "" : $" ({address.Assignment.Label().ToLowerInvariant()})")</div> }</td>
                     <td>@item.Kind.Label()@(item.SpeedMbps is { } speed ? $", {speed} Mbit/s" : "")</td>
                     <td class="row-actions">@if (canEdit && item.SourceId is null) { <a class="btn" href="/devices/@device.Id/interfaces/@item.Id" aria-label="Edit @item.Name">Edit</a> }</td>

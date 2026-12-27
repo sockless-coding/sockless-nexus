@@ -11,7 +11,7 @@
 {
     <div class="callout warning spaced" role="alert">
         <p>@Model.TestError</p>
-        <p>Fingerprint (SHA-256): <span class="mono">@offered</span></p>
+        <p>Fingerprint: <span class="mono">@offered</span></p>
         @if (source.Pin is not null) { <p>If you did not renew it yourself, find out why before accepting it: someone may be in between.</p> }
         <form method="post"><input type="hidden" name="fingerprint" value="@offered"><button class="btn" type="submit" asp-page-handler="Trust">It is the same, accept it</button></form>
     </div>
@@ -37,8 +37,14 @@ else if (Model.TestError is not null) { <p class="callout danger" role="alert">@
     <dl>
         <dt>Collects every</dt><dd>@source.IntervalMinutes minutes</dd>
         @if (source.Enabled) { <dt>Next run</dt><dd class="mono">@(Model.State.Running ? "now" : Labels.Time(source.NextRunAt))</dd> }
-        <dt>Certificate or host key</dt><dd class="mono">@(source.Pin ?? "Valid by itself, nothing accepted by hand")</dd>
+        <dt>Certificate or host key</dt><dd class="mono">@(source.Pin ?? (source.Address.StartsWith("ssh") ? "Not accepted yet" : "Valid by itself, nothing accepted by hand"))</dd>
     </dl>
+    @if (Model.PublicKey is { } key)
+    {
+        <h2>Public key of Nexus</h2>
+        <p>Store this line with the user on the device. It is only for this source.</p>
+        <pre>@key</pre>
+    }
 </section>
 @if (Model.Runs.Count > 0)
 {

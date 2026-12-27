@@ -18,6 +18,10 @@ public sealed class ListDevicesModel(NexusDbContext db) : PageModel
     [BindProperty(SupportsGet = true)] public DeviceStatus? Status { get; set; }
     [BindProperty(SupportsGet = true)] public Guid? Location { get; set; }
 
+    /// <summary>Only the phones and tablets that make up an address for each network.</summary>
+    [BindProperty(SupportsGet = true)] public bool Transient { get; set; }
+
+    public int Transients { get; private set; }
     public List<Device> Rows { get; private set; } = [];
     public int Total { get; private set; }
     public LocationTree Tree { get; private set; } = new([]);
@@ -29,7 +33,9 @@ public sealed class ListDevicesModel(NexusDbContext db) : PageModel
         var within = Location is { } id ? Tree.Within(id) : null;
         var devices = await db.Devices.AsNoTracking().Include(d => d.Interfaces).ThenInclude(i => i.Addresses).AsSplitQuery()
             .Where(d => Status == null ? d.Status != DeviceStatus.Retired : d.Status == Status).ToListAsync(ct);
+        Transients = devices.Count(d => d.IsTransient);
         var found = devices
+            .Where(d => d.IsTransient == Transient || Q.OrNull() is not null) // a search looks everywhere
             .Where(d => Kind is null || d.Kind == Kind)
             .Where(d => within is null || (d.LocationId is { } at && within.Contains(at)))
             .Where(d => DeviceSearch.Matches(d, Q))
@@ -48,7 +54,7 @@ public static class DeviceSearch
             var mac = MacAddress.Parse(word);
             return ((string?[])[device.Name, device.Manufacturer, device.Model, device.SerialNumber, device.Software, device.Owner, .. device.Tags,
                     .. device.Interfaces.SelectMany(i => i.Addresses).Select(a => a.Ip.ToString()),
-                    .. device.Interfaces.Select(i => i.Mac is null ? null : MacAddress.Format(i.Mac))])
+                    .. device.Interfaces.SelectMany(i => (string?[])[i.Mac is null ? null : MacAddress.Format(i.Mac), Manufacturers.Find(i.Mac)])])
                 .Any(text => text?.Contains(word, StringComparison.CurrentCultureIgnoreCase) == true)
                 || (mac is not null && device.Interfaces.Any(i => mac.Equals(i.Mac)));
         });

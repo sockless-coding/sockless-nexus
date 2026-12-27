@@ -5,3 +5,6 @@
 *.woff2 binary
 run.bat text eol=crlf
 *.ps1 text eol=crlf
+*.gz binary
+dev/fake-pfsense/** text eol=lf
+*.php text eol=lf

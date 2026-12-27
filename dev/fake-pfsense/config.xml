@@ -1,0 +1,31 @@
+<?xml version="1.0"?>
+<pfsense>
+	<version>23.3</version>
+	<system>
+		<hostname>fw</hostname>
+		<domain>example.com</domain>
+		<timezone>Etc/UTC</timezone>
+		<user><name>admin</name><bcrypt-hash>must-not-leave-the-firewall</bcrypt-hash><uid>0</uid></user>
+	</system>
+	<interfaces>
+		<wan><enable></enable><if>em0</if><descr><![CDATA[WAN]]></descr><ipaddr>dhcp</ipaddr></wan>
+		<lan><enable></enable><if>em1</if><descr><![CDATA[LAN]]></descr><ipaddr>192.0.2.1</ipaddr><subnet>25</subnet></lan>
+		<opt1><enable></enable><if>em1.20</if><descr><![CDATA[IoT]]></descr><ipaddr>192.0.2.129</ipaddr><subnet>25</subnet></opt1>
+	</interfaces>
+	<vlans>
+		<vlan><if>em1</if><tag>20</tag><pcp></pcp><descr><![CDATA[Things]]></descr><vlanif>em1.20</vlanif></vlan>
+	</vlans>
+	<dhcpd>
+		<lan>
+			<enable></enable>
+			<range><from>192.0.2.50</from><to>192.0.2.99</to></range>
+			<staticmap><mac>00:00:5e:00:53:01</mac><ipaddr>192.0.2.10</ipaddr><hostname>nas-1</hostname><descr><![CDATA[The NAS]]></descr></staticmap>
+		</lan>
+		<opt1>
+			<enable></enable>
+			<range><from>192.0.2.150</from><to>192.0.2.199</to></range>
+		</opt1>
+	</dhcpd>
+	<openvpn><openvpn-server><tls>must-not-leave-the-firewall</tls></openvpn-server></openvpn>
+	<unbound><enable></enable></unbound>
+</pfsense>

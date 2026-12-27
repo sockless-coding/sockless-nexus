@@ -288,6 +288,58 @@ public sealed class CollectionTests(PostgresFixture postgres) : IAsyncDisposable
     }
 
     [Fact]
+    public async Task Interfaces_that_share_a_mac_stay_apart_and_addresses_go_to_the_right_one()
+    {
+        var (inventory, firewall) = (await SourceAsync("inventory"), await SourceAsync("firewall"));
+        var mac = MacAddress.Parse("00:00:5e:00:53:01");
+        var server = new DeviceFact("server") { IsWhole = true, Name = "server", Interfaces = [new("eth0") { Mac = mac }, new("br0") { Mac = mac, Addresses = [new(IPAddress.Parse("192.0.2.1"), Assignment.Static)] }] };
+        List<Guid> before = [];
+        for (var i = 0; i < 2; i++)
+        {
+            await ApplyAsync(inventory, Of(server));
+            await ApplyAsync(firewall, Of(Seen(1)));
+            var interfaces = (await DevicesAsync()).Single().Interfaces.OrderBy(x => x.Name).ToList();
+            Assert.Equal(["br0", "eth0"], interfaces.Select(x => x.Name));
+            Assert.Equal([1, 0], interfaces.Select(x => x.Addresses.Count));
+            Assert.True(i == 0 || before.SequenceEqual(interfaces.Select(x => x.Id)));
+            before = [.. interfaces.Select(x => x.Id)];
+        }
+    }
+
+    [Fact]
+    public async Task Phones_with_made_up_addresses_are_listed_apart()
+    {
+        var firewall = await SourceAsync("firewall");
+        var phone = new DeviceFact("mac/x") { Name = "some-phone", Interfaces = [new(null) { Mac = MacAddress.Parse("02:00:00:00:00:01") }] };
+        await ApplyAsync(firewall, Of(phone, Seen(1)));
+        var browser = await _app.SignedInAsync(Role.Operator);
+        var html = await browser.GetStringAsync("/devices", Ct);
+        Assert.Contains("host-1", html);
+        Assert.DoesNotContain("some-phone", html);
+        Assert.Contains("some-phone", await browser.GetStringAsync("/devices?transient=true", Ct));
+        Assert.Contains("some-phone", await browser.GetStringAsync("/devices?q=some", Ct));
+
+        // Somebody knows whose it is: then it belongs in the list.
+        var id = (await DevicesAsync()).Single(d => d.Name == "some-phone").Id;
+        await browser.SubmitAsync($"/devices/{id}/edit", new() { ["Input.Name"] = "My phone" });
+        await ApplyAsync(firewall, Of(phone, Seen(1)));
+        Assert.Contains("My phone", await browser.GetStringAsync("/devices", Ct));
+    }
+
+    [Fact]
+    public async Task An_ssh_source_shows_its_public_key_to_admins_only()
+    {
+        var admin = await _app.SignedInAsync(Role.Admin);
+        var created = await admin.SubmitAsync("/sources/new/PfSense", new() { ["Input.Name"] = "fw", ["Input.Address"] = "fw.example.com", ["Input.IntervalMinutes"] = "15", ["Input.Fields[user]"] = "nexus" });
+        var url = created.Headers.Location!.ToString();
+        var line = Regex.Match(WebUtility.HtmlDecode(await admin.GetStringAsync(url, Ct)), "ssh-rsa [^ ]+ sockless-nexus").Value;
+        Assert.NotEmpty(line);
+        await admin.SubmitAsync(url + "/edit", new() { ["Input.Name"] = "firewall", ["Input.Address"] = "fw.example.com", ["Input.IntervalMinutes"] = "5", ["Input.Fields[user]"] = "nexus" });
+        Assert.Contains(line, WebUtility.HtmlDecode(await admin.GetStringAsync(url, Ct))); // saving again keeps the key
+        Assert.DoesNotContain("ssh-rsa", await (await _app.SignedInAsync(Role.Operator)).GetStringAsync(url, Ct));
+    }
+
+    [Fact]
     public async Task A_sighting_is_only_missing_after_a_week()
     {
         var source = await SourceAsync("firewall");

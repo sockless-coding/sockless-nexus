@@ -8,10 +8,11 @@ Last updated: 2026-12-27. Read this first when picking the work up again, and up
 - Phase 0: first setup, sign-in with optional two-factor, three roles, users, audit log, the shell from the guideline, the container with Compose, and CI
 - Phase 1: devices, interfaces, networks and locations by hand, CSV import and export
 - Phase 2: sources, collection, matching, review list, merge and split, and Proxmox
+- Phase 3: pfSense over SSH, network pages with free addresses and conflicts, manufacturer names, phones listed apart
 
 ## Next
 
-1. Phase 3: pfSense, reading
+1. Phase 4: switches and access points, reading
 2. Before Phase 3 and 4: the open questions at the end of the plan about `sudo` on pfSense and UniFi switches
 
 ## Not proven yet
@@ -19,7 +20,7 @@ Last updated: 2026-12-27. Read this first when picking the work up again, and up
 - Nexus behind Sockless Gate, with TLS and a hostname of its own
 - Nothing was tried against a real device. "What each source gives" in the plan comes from documentation, and for UniFi from the published schema for Network 10.1.68
 - Proxmox: the collector has only seen the fake in `dev/Sockless.Nexus.Fakes`
-- pfSense: running scripts over SSH without installing anything, what the `nexus` user can read without `sudo`, and the undo timer
+- pfSense: the scripts run against its real PHP code in a container, but never on a real firewall. Open: `sudo` there, what can be read without it, and the undo timer
 - Juniper: that older EX switches announce confirmed commits over NETCONF, their VLAN syntax, and whether SSH.NET can connect to them
 - TP-Link Easy Smart: that they really have no SNMP or LLDP. No source says either way
 - OPNsense: the path for Kea leases, and whether its API can undo a change by itself

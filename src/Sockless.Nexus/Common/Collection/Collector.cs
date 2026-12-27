@@ -13,6 +13,9 @@ public interface ICollector
     string[] Steps { get; }
     SourceField[] Fields { get; }
 
+    /// <summary>Nexus makes a key pair for it, and shows the public half.</summary>
+    bool UsesSshKey => false;
+
     /// <summary>The address in the form it is stored in, or null when it makes no sense.</summary>
     string? ParseAddress(string text);
 

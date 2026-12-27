@@ -1,6 +1,6 @@
 # Sockless Nexus: plan
 
-Status: 2026-12-27. Phases 0 to 2 are built.
+Status: 2026-12-27. Phases 0 to 3 are built.
 
 Read [STATUS.md](STATUS.md) first when picking the work up. This file holds the design and the phases.
 
@@ -340,14 +340,23 @@ Port the sign-in, layout and secret handling from Gate instead of designing them
 
 ### Phase 3: pfSense, reading
 
-- [ ] SSH connection: key pair, pinned host key, time limits, fixed scripts with data on standard input. A pfSense VM for tests
-- [ ] Interfaces, VLANs, leases (ISC and Kea), reservations and ARP into networks and addresses
-- [ ] Network page: used, reserved and free addresses, and conflicts (one address, two MACs)
-- [ ] Manufacturer names from the IEEE list, shipped with the app; randomised MACs listed apart
+- [x] SSH connection: key pair, pinned host key, time limits, fixed scripts with data on standard input. For tests, pfSense's own PHP code in a container
+- [x] Interfaces, VLANs, leases (ISC and Kea), reservations and ARP into networks and addresses
+- [x] Network page: used, reserved and free addresses, and conflicts (one address, two MACs)
+- [x] Manufacturer names from the IEEE list, shipped with the app; randomised MACs listed apart
 
 The facts are described for "a firewall", not for pfSense, so OPNsense fits in later.
 
 **Done when:** a VM known from Proxmox and pfSense is one device, and a phone with changing MACs doesn't fill the inventory.
+
+**Status: done, but never on a real pfSense.** Notes:
+
+- `dev/fake-pfsense` runs pfSense's real PHP code (2.7.2 and a development version from December 2026) in a Linux container, behind real SSH. Only what FreeBSD provides is replaced: the PHP module and `arp`. So the functions and their answers are proven, and these are not: the shell and `sudo` of a real installation, and how it stores the key of a user.
+- The script goes over standard input as one line of base64, and the values as JSON on the next line. The command never changes.
+- It always runs as root, through `sudo` when the user isn't root. Whether reading would work without is not known.
+- Leases come from pfSense's own function, which knows both ISC and Kea. The socket of Kea has moved between versions.
+- Interfaces that share a MAC (VLANs, bridges) are told apart by name. An address goes to the interface where a source that knows the device puts it.
+- The manufacturer list is updated with `dev/manufacturers/update.py`.
 
 ### Phase 4: Switches and access points, reading
 

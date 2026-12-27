@@ -58,6 +58,8 @@ public sealed class EditSourceModel(NexusDbContext db, IEnumerable<ICollector> c
             else
                 fields[field.Name] = value;
         }
+        if (Collector.UsesSshKey)
+            fields[SshKey.Field] = stored.GetValueOrDefault(SshKey.Field) ?? SshKey.Create();
         if (!ModelState.IsValid)
             return Page();
 

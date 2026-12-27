@@ -1,6 +1,6 @@
 namespace Sockless.Nexus.Domain;
 
-public enum SourceKind { Proxmox }
+public enum SourceKind { Proxmox, PfSense }
 
 /// <summary>A system that Nexus reads.</summary>
 public sealed class Source
@@ -30,6 +30,7 @@ public sealed class Source
     public static int Rank(SourceKind kind) => kind switch
     {
         SourceKind.Proxmox => 1,
+        SourceKind.PfSense => 5,
         _ => 9,
     };
 }

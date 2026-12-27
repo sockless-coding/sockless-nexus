@@ -10,12 +10,13 @@ namespace Sockless.Nexus.Features.Sources;
 
 /// <summary>State and history of a source. Operators may start a run; the other handlers check for more.</summary>
 [Authorize(Capabilities.RunCollections)]
-public sealed class GetSourceModel(NexusDbContext db, CollectionRunner runner, ILogger<GetSourceModel> logger) : PageModel
+public sealed class GetSourceModel(NexusDbContext db, CollectionRunner runner, SecretVault vault, ILogger<GetSourceModel> logger) : PageModel
 {
     [BindProperty(SupportsGet = true)] public Guid Id { get; set; }
 
     public SourceState State { get; private set; } = null!;
     public string Label => runner.For(State.Source.Kind).Label;
+    public string? PublicKey => User.Can(Capabilities.ManageSources) && vault.Reveal(State.Source.Fields).GetValueOrDefault(SshKey.Field) is { } key ? SshKey.PublicLine(key) : null;
     public List<CollectionRun> Runs { get; private set; } = [];
     public Snapshot? Tested { get; private set; }
     public string? TestError { get; private set; }

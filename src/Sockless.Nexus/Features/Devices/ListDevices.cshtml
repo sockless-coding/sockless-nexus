@@ -23,6 +23,8 @@
     </div>
     <button class="btn" type="submit">Search</button>
 </form>
+@if (Model.Transient) { <p class="callout">These use an address that they made up, as phones do. It can change, so one phone may be here more than once. <a href="/devices">Show the other devices</a></p> }
+else if (Model.Transients > 0 && !Model.IsFiltered) { <p class="secondary">@Model.Transients @(Model.Transients == 1 ? "device uses" : "devices use") a made-up address, as phones do. <a href="/devices?transient=true">Show them</a></p> }
 @if (Model.Rows.Count == 0)
 {
     <section class="card empty">
@@ -39,7 +41,7 @@
         @foreach (var device in Model.Rows)
         {
             <tr>
-                <td><a href="/devices/@device.Id">@device.Name</a>@if (device.Tags.Count > 0) { <div class="tags">@foreach (var tag in device.Tags) { <span class="badge">@tag</span> }</div> }</td>
+                <td><a href="/devices/@device.Id">@device.Name</a><div class="secondary small">@(device.Manufacturer ?? device.Interfaces.Select(i => Manufacturers.Find(i.Mac)).FirstOrDefault(m => m is not null))</div>@if (device.Tags.Count > 0) { <div class="tags">@foreach (var tag in device.Tags) { <span class="badge">@tag</span> }</div> }</td>
                 <td>@device.Kind.Label()</td>
                 <td class="mono">@string.Join(", ", device.Interfaces.SelectMany(i => i.Addresses).Select(a => a.Ip).Distinct().OrderBy(Network.SortKey).Take(3))</td>
                 <td>@Model.Tree.Path(device.LocationId)</td>
