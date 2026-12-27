@@ -19,7 +19,7 @@ partial class NexusDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261227103039_ChangesWithoutUndo";
+    public override string LastMigrationId => "20261227103931_Racks";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -128,6 +128,49 @@ partial class NexusDbContextModelSnapshot : ModelSnapshot
                 b.HasIndex("At");
 
                 b.ToTable("Audit");
+            });
+
+        modelBuilder.Entity("Sockless.Nexus.Domain.Cable", b =>
+            {
+                b.Property<Guid>("Id")
+                    .HasColumnType("uuid");
+
+                b.Property<Guid>("FromId")
+                    .HasColumnType("uuid");
+
+                b.Property<Guid?>("FromInterfaceId")
+                    .HasColumnType("uuid");
+
+                b.Property<string>("Kind")
+                    .IsRequired()
+                    .HasColumnType("text");
+
+                b.Property<string>("Label")
+                    .HasColumnType("text");
+
+                b.Property<string>("Notes")
+                    .HasColumnType("text");
+
+                b.Property<string>("Socket")
+                    .HasColumnType("text");
+
+                b.Property<Guid>("ToId")
+                    .HasColumnType("uuid");
+
+                b.Property<Guid?>("ToInterfaceId")
+                    .HasColumnType("uuid");
+
+                b.HasKey("Id");
+
+                b.HasIndex("FromId");
+
+                b.HasIndex("FromInterfaceId");
+
+                b.HasIndex("ToId");
+
+                b.HasIndex("ToInterfaceId");
+
+                b.ToTable("Cables");
             });
 
         modelBuilder.Entity("Sockless.Nexus.Domain.Change", b =>
@@ -612,6 +655,71 @@ partial class NexusDbContextModelSnapshot : ModelSnapshot
                 b.ToTable("Protections");
             });
 
+        modelBuilder.Entity("Sockless.Nexus.Domain.Rack", b =>
+            {
+                b.Property<Guid>("Id")
+                    .HasColumnType("uuid");
+
+                b.Property<bool>("CountsFromTop")
+                    .HasColumnType("boolean");
+
+                b.Property<int>("Height")
+                    .HasColumnType("integer");
+
+                b.Property<Guid?>("LocationId")
+                    .HasColumnType("uuid");
+
+                b.Property<string>("Name")
+                    .IsRequired()
+                    .HasColumnType("text");
+
+                b.Property<string>("Notes")
+                    .HasColumnType("text");
+
+                b.HasKey("Id");
+
+                b.HasIndex("LocationId");
+
+                b.ToTable("Racks");
+            });
+
+        modelBuilder.Entity("Sockless.Nexus.Domain.RackItem", b =>
+            {
+                b.Property<Guid>("Id")
+                    .HasColumnType("uuid");
+
+                b.Property<Guid?>("DeviceId")
+                    .HasColumnType("uuid");
+
+                b.Property<string>("Face")
+                    .IsRequired()
+                    .HasColumnType("text");
+
+                b.Property<int>("Height")
+                    .HasColumnType("integer");
+
+                b.Property<bool>("IsHalfDepth")
+                    .HasColumnType("boolean");
+
+                b.Property<string>("Label")
+                    .HasColumnType("text");
+
+                b.Property<Guid>("RackId")
+                    .HasColumnType("uuid");
+
+                b.Property<int>("Unit")
+                    .HasColumnType("integer");
+
+                b.HasKey("Id");
+
+                b.HasIndex("DeviceId")
+                    .IsUnique();
+
+                b.HasIndex("RackId");
+
+                b.ToTable("RackItem");
+            });
+
         modelBuilder.Entity("Sockless.Nexus.Domain.Source", b =>
             {
                 b.Property<Guid>("Id")
@@ -722,6 +830,31 @@ partial class NexusDbContextModelSnapshot : ModelSnapshot
                     .HasForeignKey("UserId")
                     .OnDelete(DeleteBehavior.Cascade)
                     .IsRequired();
+            });
+
+        modelBuilder.Entity("Sockless.Nexus.Domain.Cable", b =>
+            {
+                b.HasOne("Sockless.Nexus.Domain.Device", null)
+                    .WithMany()
+                    .HasForeignKey("FromId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
+
+                b.HasOne("Sockless.Nexus.Domain.NetworkInterface", null)
+                    .WithMany()
+                    .HasForeignKey("FromInterfaceId")
+                    .OnDelete(DeleteBehavior.SetNull);
+
+                b.HasOne("Sockless.Nexus.Domain.Device", null)
+                    .WithMany()
+                    .HasForeignKey("ToId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
+
+                b.HasOne("Sockless.Nexus.Domain.NetworkInterface", null)
+                    .WithMany()
+                    .HasForeignKey("ToInterfaceId")
+                    .OnDelete(DeleteBehavior.SetNull);
             });
 
         modelBuilder.Entity("Sockless.Nexus.Domain.Change", b =>
@@ -844,6 +977,28 @@ partial class NexusDbContextModelSnapshot : ModelSnapshot
                     .OnDelete(DeleteBehavior.Cascade);
             });
 
+        modelBuilder.Entity("Sockless.Nexus.Domain.Rack", b =>
+            {
+                b.HasOne("Sockless.Nexus.Domain.Location", null)
+                    .WithMany()
+                    .HasForeignKey("LocationId")
+                    .OnDelete(DeleteBehavior.Restrict);
+            });
+
+        modelBuilder.Entity("Sockless.Nexus.Domain.RackItem", b =>
+            {
+                b.HasOne("Sockless.Nexus.Domain.Device", null)
+                    .WithMany()
+                    .HasForeignKey("DeviceId")
+                    .OnDelete(DeleteBehavior.Cascade);
+
+                b.HasOne("Sockless.Nexus.Domain.Rack", null)
+                    .WithMany("Items")
+                    .HasForeignKey("RackId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
+            });
+
         modelBuilder.Entity("Sockless.Nexus.Domain.SourceRecord", b =>
             {
                 b.HasOne("Sockless.Nexus.Domain.Device", null)
@@ -866,6 +1021,11 @@ partial class NexusDbContextModelSnapshot : ModelSnapshot
         modelBuilder.Entity("Sockless.Nexus.Domain.NetworkInterface", b =>
             {
                 b.Navigation("Addresses");
+            });
+
+        modelBuilder.Entity("Sockless.Nexus.Domain.Rack", b =>
+            {
+                b.Navigation("Items");
             });
 #pragma warning restore 612, 618
     }

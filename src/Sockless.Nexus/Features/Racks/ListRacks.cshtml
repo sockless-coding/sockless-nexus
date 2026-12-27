@@ -1,0 +1,19 @@
+@page "/racks"
+@model ListRacksModel
+@using Sockless.Nexus.Features.Racks
+@{ ViewData["Title"] = "Racks"; ViewData["Section"] = "Racks"; }
+<div class="page-header">
+    <div><h1>Racks</h1><p>What is mounted where.</p></div>
+    @if (User.Can(Capabilities.EditInventory)) { <a class="btn" href="/racks/new"><svg class="icon" aria-hidden="true"><use href="/icons.svg#plus"/></svg>Add rack</a> }
+</div>
+@if (Model.Rows.Count == 0)
+{
+    <section class="card empty"><svg class="icon" aria-hidden="true"><use href="/icons.svg#queue-list"/></svg><p>No racks yet</p><p>Add one to draw what is in it.</p></section>
+    return;
+}
+<div class="table-card">
+    <table>
+        <thead><tr><th>Name</th><th>Location</th><th>Height</th><th>In use</th></tr></thead>
+        <tbody>@foreach (var (rack, location) in Model.Rows) { <tr><td><a href="/racks/@rack.Id">@rack.Name</a></td><td>@(location ?? "–")</td><td class="mono">@rack.Height U</td><td class="mono">@rack.Used U</td></tr> }</tbody>
+    </table>
+</div>

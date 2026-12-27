@@ -40,7 +40,8 @@ public static partial class Labels
         DeviceKind.Camera => "video-camera",
         DeviceKind.Storage => "circle-stack",
         DeviceKind.Ups => "battery-100",
-        DeviceKind.PatchPanel => "squares-2x2",
+        DeviceKind.PatchPanel or DeviceKind.WallOutlet => "squares-2x2",
+        DeviceKind.PowerStrip => "battery-100",
         _ => "cpu-chip",
     };
 

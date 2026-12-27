@@ -440,11 +440,20 @@ Juniper has the best undo, but a mistake there is felt by everyone. So the machi
 ### Phase 8: Racks
 
 - [ ] Guideline first: add rack and floor map components to `sockless-guidelines` (see [below](#design-guideline-work))
-- [ ] Racks and items: position, height, front and back, half depth, 0U. Overlaps are refused by the server
-- [ ] Elevation drawing, front and back, with status; move by dragging or by form
-- [ ] Patch panels, cables and power (device → outlet → UPS), printable rack sheet and labels with QR codes
+- [x] Racks and items: position, height, front and back, half depth, 0U. Overlaps are refused by the server
+- [x] Elevation drawing, front and back, with status; move by dragging or by form
+- [x] Patch panels, cables and power (device → outlet → UPS), printable rack sheet and labels with QR codes
 
 **Done when:** the real rack is in it, and everything also works with only a keyboard.
+
+**Status: built; the real rack still has to be entered.** Notes:
+
+- The guideline components are written, but not merged in `sockless-guidelines` yet. That is why the first box is open.
+- Something is mounted in a rack once. Unit 0 means beside the units, for example a vertical power strip. Two half-depth items can share a unit, one in front and one at the back.
+- Items don't have to be devices: a shelf or a blank panel is only a name.
+- Patch panels, wall outlets and power strips are devices of their own kind, entered by hand. A cable goes from one port or socket to another, and Nexus follows it through panels and outlets to what is at the end.
+- Entered cables don't feed the topology or the protected paths yet. Those use what was collected and what was entered as "plugged in at".
+- The QR code on a label holds the address of the device in Nexus, so it stops working when that address changes.
 
 ### Phase 9: Floor maps
 

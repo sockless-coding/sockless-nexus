@@ -1,0 +1,12 @@
+@page "/labels"
+@model ShowLabelsModel
+@using Sockless.Nexus.Features.Racks
+@{ ViewData["Title"] = "Labels"; ViewData["Section"] = "Racks"; }
+<div class="page-header"><div><h1>Labels</h1><p>Print this page. Scanning a code opens the device in Nexus.</p></div></div>
+<ul class="labels">
+    @foreach (var label in Model.Labels)
+    {
+        <li><svg class="qr" viewBox="0 0 @label.Size @label.Size" role="img" aria-label="Code for @label.Device.Name" shape-rendering="crispEdges"><rect width="100%" height="100%" /><path d="@label.Path" /></svg>
+            <div><strong>@label.Device.Name</strong><span>@label.Device.Model</span><span class="mono">@label.Device.SerialNumber</span></div></li>
+    }
+</ul>

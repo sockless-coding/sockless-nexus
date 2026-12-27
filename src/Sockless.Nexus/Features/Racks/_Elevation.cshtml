@@ -1,0 +1,47 @@
+@model (ShowRackModel Page, RackFace Face)
+@using Sockless.Nexus.Features.Racks
+@{
+    const int U = 24, Side = 24, Wide = 248;
+    var rack = Model.Page.Rack;
+    var canEdit = User.Can(Capabilities.EditInventory);
+    int Row(RackItem item) => rack.CountsFromTop ? item.Unit - 1 : rack.Height - item.Last;
+    string Cut(string text, int most) => text.Length <= most ? text : text[..(most - 1)] + "…";
+    var other = Model.Face == RackFace.Front ? "rear" : "front";
+}
+<figure>
+    <figcaption>@Model.Face.Label()</figcaption>
+    <svg class="rack-view" width="@(Wide + 2 * Side)" height="@(rack.Height * U + 2)" data-units="@rack.Height" data-from-top="@(rack.CountsFromTop ? "true" : "false")" data-face="@Model.Face" role="group" aria-label="@rack.Name, @Model.Face.Label().ToLowerInvariant()">
+        <rect class="rack-frame" x="@Side" y="1" width="@Wide" height="@(rack.Height * U)" />
+        @for (var row = 0; row < rack.Height; row++)
+        {
+            var unit = rack.CountsFromTop ? row + 1 : rack.Height - row;
+            <g aria-hidden="true"><text class="rack-number" x="@(Side - 6)" y="@(row * U + 17)" text-anchor="end">@unit</text>
+            <text class="rack-number" x="@(Side + Wide + 6)" y="@(row * U + 17)">@unit</text></g>
+            if (row > 0) { <line class="rack-line" x1="@Side" x2="@(Side + Wide)" y1="@(row * U + 1)" y2="@(row * U + 1)" /> }
+        }
+        @foreach (var item in Model.Page.Items.Where(i => i.Unit > 0 && (i.Face == Model.Face || !i.IsHalfDepth)))
+        {
+            var (name, device, isHere) = (Model.Page.NameOf(item), Model.Page.DeviceOf(item), item.Face == Model.Face);
+            var (y, height) = (Row(item) * U + 2, item.Height * U - 2);
+            var words = string.Join(" ", new[] { device?.Status == DeviceStatus.Missing ? "missing" : null, isHere ? null : other, item.IsHalfDepth ? "½" : null }.OfType<string>());
+            var units = item.Height == 1 ? $"unit {item.Unit}" : $"units {item.Unit} to {item.Last}";
+            if (isHere)
+            {
+                <a class="rack-item @(device is null ? "blank" : "")" href="@(device is not null ? $"/devices/{device.Id}" : canEdit ? $"/racks/{rack.Id}/items/{item.Id}" : $"/racks/{rack.Id}")" data-item="@item.Id" data-unit="@item.Unit" data-height="@item.Height" data-half="@(item.IsHalfDepth ? "true" : "false")" aria-label="@name, @units@(words == "" ? "" : ", " + words.Replace("½", "half depth"))">
+                    <title>@name, @units</title>
+                    <rect x="@(Side + 1)" y="@y" width="@(Wide - 2)" height="@height" />
+                    <text x="@(Side + 8)" y="@(y + height / 2 + 5)">@Cut(name, words.Length > 3 ? 22 : 30)</text>
+                    <text class="rack-word" x="@(Side + Wide - 8)" y="@(y + height / 2 + 4)" text-anchor="end">@words</text>
+                </a>
+            }
+            else
+            {
+                <g class="rack-item other" aria-hidden="true">
+                    <rect x="@(Side + 1)" y="@y" width="@(Wide - 2)" height="@height" />
+                    <text x="@(Side + 8)" y="@(y + height / 2 + 5)">@Cut(name, 22)</text>
+                    <text class="rack-word" x="@(Side + Wide - 8)" y="@(y + height / 2 + 4)" text-anchor="end">@words</text>
+                </g>
+            }
+        }
+    </svg>
+</figure>

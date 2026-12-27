@@ -177,3 +177,22 @@ tr:target { background: color-mix(in srgb, var(--sl-accent) 10%, transparent); }
 .topology summary, .topology .leaf { display: flex; flex-wrap: wrap; align-items: center; gap: 0 var(--sl-space-sm); } .topology .leaf { padding-left: 1.25rem; }
 .topology .icon { width: 1rem; height: 1rem; color: var(--sl-text-secondary); }
 del { color: var(--sl-danger); } ins { color: var(--sl-success); text-decoration: none; } ins::before { content: '+ '; }
+.plain { margin: 0; padding: 0; list-style: none; } .plain li + li { margin-top: var(--sl-space-xs); }
+.racks { display: flex; flex-wrap: wrap; gap: var(--sl-space-lg); } .racks figure { margin: 0; max-width: 100%; overflow-x: auto; } .racks figcaption { margin-bottom: var(--sl-space-xs); color: var(--sl-text-secondary); }
+.rack-view { display: block; font: 0.8125rem var(--sl-font-body); user-select: none; } .rack-view text { fill: var(--sl-text); }
+.rack-frame { fill: var(--sl-surface); stroke: var(--sl-border); } .rack-line { stroke: var(--sl-border); stroke-opacity: 0.4; }
+.rack-view .rack-number { font: 0.6875rem var(--sl-font-mono); fill: var(--sl-text-secondary); } .rack-view .rack-word { font-size: 0.6875rem; fill: var(--sl-text-secondary); }
+.rack-item rect { fill: var(--sl-raised); stroke: var(--sl-border); } .rack-item.blank rect { stroke-dasharray: 6 4; } .rack-item.other rect { stroke-dasharray: 2 3; fill: var(--sl-surface); }
+a.rack-item { outline: none; } a.rack-item:hover rect, a.rack-item:focus-visible rect { stroke: var(--sl-accent); stroke-width: 2; }
+.rack-target { pointer-events: none; } .rack-target rect { fill: var(--sl-surface); fill-opacity: 0.85; stroke: var(--sl-accent); stroke-width: 2; } .rack-target.taken rect { stroke: var(--sl-danger); stroke-dasharray: 6 4; }
+.labels { display: grid; grid-template-columns: repeat(auto-fill, minmax(18rem, 1fr)); gap: var(--sl-space-md); padding: 0; list-style: none; }
+.labels li { display: flex; align-items: center; gap: var(--sl-space-md); padding: var(--sl-space-sm); border: 1px solid var(--sl-border); border-radius: var(--sl-radius-sm); break-inside: avoid; } .labels .qr { width: 6rem; height: 6rem; flex: none; border-radius: 0; }
+.labels strong, .labels span { display: block; overflow-wrap: anywhere; }
+
+/* On paper: black on white, without what only works on a screen. The tokens change, so that everything follows. */
+@media print {
+  :root { --sl-bg: #fff; --sl-surface: #fff; --sl-card: #fff; --sl-raised: #fff; --sl-text: #000; --sl-text-heading: #000; --sl-text-secondary: #333; --sl-accent: #000; --sl-border: #888; }
+  .shell { display: block; height: auto; overflow: visible; } .column, .content { overflow: visible; padding: 0; }
+  .sidebar, .topbar, .skip-link, .breadcrumbs, .btn, .confirm, .no-print { display: none; }
+  .qr rect { fill: #fff; } .qr path { fill: #000; } .racks { break-inside: avoid; }
+}
