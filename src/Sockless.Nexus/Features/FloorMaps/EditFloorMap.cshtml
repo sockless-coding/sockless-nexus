@@ -1,0 +1,18 @@
+@page "/maps/{id:guid}/edit"
+@model EditFloorMapModel
+@using Sockless.Nexus.Features.FloorMaps
+@{ var isNew = Model.Id is null; ViewData["Title"] = isNew ? "Add floor map" : "Edit floor map"; ViewData["Section"] = "Floor maps"; }
+<p class="breadcrumbs"><a href="/maps">Floor maps</a> / @if (!isNew) { <a href="/maps/@Model.Id">@Model.Input.Name</a><text> / Edit</text> } else { <text>New</text> }</p>
+<div class="page-header"><div><h1>@ViewData["Title"]</h1></div></div>
+<form method="post" enctype="multipart/form-data" class="form">
+    <partial name="/Common/Layout/_Errors.cshtml" />
+    <section class="card stack">
+        <div class="field"><label asp-for="Input.Name">Name</label><input asp-for="Input.Name" type="text" autocomplete="off"><field-error for="Input.Name" /></div>
+        <div class="field"><label asp-for="Input.LocationId">Location</label><select asp-for="Input.LocationId"><option value="">None</option>@foreach (var node in Model.Locations) { <option value="@node.Location.Id" selected="@(node.Location.Id == Model.Input.LocationId)">@node.Path</option> }</select></div>
+        <div class="field"><label for="image">@(isNew ? "Picture" : "Another picture")</label><input id="image" name="image" type="file" accept="image/png,image/jpeg,image/webp" aria-describedby="image-help">
+            <p class="secondary small" id="image-help">PNG, JPEG or WebP, at most 15 MB. @(isNew ? "A drawing works better than a photo." : "Leave it empty to keep the one there is. Pins stay where they are on the picture, so use the same cut-out.")</p>
+            @if (ViewData.ModelState.HasError("image")) { <p class="field-error">@ViewData.ModelState["image"]!.Errors[0].ErrorMessage</p> }</div>
+    </section>
+    <div class="actions"><button class="btn primary" type="submit">Save map</button><a class="btn" href="/maps/@Model.Id">Cancel</a></div>
+</form>
+@if (!isNew) { <partial name="/Common/Layout/_Delete.cshtml" model="Model.Input.Name" /> }

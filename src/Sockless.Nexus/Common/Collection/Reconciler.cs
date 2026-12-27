@@ -142,12 +142,15 @@ public sealed class Reconciler(NexusDbContext db)
         db.Devices.Remove(from);
     }
 
-    /// <summary>In the rack and on cables. A device is in one place only, so the place of the one that stays wins.</summary>
+    /// <summary>In the rack, on a map and on cables. A device is in one place only, so the place of the one that stays wins.</summary>
     private void MovePlaces(Guid from, Guid to)
     {
         var places = db.Set<RackItem>().Where(i => i.DeviceId == from || i.DeviceId == to).ToList();
         if (places.Find(i => i.DeviceId == from) is { } place && !places.Exists(i => i.DeviceId == to))
             place.DeviceId = to;
+        var pins = db.Pins.Where(p => p.DeviceId == from || p.DeviceId == to).ToList();
+        if (pins.Find(p => p.DeviceId == from) is { } pin && !pins.Exists(p => p.DeviceId == to))
+            pin.DeviceId = to;
         foreach (var cable in db.Cables.Where(c => c.FromId == from || c.ToId == from).ToList())
         {
             (cable.FromId, cable.ToId) = (cable.FromId == from ? to : cable.FromId, cable.ToId == from ? to : cable.ToId);

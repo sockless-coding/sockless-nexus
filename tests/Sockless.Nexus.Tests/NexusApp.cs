@@ -89,6 +89,8 @@ public static partial class BrowserExtensions
     {
         var ct = TestContext.Current.CancellationToken;
         var html = await browser.GetStringAsync(url, ct);
+        // A form with an address of its own only gets a token when it asks for one. In a browser it would fail.
+        Assert.Equal(PostPattern().Count(html), TokenPattern().Count(html));
         fields = new(fields) { ["__RequestVerificationToken"] = TokenPattern().Match(html).Groups[1].Value };
         return await browser.PostAsync(url + query, new FormUrlEncodedContent(fields), ct);
     }
@@ -98,4 +100,7 @@ public static partial class BrowserExtensions
 
     [GeneratedRegex("""name="__RequestVerificationToken" type="hidden" value="([^"]+)""")]
     private static partial Regex TokenPattern();
+
+    [GeneratedRegex("<form[^>]*method=\"post\"")]
+    private static partial Regex PostPattern();
 }

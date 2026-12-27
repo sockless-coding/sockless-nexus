@@ -1,0 +1,36 @@
+@page "/maps"
+@model ListFloorMapsModel
+@using Sockless.Nexus.Features.FloorMaps
+@{ ViewData["Title"] = "Floor maps"; ViewData["Section"] = "Floor maps"; }
+<div class="page-header">
+    <div><h1>Floor maps</h1><p>Where everything is.</p></div>
+    @if (User.Can(Capabilities.EditInventory)) { <a class="btn" href="/maps/new"><svg class="icon" aria-hidden="true"><use href="/icons.svg#plus"/></svg>Add floor map</a> }
+</div>
+@if (Model.Maps.Count == 0)
+{
+    <section class="card empty"><svg class="icon" aria-hidden="true"><use href="/icons.svg#map"/></svg><p>No floor maps yet</p><p>Add a drawing of a floor to put devices, racks and wall outlets on it.</p></section>
+    return;
+}
+<div class="table-card">
+    <table>
+        <thead><tr><th>Name</th><th>Location</th><th>Pins</th></tr></thead>
+        <tbody>@foreach (var (map, location) in Model.Maps) { <tr><td><a href="/maps/@map.Id">@map.Name</a></td><td>@(location ?? "–")</td><td class="mono">@map.Pins.Count</td></tr> }</tbody>
+    </table>
+</div>
+@foreach (var group in Model.Things.GroupBy(t => t.Map is not null).OrderBy(g => g.Key))
+{
+    <details class="card" open="@(!group.Key)">
+        <summary>@(group.Key ? "On a map" : "Not on a map") (@group.Count())</summary>
+        <table>
+            <thead><tr><th>What</th><th>Kind</th><th>Location</th><th>Rack</th>@if (group.Key) { <th>Map</th> }</tr></thead>
+            <tbody>
+            @foreach (var thing in group)
+            {
+                <tr><td><a href="@thing.Url">@thing.Name</a></td><td>@thing.Kind</td><td>@(thing.Location ?? "–")</td>
+                    <td>@if (thing.Rack is { } rack) { <a href="/racks/@rack.Id">@rack.Name</a> } else { @("–") }</td>
+                    @if (thing.Pin is { } pin) { <td><a href="/maps/@thing.Map!.Id?pin=@pin.Id" aria-label="Show @thing.Name on @thing.Map.Name">@thing.Map.Name</a></td> }</tr>
+            }
+            </tbody>
+        </table>
+    </details>
+}

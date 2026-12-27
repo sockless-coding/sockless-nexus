@@ -25,6 +25,9 @@ public sealed class NexusDbContext(DbContextOptions<NexusDbContext> options) : I
     public DbSet<Protection> Protections => Set<Protection>();
     public DbSet<Rack> Racks => Set<Rack>();
     public DbSet<Cable> Cables => Set<Cable>();
+    public DbSet<FloorMap> FloorMaps => Set<FloorMap>();
+    public DbSet<FloorImage> FloorImages => Set<FloorImage>();
+    public DbSet<MapPin> Pins => Set<MapPin>();
     public DbSet<Change> Changes => Set<Change>();
     public DbSet<Distinction> Distinctions => Set<Distinction>();
 
@@ -135,6 +138,25 @@ public sealed class NexusDbContext(DbContextOptions<NexusDbContext> options) : I
             // A source may drop a port. The cable is still there.
             e.HasOne<NetworkInterface>().WithMany().HasForeignKey(c => c.FromInterfaceId).OnDelete(DeleteBehavior.SetNull);
             e.HasOne<NetworkInterface>().WithMany().HasForeignKey(c => c.ToInterfaceId).OnDelete(DeleteBehavior.SetNull);
+        });
+        builder.Entity<FloorMap>(e =>
+        {
+            e.Property(m => m.Id).ValueGeneratedNever();
+            e.HasOne<Location>().WithMany().HasForeignKey(m => m.LocationId).OnDelete(DeleteBehavior.Restrict);
+            e.HasMany(m => m.Pins).WithOne().HasForeignKey(p => p.MapId).OnDelete(DeleteBehavior.Cascade);
+        });
+        builder.Entity<FloorImage>(e =>
+        {
+            e.HasKey(i => i.MapId);
+            e.HasOne<FloorMap>().WithOne().HasForeignKey<FloorImage>(i => i.MapId).OnDelete(DeleteBehavior.Cascade);
+        });
+        builder.Entity<MapPin>(e =>
+        {
+            e.Property(p => p.Id).ValueGeneratedNever();
+            e.HasIndex(p => p.DeviceId).IsUnique();
+            e.HasIndex(p => p.RackId).IsUnique();
+            e.HasOne<Device>().WithMany().HasForeignKey(p => p.DeviceId).OnDelete(DeleteBehavior.Cascade);
+            e.HasOne<Rack>().WithMany().HasForeignKey(p => p.RackId).OnDelete(DeleteBehavior.Cascade);
         });
         builder.Entity<Change>(e =>
         {

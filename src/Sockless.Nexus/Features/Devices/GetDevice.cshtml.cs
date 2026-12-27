@@ -53,6 +53,9 @@ public sealed partial class GetDeviceModel(NexusDbContext db, TopologyReader top
     public Cabling Cabling { get; private set; } = null!;
     public (Rack Rack, RackItem Item)? RackPlace { get; private set; }
 
+    /// <summary>On a map, itself or with its rack or host.</summary>
+    public (FloorMap Map, MapPin Pin)? MapPlace { get; private set; }
+
     /// <summary>What Nexus changed here lately.</summary>
     public List<Change> Changes { get; private set; } = [];
     public bool CanReserve { get; private set; }
@@ -83,6 +86,9 @@ public sealed partial class GetDeviceModel(NexusDbContext db, TopologyReader top
         Cabling = new(Topology.Devices, await db.Cables.AsNoTracking().ToListAsync(ct));
         if (await db.Racks.AsNoTracking().Include(r => r.Items).FirstOrDefaultAsync(r => r.Items.Any(i => i.DeviceId == Id), ct) is { } rack)
             RackPlace = (rack, rack.Items.First(i => i.DeviceId == Id));
+        var host = Topology.Topology.HostOf(Id);
+        var racks = await db.Racks.AsNoTracking().Include(r => r.Items).Where(r => r.Items.Any(i => i.DeviceId == host)).ToListAsync(ct);
+        MapPlace = new Places(await db.FloorMaps.AsNoTracking().Include(m => m.Pins).ToListAsync(ct), racks).Find(host);
         Changes = await db.Changes.AsNoTracking().Where(c => c.DeviceId == Id && c.Outcome != ChangeOutcome.Proposed).OrderByDescending(c => c.StartedAt).Take(5).ToListAsync(ct);
         if (User.Can(Capabilities.ChangeDevices))
         {

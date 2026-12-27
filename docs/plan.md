@@ -457,11 +457,19 @@ Juniper has the best undo, but a mistake there is felt by everyone. So the machi
 
 ### Phase 9: Floor maps
 
-- [ ] Upload a plan per floor, with the safety steps under Security
-- [ ] Place, move and remove pins for devices, racks and wall outlets; zoom and pan
-- [ ] Layers (network, wireless, power) and "show on map" from a device; a list of everything placed and not placed
+- [x] Upload a plan per floor, with the safety steps under Security
+- [x] Place, move and remove pins for devices, racks and wall outlets; zoom and pan
+- [x] Layers (network, wireless, power) and "show on map" from a device; a list of everything placed and not placed
 
 **Done when:** you can go from a device to its spot on the map, and from an outlet to its switch port.
+
+**Status: done.** Notes:
+
+- Pictures are stored in the database, so one backup has everything. Nexus writes them again as WebP, at most 4096 pixels wide or high, on white. What a photo says about where it was taken is not kept.
+- A device in a rack is where the rack is. Something is on one map only, or on none. A virtual machine is where its host is.
+- Pins are stored as a part of the image. Replacing the picture keeps them, so the new one needs the same cut-out.
+- An outlet leads to its switch port through the cables that were entered in phase 8.
+- Browsers don't store the pictures, like everything else in Nexus.
 
 ### Phase 10: Agent
 
