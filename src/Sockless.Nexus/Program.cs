@@ -14,6 +14,8 @@ using Sockless.Nexus.Common.DeviceChange;
 using Sockless.Nexus.Domain;
 using Sockless.Nexus.Features.Agents;
 using Sockless.Nexus.Features.Alerts;
+using Sockless.Nexus.Features.Api;
+using Sockless.Nexus.Features.Auth;
 using Sockless.Nexus.Integrations.Juniper;
 using Sockless.Nexus.Integrations.Notifications;
 using Sockless.Nexus.Integrations.PfSense;
@@ -26,7 +28,9 @@ if (args is ["healthcheck"])
 var builder = WebApplication.CreateBuilder(args);
 var services = builder.Services;
 
-services.AddOptions<NexusOptions>().BindConfiguration("Nexus").ValidateDataAnnotations().ValidateOnStart();
+services.AddOptions<NexusOptions>().BindConfiguration("Nexus").ValidateDataAnnotations()
+    .Validate(nexus => nexus.Oidc.IsValid, "Nexus__Oidc needs an https Authority, a ClientId, and at least one of AdminGroup, OperatorGroup and ViewerGroup.").ValidateOnStart();
+services.AddSingleton(TimeProvider.System);
 services.AddDbContext<NexusDbContext>((provider, db) =>
     db.UseNpgsql(provider.GetRequiredService<IConfiguration>().GetConnectionString("Nexus")));
 services.AddSingleton<DatabaseStartup>().AddHostedService(provider => provider.GetRequiredService<DatabaseStartup>());
@@ -53,8 +57,10 @@ services.AddDataProtection().SetApplicationName("sockless-nexus");
 services.AddOptions<KeyManagementOptions>().Configure<IOptions<NexusOptions>, ILoggerFactory>((keys, nexus, logs) =>
     keys.XmlRepository = new FileSystemXmlRepository(Directory.CreateDirectory(nexus.Value.KeysPath), logs));
 
-// Sign-in. Authorization below only looks at the role claim.
+// Sign-in: local accounts, and optionally an OpenID Connect provider. Authorization below only looks at the role claim.
 services.AddAuthentication(IdentityConstants.ApplicationScheme).AddIdentityCookies();
+services.AddOidc(builder.Configuration);
+services.AddScoped<ExternalAccounts>();
 services.AddIdentityCore<NexusUser>(identity =>
     {
         identity.Password.RequiredLength = 12;
@@ -78,6 +84,23 @@ services.ConfigureApplicationCookie(cookie =>
     cookie.ExpireTimeSpan = TimeSpan.FromHours(12);
     cookie.LoginPath = "/sign-in";
     cookie.AccessDeniedPath = "/access-denied";
+    cookie.Events.OnSigningIn = context =>
+    {
+        ExternalSession.Limit(context);
+        return Task.CompletedTask;
+    };
+    var checkStamp = cookie.Events.OnValidatePrincipal;
+    cookie.Events.OnValidatePrincipal = async context =>
+    {
+        if (!await ExternalSession.HasEndedAsync(context))
+            await checkStamp(context);
+    };
+});
+// Holds the provider's answer for the one redirect between its callback and /sign-in/external.
+services.Configure<CookieAuthenticationOptions>(IdentityConstants.ExternalScheme, cookie =>
+{
+    cookie.Cookie.Name = "sockless-nexus-external";
+    cookie.Cookie.SecurePolicy = secureCookies;
 });
 // Holds only "this user's password was right" while the second step is open.
 services.Configure<CookieAuthenticationOptions>(IdentityConstants.TwoFactorUserIdScheme, cookie =>
@@ -150,6 +173,7 @@ app.MapStaticAssets().AllowAnonymous().ShortCircuit();
 app.MapGet("/health", (DatabaseStartup database) => database.IsReady ? Results.Text("ok") : Results.Text("starting", statusCode: StatusCodes.Status503ServiceUnavailable)).AllowAnonymous();
 EnrolAgent.Map(app);
 ReportFromAgent.Map(app);
+FindDevices.Map(app);
 app.MapRazorPages().WithStaticAssets();
 
 await app.RunAsync();

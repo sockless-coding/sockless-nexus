@@ -1,0 +1,22 @@
+# Adds sign-in through an OpenID Connect provider. To use it, fill in the OIDC_ settings in .env and add this line there:
+#
+#   COMPOSE_FILE=compose.yaml:compose.oidc.yaml
+#
+# Every docker compose command, backup.sh and restore.sh then include it. See "Sign-in through a provider" in README.md.
+services:
+  nexus:
+    environment:
+      Nexus__Oidc__Authority: ${OIDC_AUTHORITY:?}
+      Nexus__Oidc__ClientId: ${OIDC_CLIENT_ID:?}
+      Nexus__Oidc__ClientSecret: ${OIDC_CLIENT_SECRET:-}
+      Nexus__Oidc__Label: ${OIDC_LABEL:-single sign-on}
+      Nexus__Oidc__Scopes: ${OIDC_SCOPES:-openid profile}
+      Nexus__Oidc__NameClaim: ${OIDC_NAME_CLAIM:-preferred_username}
+      Nexus__Oidc__RoleClaim: ${OIDC_ROLE_CLAIM:-groups}
+      Nexus__Oidc__AdminGroup: ${OIDC_ADMIN_GROUP:-}
+      Nexus__Oidc__OperatorGroup: ${OIDC_OPERATOR_GROUP:-}
+      Nexus__Oidc__ViewerGroup: ${OIDC_VIEWER_GROUP:-}
+      # The second directory is for the certificate of a company CA, if the provider uses one.
+      SSL_CERT_DIR: /etc/ssl/certs:/extra-ca
+    volumes:
+      - ./secrets/ca:/extra-ca:ro

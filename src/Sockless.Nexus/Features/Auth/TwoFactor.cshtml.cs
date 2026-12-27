@@ -33,7 +33,7 @@ public sealed class TwoFactorModel(UserManager<NexusUser> users, SignInManager<N
     {
         if (await users.GetUserAsync(User) is not { } user)
             return Challenge();
-        return await ShowAsync(user);
+        return user.IsExternal ? Redirect("/account/password") : await ShowAsync(user);
     }
 
     public async Task<IActionResult> OnPostStartAsync(string? password, CancellationToken ct) => await WithPasswordAsync(password, async user =>
@@ -81,6 +81,8 @@ public sealed class TwoFactorModel(UserManager<NexusUser> users, SignInManager<N
     {
         if (await users.GetUserAsync(User) is not { } user)
             return Challenge();
+        if (user.IsExternal)
+            return Redirect("/account/password");
 
         // Counts like a failed sign-in, so this page can't be used to guess the password.
         var result = await signIn.CheckPasswordSignInAsync(user, password ?? "", lockoutOnFailure: true);

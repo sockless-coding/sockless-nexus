@@ -34,6 +34,7 @@ public sealed class NexusDbContext(DbContextOptions<NexusDbContext> options) : I
     public DbSet<HistoryEvent> Events => Set<HistoryEvent>();
     public DbSet<Alert> Alerts => Set<Alert>();
     public DbSet<AlertSettings> AlertSettings => Set<AlertSettings>();
+    public DbSet<ApiToken> ApiTokens => Set<ApiToken>();
     public DbSet<Distinction> Distinctions => Set<Distinction>();
 
     protected override void OnModelCreating(ModelBuilder builder)
@@ -184,6 +185,11 @@ public sealed class NexusDbContext(DbContextOptions<NexusDbContext> options) : I
             // The history stays when the device or source is gone.
             e.HasOne<Source>().WithMany().HasForeignKey(c => c.SourceId).OnDelete(DeleteBehavior.SetNull);
             e.HasOne<Device>().WithMany().HasForeignKey(c => c.DeviceId).OnDelete(DeleteBehavior.SetNull);
+        });
+        builder.Entity<ApiToken>(e =>
+        {
+            e.Property(t => t.Id).ValueGeneratedNever();
+            e.HasIndex(t => t.Hash).IsUnique();
         });
         builder.Entity<HistoryEvent>(e =>
         {

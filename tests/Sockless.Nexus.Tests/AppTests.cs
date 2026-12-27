@@ -71,7 +71,7 @@ public sealed class AppTests(PostgresFixture postgres) : IAsyncDisposable
                 open.Add(endpoint.RoutePattern.RawText!.TrimStart('/'));
         }
 
-        Assert.Equal(["api/agents/enrol", "api/agents/report", "health", "setup", "sign-in", "sign-in/code"], open);
+        Assert.Equal(["api/agents/enrol", "api/agents/report", "api/v1/devices", "health", "setup", "sign-in", "sign-in/code", "sign-in/external"], open);
     }
 
     [Fact]
@@ -79,7 +79,7 @@ public sealed class AppTests(PostgresFixture postgres) : IAsyncDisposable
     {
         await _app.ReadyAsync();
         var browser = _app.Browser();
-        foreach (var url in (string[])["/", "/overview", "/users", "/users/new", "/audit", "/account/password", "/account/two-factor", "/access-denied",
+        foreach (var url in (string[])["/", "/overview", "/users", "/users/new", "/users/programs", "/audit", "/account/password", "/account/two-factor", "/access-denied",
             "/devices", "/devices/new", "/devices/import", "/devices/export", "/networks", "/networks/new", "/networks/vlan", "/locations", "/locations/new", "/racks", "/racks/new", "/maps", "/maps/new", "/topology", "/protection", "/changes", "/history", "/alerts", "/review", "/agents", "/sources", "/sources/new/Proxmox", "/sources/new/UniFi", "/sources/new/Juniper"])
         {
             var response = await browser.GetAsync(url, Ct);
@@ -96,7 +96,7 @@ public sealed class AppTests(PostgresFixture postgres) : IAsyncDisposable
 
         string[] everyone = ["/overview", "/devices", "/devices/export", "/networks", "/locations", "/racks", "/maps", "/topology", "/protection", "/changes", "/history", "/account/password", "/account/two-factor"];
         string[] operators = ["/devices/new", "/devices/import", "/networks/new", "/locations/new", "/racks/new", "/maps/new", "/review", "/agents", "/sources"];
-        string[] admins = ["/sources/new/Proxmox", "/sources/new/UniFi", "/sources/new/Juniper", "/users", "/users/new", "/audit", "/alerts"];
+        string[] admins = ["/sources/new/Proxmox", "/sources/new/UniFi", "/sources/new/Juniper", "/users", "/users/new", "/users/programs", "/audit", "/alerts"];
 
         await ExpectAsync(viewer, everyone, [.. operators, .. admins]);
         await ExpectAsync(@operator, [.. everyone, .. operators], admins);

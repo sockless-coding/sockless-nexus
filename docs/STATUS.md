@@ -17,10 +17,11 @@ Last updated: 2026-12-27. Read this first when picking the work up again, and up
 - Phase 9: floor maps with pins for devices, racks and outlets, layers, and a list of what has no place yet
 - Phase 10: the agent for Linux, Windows and containers, with a scan of its own network
 - Phase 11: history, new devices to confirm, alerts by webhook and email, and an overview of what needs attention
+- Phase 12, the part in this repository: a read-only API for other programs, and OpenID Connect sign-in
 
 ## Next
 
-1. Phase 13, the release, and OPNsense. Phase 12 needs APIs in Port and Gate first
+1. Phase 13, the release, and OPNsense. The rest of phase 12 needs APIs in Port and Gate first
 2. The branch `infrastructure-components` in `sockless-guidelines` is not pushed or merged. It describes port layouts, racks, map pins and change previews
 3. Still open in the plan: `sudo` on pfSense, and whether UniFi switches are in scope (without an answer, SNMP isn't built)
 
@@ -30,6 +31,7 @@ Last updated: 2026-12-27. Read this first when picking the work up again, and up
 - Nothing was tried against a real device. "What each source gives" in the plan comes from documentation, and for UniFi from the published schema for Network 10.1.68
 - Proxmox: the collector has only seen the fake in `dev/Sockless.Nexus.Fakes`
 - pfSense: the scripts run against its real PHP code in a container, but never on a real firewall. Open: `sudo` there, what can be read without it, and the undo timer
+- OpenID Connect: only against the small provider in the tests, not against a real one
 - Changes: only against the containers in `dev/`. Before using them for real, try a reservation on a pfSense VM and the description of an unused switch port
 - pfSense: the undo timer and VLANs are not built. They need a throwaway pfSense VM to be proven on first
 - pfSense newer than 2.7.2: changes are refused there, because its source is not published to test against
