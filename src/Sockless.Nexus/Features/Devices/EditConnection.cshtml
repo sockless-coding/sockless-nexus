@@ -1,0 +1,37 @@
+@page "/devices/{deviceId:guid}/connection"
+@model EditConnectionModel
+@using Sockless.Nexus.Features.Devices
+@{ ViewData["Title"] = "Where it is plugged in"; ViewData["Section"] = "Devices"; }
+<p class="breadcrumbs"><a href="/devices">Devices</a> / <a href="/devices/@Model.DeviceId">@Model.DeviceName</a> / Connection</p>
+<div class="page-header"><div><h1>Where it is plugged in</h1><p>What you enter wins over what is worked out. When it is later seen somewhere else, its page says so.</p></div></div>
+<form method="post" class="form">
+    <partial name="/Common/Layout/_Errors.cshtml" />
+    <section class="card stack">
+        <div class="field">
+            <label asp-for="Uplink">Plugged into</label>
+            <select asp-for="Uplink">
+                <option value="">Choose a port</option>
+                @foreach (var device in Model.Targets)
+                {
+                    <optgroup label="@device.Name">
+                        <option value="@device.Id" selected="@(Model.Uplink == device.Id.ToString())">@device.Name, port unknown</option>
+                        @foreach (var port in device.Interfaces.Where(i => i.Kind == InterfaceKind.Physical).OrderBy(i => Labels.SortKey(i.Name), StringComparer.Ordinal))
+                        {
+                            var value = $"{device.Id}/{port.Id}";
+                            <option value="@value" selected="@(Model.Uplink == value)">@device.Name, @port.Name@(port.Description is null ? "" : $" ({port.Description})")</option>
+                        }
+                    </optgroup>
+                }
+            </select>
+            <p class="hint">Switches, routers and access points, and whatever else has ports.</p>
+            <field-error for="Uplink" />
+        </div>
+        @if (Model.Own.Count > 0)
+        {
+            <div class="field"><label asp-for="Port">Port of @Model.DeviceName</label>
+                <select asp-for="Port"><option value="">Not known</option>@foreach (var port in Model.Own) { <option value="@port.Id" selected="@(Model.Port == port.Id)">@port.Name</option> }</select><field-error for="Port" /></div>
+        }
+    </section>
+    <div class="actions"><button class="btn primary" type="submit">Save connection</button><a class="btn" href="/devices/@Model.DeviceId">Cancel</a></div>
+</form>
+@if (Model.Exists) { <form method="post"><button class="btn danger" type="submit" asp-page-handler="Remove">Remove what was entered</button></form> }

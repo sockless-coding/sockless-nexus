@@ -1,0 +1,67 @@
+@page "/protection"
+@model ShowProtectionModel
+@using Sockless.Nexus.Features.Protection
+@{ ViewData["Title"] = "Protected paths"; ViewData["Section"] = "Topology"; var canManage = User.Can(Capabilities.ManageProtection); }
+<p class="breadcrumbs"><a href="/topology">Topology</a> / Protected paths</p>
+<div class="page-header"><div><h1>Protected paths</h1><p>The ports and VLANs through which Nexus and Admins reach the devices. Nexus never changes these, so that nobody is cut off.</p></div></div>
+@if (Model.Paths.Gaps.Count > 0)
+{
+    <div class="callout warning spaced">
+        <p>Not everything is known, so changes to ports and VLANs stay refused where a path could run:</p>
+        <ul>@foreach (var gap in Model.Paths.Gaps) { <li>@gap</li> }</ul>
+    </div>
+}
+<section class="card">
+    <h2>Has to stay reachable from</h2>
+    @if (Model.Starts.Count == 0) { <p class="secondary">Nothing yet. Enter the device that Nexus runs on, and the computers of Admins.</p> }
+    else
+    {
+        <table>
+            <thead><tr><th>Device</th><th>Why</th><th class="row-actions">Actions</th></tr></thead>
+            <tbody>
+            @foreach (var (start, device) in Model.Starts)
+            {
+                <tr><td><a href="/devices/@device.Id">@device.Name</a></td><td>@(start.IsNexus ? "Nexus runs here" : "An Admin works here")</td>
+                    <td class="row-actions">@if (canManage) { <form method="post"><input type="hidden" name="id" value="@start.Id"><button class="btn danger" type="submit" asp-page-handler="Remove" aria-label="Remove @device.Name">Remove</button></form> }</td></tr>
+            }
+            </tbody>
+        </table>
+    }
+    @if (canManage)
+    {
+        <form method="post" class="actions">
+            <div class="field"><label for="device">Device</label><select id="device" name="device">@foreach (var device in Model.Devices) { <option value="@device.Id">@device.Name</option> }</select></div>
+            <button class="btn" type="submit" asp-page-handler="Nexus">Nexus runs here</button>
+            <button class="btn" type="submit" asp-page-handler="Admin">An Admin works here</button>
+        </form>
+    }
+</section>
+<section class="card">
+    <h2>Protected ports</h2>
+    @if (Model.Ports.Count == 0) { <p class="secondary">None yet.</p> }
+    else
+    {
+        <table>
+            <thead><tr><th>Device</th><th>Port</th><th>Why</th><th class="row-actions">Actions</th></tr></thead>
+            <tbody>
+            @foreach (var row in Model.Ports)
+            {
+                <tr><td><a href="/devices/@row.Device.Id">@row.Device.Name</a></td><td>@row.Port.Name</td><td>@foreach (var reason in row.Reasons) { <div>@reason</div> }</td>
+                    <td class="row-actions">@if (canManage && row.EnteredId is { } id) { <form method="post"><input type="hidden" name="id" value="@id"><button class="btn danger" type="submit" asp-page-handler="Remove" aria-label="Remove @row.Port.Name of @row.Device.Name">Remove</button></form> }</td></tr>
+            }
+            </tbody>
+        </table>
+    }
+    @if (canManage && Model.Choices.Count > 0)
+    {
+        <form method="post" class="actions">
+            <div class="field"><label for="port">Another port</label><select id="port" name="port">@foreach (var (device, ports) in Model.Choices) { <optgroup label="@device.Name">@foreach (var port in ports) { <option value="@port.Id">@device.Name, @port.Name</option> }</optgroup> }</select></div>
+            <button class="btn" type="submit" asp-page-handler="Port">Protect</button>
+        </form>
+    }
+</section>
+<section class="card">
+    <h2>Protected VLANs</h2>
+    @if (Model.Paths.Vlans.Count == 0) { <p class="secondary">None yet. They follow from the networks in which the devices have their addresses.</p> }
+    else { <table><thead><tr><th>VLAN</th><th>Why</th></tr></thead><tbody>@foreach (var (vlan, reasons) in Model.Paths.Vlans.OrderBy(v => v.Key)) { <tr><td>@vlan</td><td>@foreach (var reason in reasons) { <div>@reason</div> }</td></tr> }</tbody></table> }
+</section>

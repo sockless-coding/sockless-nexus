@@ -1,0 +1,42 @@
+@page "/topology"
+@model ShowTopologyModel
+@using Sockless.Nexus.Features.Topology
+@{ ViewData["Title"] = "Topology"; ViewData["Section"] = "Topology"; }
+<div class="page-header"><div><h1>Topology</h1><p>What is plugged in where, as far as it is known.</p></div><a class="btn" href="/protection"><svg class="icon" aria-hidden="true"><use href="/icons.svg#lock-closed"/></svg>Protected paths</a></div>
+@if (Model.Trees.Count == 0)
+{
+    <section class="card empty">
+        <svg class="icon" aria-hidden="true"><use href="/icons.svg#share"/></svg>
+        <p>Nothing is connected yet</p>
+        <p>Add a switch or a controller as a source, or enter on the page of a device where it is plugged in.</p>
+    </section>
+}
+else
+{
+    <section class="card">
+        <h2>As a tree</h2>
+        @foreach (var tree in Model.Trees) { <ul class="topology"><partial name="/Features/Topology/_Node.cshtml" model="tree" /></ul> }
+    </section>
+    <section class="card">
+        <h2>As a table</h2>
+        <table>
+            <thead><tr><th>Device</th><th>Port</th><th>Connected to</th><th>Port</th><th>How it is known</th></tr></thead>
+            <tbody>
+            @foreach (var row in Model.Rows)
+            {
+                <tr>
+                    <td><a href="/devices/@row.Device.Id">@row.Device.Name</a></td>
+                    <td>@row.Port</td>
+                    <td><a href="/devices/@row.Uplink.Id">@row.Uplink.Name</a></td>
+                    <td>@row.UplinkPort</td>
+                    <td>@row.Connection.Origin.Label()@(row.Connection.IsDirect ? "" : ", behind something else")@(row.Connection.IsWireless ? ", wireless" : "")</td>
+                </tr>
+            }
+            </tbody>
+        </table>
+    </section>
+}
+@if (Model.Unplaced.Count > 0)
+{
+    <section class="card"><details><summary>@Model.Unplaced.Count devices without a known place</summary><ul class="notes">@foreach (var device in Model.Unplaced) { <li><a href="/devices/@device.Id">@device.Name</a>, @device.Kind.Label().ToLowerInvariant()</li> }</ul></details></section>
+}

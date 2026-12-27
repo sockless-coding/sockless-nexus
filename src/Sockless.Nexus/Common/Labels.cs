@@ -1,5 +1,6 @@
 using System.Text.RegularExpressions;
 using Microsoft.AspNetCore.Mvc.Rendering;
+using Sockless.Nexus.Domain;
 
 namespace Sockless.Nexus.Common;
 
@@ -15,6 +16,33 @@ public static partial class Labels
     public static List<SelectListItem> Options<T>() where T : struct, Enum => [.. Enum.GetValues<T>().Select(v => new SelectListItem(v.Label(), v.ToString()))];
 
     public static string Time(DateTimeOffset at) => at.UtcDateTime.ToString("yyyy-MM-dd HH:mm");
+
+    public static string Label(this LinkOrigin origin) => origin switch
+    {
+        LinkOrigin.Entered => "entered",
+        LinkOrigin.Lldp => "seen, it says so itself",
+        LinkOrigin.Controller => "seen by its controller",
+        _ => "worked out from addresses",
+    };
+
+    /// <summary>The icon of a kind in icons.svg.</summary>
+    public static string Icon(this DeviceKind kind) => kind switch
+    {
+        DeviceKind.Router => "globe-alt",
+        DeviceKind.Switch => "arrows-right-left",
+        DeviceKind.AccessPoint => "wifi",
+        DeviceKind.Server => "server",
+        DeviceKind.VirtualMachine => "cube",
+        DeviceKind.Container => "cube-transparent",
+        DeviceKind.Computer => "computer-desktop",
+        DeviceKind.Phone => "device-phone-mobile",
+        DeviceKind.Printer => "printer",
+        DeviceKind.Camera => "video-camera",
+        DeviceKind.Storage => "circle-stack",
+        DeviceKind.Ups => "battery-100",
+        DeviceKind.PatchPanel => "squares-2x2",
+        _ => "cpu-chip",
+    };
 
     public static string Speed(int mbps) => mbps >= 1000 ? $"{(mbps / 1000m).ToString("0.#", System.Globalization.CultureInfo.InvariantCulture)} Gbit/s" : $"{mbps} Mbit/s";
 

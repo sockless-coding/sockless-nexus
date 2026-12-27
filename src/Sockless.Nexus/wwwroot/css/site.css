@@ -156,3 +156,23 @@ fieldset { margin: 0; padding: 0; border: 0; min-width: 0; }
 
 .tree-1 { padding-left: 1.5rem; } .tree-2 { padding-left: 3rem; } .tree-3 { padding-left: 4.5rem; } .tree-4 { padding-left: 6rem; }
 .tags { display: flex; flex-wrap: wrap; gap: var(--sl-space-xs); }
+
+form.actions:has(> .field) { align-items: end; }
+
+/* Infrastructure views, from infrastructure.md in the guidelines */
+.badge .icon { width: 0.75rem; height: 0.75rem; margin-right: 0.25rem; vertical-align: -1px; }
+.ports { display: grid; grid-template-columns: repeat(auto-fill, minmax(3.5rem, 1fr)); gap: var(--sl-space-xs); padding: 0; list-style: none; }
+.port { display: grid; align-content: center; justify-items: center; min-height: 3rem; padding: var(--sl-space-xs); color: var(--sl-text); background: var(--sl-raised); border: 1px solid var(--sl-border); border-radius: var(--sl-radius-sm); }
+.port:hover { color: var(--sl-text); text-decoration: none; border-color: var(--sl-accent); }
+.port span { display: flex; align-items: center; gap: 0.25rem; font: 0.875rem var(--sl-font-mono); text-align: center; overflow-wrap: anywhere; }
+.port small { font-size: 0.6875rem; color: var(--sl-text-secondary); }
+.port .icon { width: 0.75rem; height: 0.75rem; color: var(--sl-warning); }
+.port.up { border-color: var(--sl-success); } .port.down { border-style: dashed; } .port.off { border-style: dotted; } .port.off span { color: var(--sl-text-secondary); }
+tr:target { background: color-mix(in srgb, var(--sl-accent) 10%, transparent); }
+.topology, .topology ul { margin: 0; padding: 0; list-style: none; }
+.topology ul { margin-left: 0.625rem; padding-left: 0.875rem; border-left: 1px solid var(--sl-border); }
+.topology li { position: relative; padding: 0.25rem 0; }
+.topology ul > li::before { content: ''; position: absolute; top: 1rem; left: -0.875rem; width: 0.625rem; border-top: 1px solid var(--sl-border); }
+.topology summary { list-style: none; } .topology summary::before { content: '▾'; width: 0.75rem; color: var(--sl-text-secondary); } .topology details:not([open]) > summary::before { content: '▸'; }
+.topology summary, .topology .leaf { display: flex; flex-wrap: wrap; align-items: center; gap: 0 var(--sl-space-sm); } .topology .leaf { padding-left: 1.25rem; }
+.topology .icon { width: 1rem; height: 1rem; color: var(--sl-text-secondary); }

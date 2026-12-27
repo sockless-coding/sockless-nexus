@@ -379,12 +379,22 @@ The facts are described for "a firewall", not for pfSense, so OPNsense fits in l
 
 ### Phase 5: Topology
 
-- [ ] Working out links: LLDP first, then ports where only one MAC is seen. A port with many MACs leads to another switch, not to each of them. When that switch can't be read, say "behind it, port unknown"
-- [ ] Switch page with port layout, and "where is this device plugged in"
-- [ ] Topology page: drawn as a tree, with a table as the equal alternative
-- [ ] Protected paths: worked out from the topology, shown, and added to by an Admin
+- [x] Working out links: LLDP first, then ports where only one MAC is seen. A port with many MACs leads to another switch, not to each of them. When that switch can't be read, say "behind it, port unknown"
+- [x] Switch page with port layout, and "where is this device plugged in"
+- [x] Topology page: drawn as a tree, with a table as the equal alternative
+- [x] Protected paths: worked out from the topology, shown, and added to by an Admin
 
 **Done when:** a device's page names its switch and port, and says whether that was seen, worked out or entered.
+
+**Status: done.** Notes:
+
+- Connections are not stored. They are worked out from the records each time (`Domain/Topology.cs`), so they can't be out of date. Only what a person entered has a table, and it wins.
+- When a device is seen somewhere other than entered, its page says so. Being seen further up on the same way is no contradiction.
+- A virtual machine counts as its host, because its address shows up on the port of the host.
+- A router among many addresses on a port is not taken for a switch in between. An access point is only taken for what its controller or LLDP puts on it.
+- Protected are: every port between switches and routers, every port on the way from Nexus and the devices of Admins to what is managed, and the VLANs in which these have an address. An Admin says where Nexus runs, because it can't find that out from inside a container.
+- What isn't known about a way is listed as a gap. Phase 6 has to refuse changes to ports and VLANs of a switch as long as there is one.
+- The guideline page for these views is written on a branch of `sockless-guidelines` (`infrastructure-components`). It still has to be reviewed and released there.
 
 ### Phase 6: Changing devices
 

@@ -20,6 +20,8 @@ public sealed class NexusDbContext(DbContextOptions<NexusDbContext> options) : I
     public DbSet<Source> Sources => Set<Source>();
     public DbSet<SourceRecord> Records => Set<SourceRecord>();
     public DbSet<CollectionRun> Runs => Set<CollectionRun>();
+    public DbSet<Link> Links => Set<Link>();
+    public DbSet<Protection> Protections => Set<Protection>();
     public DbSet<Distinction> Distinctions => Set<Distinction>();
 
     protected override void OnModelCreating(ModelBuilder builder)
@@ -91,6 +93,21 @@ public sealed class NexusDbContext(DbContextOptions<NexusDbContext> options) : I
             e.HasKey(d => new { d.FirstId, d.SecondId });
             e.HasOne<Device>().WithMany().HasForeignKey(d => d.FirstId).OnDelete(DeleteBehavior.Cascade);
             e.HasOne<Device>().WithMany().HasForeignKey(d => d.SecondId).OnDelete(DeleteBehavior.Cascade);
+        });
+        builder.Entity<Link>(e =>
+        {
+            e.Property(l => l.Id).ValueGeneratedNever();
+            e.HasIndex(l => l.DeviceId).IsUnique();
+            e.HasOne<Device>().WithMany().HasForeignKey(l => l.DeviceId).OnDelete(DeleteBehavior.Cascade);
+            e.HasOne<Device>().WithMany().HasForeignKey(l => l.UplinkId).OnDelete(DeleteBehavior.Cascade);
+            e.HasOne<NetworkInterface>().WithMany().HasForeignKey(l => l.InterfaceId).OnDelete(DeleteBehavior.SetNull);
+            e.HasOne<NetworkInterface>().WithMany().HasForeignKey(l => l.UplinkInterfaceId).OnDelete(DeleteBehavior.SetNull);
+        });
+        builder.Entity<Protection>(e =>
+        {
+            e.Property(p => p.Id).ValueGeneratedNever();
+            e.HasOne<Device>().WithMany().HasForeignKey(p => p.DeviceId).OnDelete(DeleteBehavior.Cascade);
+            e.HasOne<NetworkInterface>().WithMany().HasForeignKey(p => p.InterfaceId).OnDelete(DeleteBehavior.Cascade);
         });
         builder.Entity<Location>(e =>
         {

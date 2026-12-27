@@ -6,15 +6,27 @@
     @if (!Model.Ports.Any()) { <p class="secondary">None yet. When no source can read this switch, add its ports by hand.</p> }
     else
     {
+        <ul class="ports" aria-label="Port layout">
+            @foreach (var port in Model.Ports)
+            {
+                var state = port.IsEnabled == false ? "off" : port.IsUp switch { true => "up", false => "down", null => "–" };
+                var isProtected = Model.Protected.Ports.ContainsKey(port.Id);
+                var on = string.Join(", ", Model.On(port).Select(c => Model.NameOf(c.OtherEnd(device.Id).DeviceId)).Take(3));
+                <li><a class="port @(state == "–" ? "" : state)" href="#port-@port.Id" aria-label="@port.Name, @(state == "–" ? "state not known" : state)@(on == "" ? "" : ", " + on)@(isProtected ? ", protected" : "")" title="@port.Name@(on == "" ? "" : ": " + on)">
+                    <span>@Model.ShortName(port)@if (isProtected) { <svg class="icon" aria-hidden="true"><use href="/icons.svg#lock-closed"/></svg> }</span><small>@state</small></a></li>
+            }
+        </ul>
         <table>
-            <thead><tr><th>Port</th><th>State</th><th>VLANs</th><th>Power</th><th>Description</th><th class="row-actions">Actions</th></tr></thead>
+            <thead><tr><th>Port</th><th>State</th><th>On it</th><th>VLANs</th><th>Power</th><th>Description</th><th class="row-actions">Actions</th></tr></thead>
             <tbody>
             @foreach (var port in Model.Ports)
             {
-                <tr>
-                    <td>@port.Name</td>
+                <tr id="port-@port.Id">
+                    <td>@port.Name @if (Model.Protected.Ports.TryGetValue(port.Id, out var reasons)) { <span class="badge warning" title="@string.Join(". ", reasons)"><svg class="icon" aria-hidden="true"><use href="/icons.svg#lock-closed"/></svg>Protected</span> }</td>
                     <td>@if (port.IsEnabled == false) { <span class="badge">Turned off</span> } else if (port.IsUp is { } up) { <span class="badge @(up ? "success" : "")">@(up ? "Up" : "Down")</span> }
                         @if (port.SpeedMbps is { } speed) { <span class="secondary">@Labels.Speed(speed)</span> }</td>
+                    <td>@foreach (var connection in Model.On(port)) { <div><a href="/devices/@connection.OtherEnd(device.Id).DeviceId">@Model.NameOf(connection.OtherEnd(device.Id).DeviceId)</a>@(connection.IsDirect ? "" : ", in between others")</div> }
+                        @if (Model.Topology.Topology.UnknownNeighbours.TryGetValue(port.Id, out var unknown)) { <div class="secondary">Says it is @unknown</div> }</td>
                     <td>@if (port.UntaggedVlan is { } vlan) { <div>@Model.Vlan(vlan)</div> }
                         @if (port.TaggedVlans.Count > 0) { <div class="secondary">Tagged: @string.Join(", ", port.TaggedVlans.Select(Model.Vlan))</div> }</td>
                     <td>@(port.Poe?.Label())</td>

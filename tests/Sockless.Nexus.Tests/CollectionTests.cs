@@ -456,10 +456,12 @@ public sealed class CollectionTests(PostgresFixture postgres) : IAsyncDisposable
         Assert.Equal(["ap-hall", "sw-core", "tv"], devices.Select(d => d.Name).Order()); // nothing new because of the forwarding table
         var viewer = await _app.SignedInAsync(Role.Viewer);
         var page = await viewer.GetStringAsync($"/devices/{devices.Single(d => d.Name == "tv").Id}", Ct);
-        Assert.Matches("Connected to</dt><dd><a href=\"/devices/[^\"]+\">ap-hall</a>, wireless", page);
+        Assert.Matches("<a href=\"/devices/[^\"]+\">ap-hall</a>, wireless", page);
         page = await viewer.GetStringAsync($"/devices/{devices.Single(d => d.Name == "sw-core").Id}", Ct);
         Assert.Contains("10 main", page);
         Assert.Contains("Tagged: 20 iot, 30", page);
+
+        Assert.Matches("tv</a>, in between others|ap-hall</a>", page);
 
         // The port keeps its row when it changes, and loses what is no longer said.
         await ApplyAsync(junos, Of(new DeviceFact("chassis/1") { IsWhole = true, Name = "sw-core", Interfaces = [new("ge-0/0/0") { IsUp = false }] }));
