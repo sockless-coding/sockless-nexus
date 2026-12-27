@@ -1,0 +1,13 @@
+#!/usr/local/bin/php
+<?php
+/* Answers every connection to Kea's control socket with the content of /fake/kea.json. */
+[, $path] = $argv;
+@unlink($path);
+$server = stream_socket_server('unix://' . $path);
+while (true) {
+	if ($client = @stream_socket_accept($server, -1)) {
+		fread($client, 1024);
+		fwrite($client, file_get_contents('/fake/kea.json'));
+		fclose($client);
+	}
+}

@@ -44,20 +44,39 @@ public static class Projection
     private static void ApplyInterfaces(Device device, List<Origin> origins)
     {
         var kept = new HashSet<Guid>();
-        var seen = from o in origins from i in o.Record.Facts.Interfaces select (o.Record.SourceId, Fact: i);
-        foreach (var same in seen.GroupBy(x => x.Fact.Mac?.ToString() ?? "name " + x.Fact.Name?.ToLowerInvariant()))
+        List<(Guid SourceId, InterfaceFact Fact, string Key)> seen = [];
+        var home = new Dictionary<System.Net.IPAddress, string>(); // on which interface a source that knows the device itself puts an address
+        foreach (var record in origins.Select(o => o.Record))
+        {
+            var used = new HashSet<string>();
+            foreach (var fact in record.Facts.Interfaces)
+            {
+                // VLANs and bridges have the MAC address of the interface below them, which comes first. The others go by name too.
+                var key = fact.Mac?.ToString();
+                if (key is null || !used.Add(key))
+                    key = $"{key} {fact.Name?.ToLowerInvariant()}";
+                seen.Add((record.SourceId, fact, key));
+                if (record.Facts.IsWhole)
+                    foreach (var address in fact.Addresses)
+                        home.TryAdd(address.Ip, key);
+            }
+        }
+        var addresses = (from x in seen from a in x.Fact.Addresses select (Key: home.GetValueOrDefault(a.Ip, x.Key), x.SourceId, a)).ToLookup(x => x.Key, x => (x.SourceId, x.a));
+
+        foreach (var same in seen.GroupBy(x => x.Key))
         {
             var (first, mac) = (same.First(), same.First().Fact.Mac);
             var name = same.Select(x => x.Fact.Name).FirstOrDefault(n => n is not null) ?? "Unnamed";
+            var isUpper = same.Key.Contains(' ');
             // The row stays the same as long as possible: links and drawings point to it.
-            var item = mac is null ? device.Interfaces.Find(i => i.SourceId is not null && i.Mac is null && i.Name.Equals(name, StringComparison.OrdinalIgnoreCase))
-                : device.Interfaces.Where(i => mac.Equals(i.Mac)).OrderBy(i => i.SourceId is not null).FirstOrDefault();
+            var item = isUpper ? device.Interfaces.Find(i => i.SourceId is not null && Equals(i.Mac, mac) && !kept.Contains(i.Id) && i.Name.Equals(name, StringComparison.OrdinalIgnoreCase))
+                : device.Interfaces.Where(i => mac!.Equals(i.Mac) && !kept.Contains(i.Id)).OrderBy(i => i.SourceId is not null).ThenBy(i => !i.Name.Equals(name, StringComparison.OrdinalIgnoreCase)).FirstOrDefault();
             if (item is null)
                 device.Interfaces.Add(item = new() { DeviceId = device.Id, SourceId = first.SourceId, Mac = mac });
             kept.Add(item.Id);
             if (item.SourceId is not null)
                 (item.SourceId, item.Name, item.Kind, item.SpeedMbps) = (first.SourceId, name, first.Fact.Kind, same.Select(x => x.Fact.SpeedMbps).FirstOrDefault(s => s is not null));
-            ApplyAddresses(item, [.. from x in same from a in x.Fact.Addresses select (x.SourceId, a)]);
+            ApplyAddresses(item, [.. addresses[same.Key]]);
         }
         device.Interfaces.RemoveAll(i => i.SourceId is not null && !kept.Contains(i.Id));
         foreach (var entered in device.Interfaces.Where(i => !kept.Contains(i.Id)))

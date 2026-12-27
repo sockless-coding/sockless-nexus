@@ -11,6 +11,7 @@ using Microsoft.Extensions.Options;
 using Sockless.Nexus.Common;
 using Sockless.Nexus.Common.Collection;
 using Sockless.Nexus.Domain;
+using Sockless.Nexus.Integrations.PfSense;
 using Sockless.Nexus.Integrations.Proxmox;
 
 if (args is ["healthcheck"])
@@ -27,6 +28,7 @@ services.AddSingleton<DatabaseStartup>().AddHostedService(provider => provider.G
 services.AddSingleton<SecretVault>();
 services.AddScoped<Reconciler>();
 services.AddSingleton<ICollector, ProxmoxCollector>();
+services.AddSingleton<ICollector, PfSenseCollector>();
 services.AddSingleton<CollectionRunner>().AddHostedService(provider => provider.GetRequiredService<CollectionRunner>());
 
 services.AddDataProtection().SetApplicationName("sockless-nexus");
