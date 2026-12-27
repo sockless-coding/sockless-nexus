@@ -400,13 +400,23 @@ The facts are described for "a firewall", not for pfSense, so OPNsense fits in l
 
 Juniper has the best undo, but a mistake there is felt by everyone. So the machinery is proven on a throwaway pfSense VM first, with the least risky change.
 
-- [ ] `DeviceChange`: the eight steps, protected paths, one at a time per device, "outcome unknown", audit. Tested against a fake device that fails at every step
-- [ ] Preview and confirm pages, change history per device, undo as a new change
-- [ ] pfSense: DHCP reservation and DNS name, from the device page. On the test VM
-- [ ] Juniper: port description, with a confirmed commit. Against the fake NETCONF server, including a dropped session
-- [ ] Juniper: port on or off, and VLANs of a port
+- [x] `DeviceChange`: the eight steps, protected paths, one at a time per device, "outcome unknown", audit. Tested against a fake device that fails at every step
+- [x] Preview and confirm pages, change history per device, undo as a new change
+- [x] pfSense: DHCP reservation and DNS name, from the device page
+- [x] Juniper: port description, with a confirmed commit. Against the fake NETCONF server, including a dropped session
+- [x] Juniper: port on or off, and VLANs of a port
 
 **Done when:** a new device gets its name and fixed address from its own page, and a dropped connection halfway through a Juniper change leaves the old configuration in place.
+
+**Status: done against fakes, never on a real device or a pfSense VM.** Notes:
+
+- `Common/DeviceChange/DeviceChanger.cs` is the only class that gets an `IChanger`. A test fails when anything else asks for one, or when something other than a page asks for the `DeviceChanger`.
+- Changes are off for each source until an Admin turns them on, with their password. Whoever changes something needs two-factor sign-in. Changes that can cut someone off ask for the password again.
+- Ports are only changed when nothing about the protected paths is unknown, and when the last collection is less than two hours old. Protected VLANs are not checked for a port: an unprotected port is on no path. They matter once VLANs themselves are changed.
+- After "outcome unknown", Nexus reads again when the device can no longer change its mind, and says what it found. Until then nothing else is changed through that source.
+- pfSense: only on 2.7.2, because the source of later releases is not published and the tests run its real code. The script also passes on the development branch. The address has to be outside the DHCP range, as pfSense itself demands. A name only gets into DNS when the firewall is set to do that, and the preview says when it isn't.
+- Juniper: only Junos 12.3 and 15.1, the releases with the older VLAN syntax. "Tested" means the fake here. Ports that get settings from a group, a range or a bundle are refused.
+- Before the first real change: a reservation on a pfSense test VM, and the description of an unused port, both by a person.
 
 ### Phase 7: Changing the rest
 

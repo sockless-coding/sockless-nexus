@@ -1,0 +1,19 @@
+@page "/devices/{deviceId:guid}/reservation"
+@model EditReservationModel
+@using Sockless.Nexus.Features.Reservations
+@{ ViewData["Title"] = "Fixed address and name"; ViewData["Section"] = "Devices"; }
+<p class="breadcrumbs"><a href="/devices">Devices</a> / <a href="/devices/@Model.DeviceId">@Model.Device.Name</a> / Fixed address</p>
+<div class="page-header"><div><h1>Fixed address and name</h1><p>A reservation in the DHCP server of the firewall. First you see a preview. Nothing changes there before you confirm it.</p></div></div>
+<form method="post" class="form">
+    <partial name="/Common/Layout/_Errors.cshtml" />
+    <section class="card stack">
+        @if (Model.Sources.Count > 1) { <div class="field"><label asp-for="Input.Source">Firewall</label><select asp-for="Input.Source">@foreach (var source in Model.Sources) { <option value="@source.Id" selected="@(source.Id == Model.Input.Source)">@source.Name</option> }</select></div> }
+        <div class="field"><label asp-for="Input.Mac">MAC address</label>
+            <select asp-for="Input.Mac">@foreach (var item in Model.Own) { var mac = MacAddress.Format(item.Mac!); <option value="@mac" selected="@(mac == Model.Input.Mac)">@mac @(item.Name == "" ? "" : $"({item.Name})")</option> }</select><field-error for="Input.Mac" /></div>
+        <div class="field"><label asp-for="Input.Ip">Address</label><input asp-for="Input.Ip" type="text" inputmode="decimal" autocomplete="off" spellcheck="false"><p class="hint">Outside of the range that the firewall gives out by itself.</p><field-error for="Input.Ip" /></div>
+        <div class="field"><label asp-for="Input.HostName">Name</label><input asp-for="Input.HostName" type="text" maxlength="63" autocomplete="off" spellcheck="false"><p class="hint">Letters, digits and hyphens. The firewall can offer it in DNS.</p><field-error for="Input.HostName" /></div>
+        <div class="field"><label asp-for="Input.Description">Description</label><input asp-for="Input.Description" type="text" maxlength="200" autocomplete="off"><field-error for="Input.Description" /></div>
+    </section>
+    <div class="actions"><button class="btn primary" type="submit">Show preview</button><a class="btn" href="/devices/@Model.DeviceId">Cancel</a></div>
+</form>
+@if (Model.Reserved is { } reserved) { <form method="post"><button class="btn danger" type="submit" asp-page-handler="Remove">Preview removing @reserved.Ip</button></form> }

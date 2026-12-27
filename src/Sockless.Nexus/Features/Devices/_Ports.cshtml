@@ -31,7 +31,8 @@
                         @if (port.TaggedVlans.Count > 0) { <div class="secondary">Tagged: @string.Join(", ", port.TaggedVlans.Select(Model.Vlan))</div> }</td>
                     <td>@(port.Poe?.Label())</td>
                     <td>@port.Description</td>
-                    <td class="row-actions">@if (canEdit && port.SourceId is null) { <a class="btn" href="/devices/@device.Id/interfaces/@port.Id" aria-label="Edit @port.Name">Edit</a> }</td>
+                    <td class="row-actions">@if (canEdit && port.SourceId is null) { <a class="btn" href="/devices/@device.Id/interfaces/@port.Id" aria-label="Edit @port.Name">Edit</a> }
+                        @if (Model.CanChange(port)) { <a class="btn" href="/devices/@device.Id/ports/@port.Id/change" aria-label="Change @port.Name">Change</a> }</td>
                 </tr>
             }
             </tbody>

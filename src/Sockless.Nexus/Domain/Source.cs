@@ -16,13 +16,16 @@ public sealed class Source
     /// <summary>SHA-256 of the certificate or host key that an Admin accepted. Null when the certificate is valid by itself.</summary>
     public string? Pin { get; set; }
     public bool Enabled { get; set; }
+
+    /// <summary>An Admin allowed changes to it. Off again when the address changes.</summary>
+    public bool ChangesEnabled { get; set; }
     public int IntervalMinutes { get; set; } = 15;
     public DateTimeOffset NextRunAt { get; set; } = DateTimeOffset.UtcNow;
 
     /// <summary>Failed runs in a row. Each one doubles the wait.</summary>
     public int Failures { get; set; }
 
-    public object Snapshot() => new { Name, Kind = Kind.ToString(), Address, Pin, Enabled, IntervalMinutes };
+    public object Snapshot() => new { Name, Kind = Kind.ToString(), Address, Pin, Enabled, ChangesEnabled, IntervalMinutes };
 
     public TimeSpan Wait() => TimeSpan.FromMinutes(Math.Max(IntervalMinutes, Math.Min(IntervalMinutes * Math.Pow(2, Math.Min(Failures, 10)), 240)));
 

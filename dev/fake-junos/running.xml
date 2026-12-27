@@ -1,0 +1,15 @@
+<configuration>
+<interfaces>
+<interface><name>ge-0/0/0</name><description>to ap-hall</description><unit><name>0</name><family><ethernet-switching><port-mode>trunk</port-mode><vlan><members>iot</members></vlan><native-vlan-id>10</native-vlan-id></ethernet-switching></family></unit></interface>
+<interface><name>ge-0/0/1</name><unit><name>0</name><family><ethernet-switching><vlan><members>main</members></vlan></ethernet-switching></family></unit></interface>
+<interface><name>ge-0/0/2</name><disable/><unit><name>0</name><family><ethernet-switching/></family></unit></interface>
+<interface><name>ge-0/0/10</name><description>to the cabinet</description><unit><name>0</name><family><ethernet-switching><port-mode>access</port-mode><vlan><members>main</members></vlan></ethernet-switching></family></unit></interface>
+<interface><name>xe-0/1/0</name><unit><name>0</name><family><ethernet-switching><port-mode>trunk</port-mode><vlan><members>main</members><members>iot</members></vlan></ethernet-switching></family></unit></interface>
+<interface><name>vlan</name><unit><name>10</name><family><inet><address><name>192.0.2.2/24</name></address></inet></family></unit></interface>
+</interfaces>
+<vlans>
+<vlan><name>guests</name><vlan-id>30</vlan-id></vlan>
+<vlan><name>iot</name><vlan-id>20</vlan-id></vlan>
+<vlan><name>main</name><vlan-id>10</vlan-id><l3-interface>vlan.10</l3-interface></vlan>
+</vlans>
+</configuration>

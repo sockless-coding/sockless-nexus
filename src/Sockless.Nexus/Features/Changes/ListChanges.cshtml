@@ -1,0 +1,21 @@
+@page "/changes"
+@model ListChangesModel
+@using Sockless.Nexus.Features.Changes
+@{ ViewData["Title"] = "Changes"; ViewData["Section"] = "Devices"; }
+<p class="breadcrumbs"><a href="/devices">Devices</a> / @if (Model.Device is { } device) { <a href="/devices/@device.Id">@device.Name</a> @("/ ") } Changes</p>
+<div class="page-header"><div><h1>Changes</h1><p>What Nexus changed on @(Model.Device?.Name ?? "devices"), the latest first.</p></div></div>
+@if (Model.Changes.Count == 0) { <section class="card empty"><p>Nothing yet.</p><p>Changes are started from the page of a device, once an Admin turned them on for its source.</p></section> }
+else
+{
+    <div class="table-card">
+        <table>
+            <thead><tr><th>Change</th><th>Device</th><th>Result</th><th>By</th><th>When</th></tr></thead>
+            <tbody>
+            @foreach (var change in Model.Changes)
+            {
+                <tr><td><a href="/changes/@change.Id">@change.Summary</a></td><td>@change.DeviceName</td><td><partial name="/Features/Changes/_Outcome.cshtml" model="change.Outcome" /></td><td>@change.By</td><td class="mono">@Labels.Time(change.StartedAt ?? change.ProposedAt)</td></tr>
+            }
+            </tbody>
+        </table>
+    </div>
+}

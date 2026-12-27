@@ -3,11 +3,12 @@ using System.Text.Json;
 using Microsoft.AspNetCore.Identity.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.ChangeTracking;
+using Microsoft.EntityFrameworkCore.Metadata.Builders;
 using Sockless.Nexus.Domain;
 
 namespace Sockless.Nexus.Common;
 
-public enum NexusLock : long { Users = 7401, Inventory = 7402 }
+public enum NexusLock : long { Users = 7401, Inventory = 7402, Changes = 7403 }
 
 public sealed class NexusDbContext(DbContextOptions<NexusDbContext> options) : IdentityUserContext<NexusUser, Guid>(options)
 {
@@ -22,6 +23,7 @@ public sealed class NexusDbContext(DbContextOptions<NexusDbContext> options) : I
     public DbSet<CollectionRun> Runs => Set<CollectionRun>();
     public DbSet<Link> Links => Set<Link>();
     public DbSet<Protection> Protections => Set<Protection>();
+    public DbSet<Change> Changes => Set<Change>();
     public DbSet<Distinction> Distinctions => Set<Distinction>();
 
     protected override void OnModelCreating(ModelBuilder builder)
@@ -109,6 +111,21 @@ public sealed class NexusDbContext(DbContextOptions<NexusDbContext> options) : I
             e.HasOne<Device>().WithMany().HasForeignKey(p => p.DeviceId).OnDelete(DeleteBehavior.Cascade);
             e.HasOne<NetworkInterface>().WithMany().HasForeignKey(p => p.InterfaceId).OnDelete(DeleteBehavior.Cascade);
         });
+        builder.Entity<Change>(e =>
+        {
+            e.Property(c => c.Id).ValueGeneratedNever();
+            e.Property(c => c.Outcome).HasConversion<string>();
+            Json(e.Property(c => c.Request));
+            Json(e.Property(c => c.Undo));
+            Json(e.Property(c => c.Values));
+            Json(e.Property(c => c.Notes));
+            Json(e.Property(c => c.Affected));
+            e.HasIndex(c => new { c.DeviceId, c.ProposedAt });
+            e.HasIndex(c => c.Outcome);
+            // The history stays when the device or source is gone.
+            e.HasOne<Source>().WithMany().HasForeignKey(c => c.SourceId).OnDelete(DeleteBehavior.SetNull);
+            e.HasOne<Device>().WithMany().HasForeignKey(c => c.DeviceId).OnDelete(DeleteBehavior.SetNull);
+        });
         builder.Entity<Location>(e =>
         {
             e.Property(l => l.Id).ValueGeneratedNever();
@@ -116,6 +133,10 @@ public sealed class NexusDbContext(DbContextOptions<NexusDbContext> options) : I
             e.HasOne<Location>().WithMany().HasForeignKey(l => l.ParentId).OnDelete(DeleteBehavior.Restrict);
         });
     }
+
+    /// <summary>Stored once and never edited.</summary>
+    private static void Json<T>(PropertyBuilder<T> property) => property.HasColumnType("jsonb").HasConversion(
+        v => JsonSerializer.Serialize(v, NetworkJson.Options), v => JsonSerializer.Deserialize<T>(v, NetworkJson.Options)!, new ValueComparer<T>((a, b) => ReferenceEquals(a, b), v => 0, v => v));
 
     /// <summary>Adds a line to the audit log, which is saved together with the change itself.</summary>
     public void Record(ClaimsPrincipal user, string action, string target, object? before, object? after) =>

@@ -1,0 +1,59 @@
+@page "/changes/{id:guid}"
+@model ShowChangeModel
+@using Sockless.Nexus.Features.Changes
+@{ var change = Model.Change; ViewData["Title"] = change.Summary; ViewData["Section"] = "Devices"; var canChange = User.Can(Capabilities.ChangeDevices); var isRunning = change.Outcome == ChangeOutcome.Running; }
+<p class="breadcrumbs"><a href="/devices">Devices</a> / @if (change.DeviceId is not null) { <a href="/devices/@change.DeviceId">@change.DeviceName</a> } else { @change.DeviceName } / <a href="/changes@(change.DeviceId is null ? "" : "?device=" + change.DeviceId)">Changes</a></p>
+<div class="page-header"><div><h1>@change.Summary</h1><p>@change.DeviceName, by @change.By, <span class="mono">@Labels.Time(change.StartedAt ?? change.ProposedAt)</span> <partial name="/Features/Changes/_Outcome.cshtml" model="change.Outcome" /></p></div></div>
+<partial name="/Common/Layout/_Errors.cshtml" />
+@switch (change.Outcome)
+{
+    case ChangeOutcome.Running:
+        <p class="callout" role="status" hx-get="/changes/@change.Id" hx-trigger="every 2s" hx-push-url="false">The change is being made and checked. This page shows the result as soon as there is one.</p>
+        break;
+    case ChangeOutcome.Applied:
+        <p class="callout success" role="status">The change was made, and reading it back showed that it is right. @change.Message</p>
+        break;
+    case ChangeOutcome.Undone:
+        <p class="callout warning" role="status">The change was taken back. @change.Message</p>
+        break;
+    case ChangeOutcome.Failed:
+        <p class="callout danger" role="status">@change.Message</p>
+        break;
+    case ChangeOutcome.Unknown:
+        <p class="callout warning" role="status">Nobody knows yet whether the change was made. @change.Message Nexus reads the settings again as soon as it can, and doesn't repeat the change by itself.</p>
+        break;
+}
+<section class="card">
+    <h2>@(change.Outcome == ChangeOutcome.Proposed ? "What will change" : "The change")</h2>
+    <table>
+        <thead><tr><th>What</th><th>@(change.Outcome == ChangeOutcome.Proposed ? "Now" : "Before")</th><th>After</th></tr></thead>
+        <tbody>
+        @foreach (var value in change.Values.Where(v => v.Now != v.After))
+        {
+            <tr><td>@value.What</td><td class="mono">@if (value.Now is null) { <span class="secondary">Not set</span> } else { <del>@value.Now</del> }</td><td class="mono">@if (value.After is null) { <span class="secondary">Not set</span> } else { <ins>@value.After</ins> }</td></tr>
+        }
+        </tbody>
+    </table>
+    @if (change.Values.Count(v => v.Now == v.After) is > 0 and var same) { <p class="secondary">@same @(same == 1 ? "setting stays" : "settings stay") the same.</p> }
+    <h2>Who is affected</h2>
+    <ul class="notes">@foreach (var line in change.Affected) { <li>@line</li> }</ul>
+    @if (change.Notes.Count > 0) { <h2>Good to know</h2><ul class="notes">@foreach (var line in change.Notes) { <li>@line</li> }</ul> }
+</section>
+@if (change.Outcome == ChangeOutcome.Proposed)
+{
+    if (Model.Safety is not null) { <p class="callout">If something goes wrong: @Model.Safety</p> }
+    if (Model.MayConfirm)
+    {
+        <form method="post" class="card">
+            @if (change.Request.IsRisky) { <div class="field"><label for="password">Your password</label><input id="password" name="password" type="password" autocomplete="current-password" required><p class="hint">Asked again, because someone can lose their connection.</p></div> }
+            <div class="actions"><button class="btn @(change.Request.IsRisky ? "danger" : "primary")" type="submit" asp-page-handler="Confirm">@change.Summary</button>@if (change.DeviceId is not null) { <a class="btn" href="/devices/@change.DeviceId">Cancel</a> }</div>
+        </form>
+    }
+    else { <p class="secondary">Only @change.By can confirm this preview.</p> }
+}
+@if (canChange && change is { SourceId: not null, DeviceId: not null })
+{
+    if (change.Outcome == ChangeOutcome.Applied) { <form method="post"><button class="btn" type="submit" asp-page-handler="Undo">Preview undoing it</button></form> }
+    if (change.Outcome is ChangeOutcome.Failed or ChangeOutcome.Undone) { <form method="post"><button class="btn" type="submit" asp-page-handler="Again">Make a new preview</button></form> }
+}
+@if (change.UndoOf is { } undone) { <p class="secondary">This takes back <a href="/changes/@undone">an earlier change</a>.</p> }

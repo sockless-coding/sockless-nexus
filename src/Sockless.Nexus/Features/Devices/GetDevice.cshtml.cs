@@ -4,13 +4,14 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.RazorPages;
 using Microsoft.EntityFrameworkCore;
 using Sockless.Nexus.Common;
+using Sockless.Nexus.Common.DeviceChange;
 using Sockless.Nexus.Domain;
 
 namespace Sockless.Nexus.Features.Devices;
 
 /// <summary>One device. Everyone may look; the handlers that change something check for more.</summary>
 [Authorize(Capabilities.View)]
-public sealed partial class GetDeviceModel(NexusDbContext db, TopologyReader topology) : PageModel
+public sealed partial class GetDeviceModel(NexusDbContext db, TopologyReader topology, DeviceChanger changer) : PageModel
 {
     [BindProperty(SupportsGet = true)] public Guid Id { get; set; }
 
@@ -49,6 +50,12 @@ public sealed partial class GetDeviceModel(NexusDbContext db, TopologyReader top
     [GeneratedRegex(@"[\d/]+$")]
     private static partial Regex Numbers();
 
+    /// <summary>What Nexus changed here lately.</summary>
+    public List<Change> Changes { get; private set; } = [];
+    public bool CanReserve { get; private set; }
+    private HashSet<Guid> _portSources = [];
+    public bool CanChange(NetworkInterface port) => port.SourceId is { } source && _portSources.Contains(source);
+
     private Dictionary<int, string> _vlans = [];
     public string Vlan(int id) => _vlans.TryGetValue(id, out var name) ? $"{id} {name}" : $"{id}";
 
@@ -68,6 +75,12 @@ public sealed partial class GetDeviceModel(NexusDbContext db, TopologyReader top
         // A virtual machine is where its host is, and says so under "Runs on".
         Connections = [.. Topology.Topology.Of(Id)];
         Contradiction = Topology.Topology.Contradiction(Id);
+        Changes = await db.Changes.AsNoTracking().Where(c => c.DeviceId == Id && c.Outcome != ChangeOutcome.Proposed).OrderByDescending(c => c.StartedAt).Take(5).ToListAsync(ct);
+        if (User.Can(Capabilities.ChangeDevices))
+        {
+            CanReserve = Device.Interfaces.Exists(i => i.Mac is not null) && changer.Able(sources.Values, new SetReservation("", "", null)).Any();
+            _portSources = [.. changer.Able(sources.Values, new SetPortDescription("", null)).Select(s => s.Id)];
+        }
         // The names that the device itself uses, then those of the networks.
         _vlans = Records.SelectMany(r => r.Record.Facts.Vlans.Select(v => (v.Id, v.Name)))
             .Concat((await db.Networks.AsNoTracking().Where(n => n.VlanId != null).ToListAsync(ct)).Select(n => (n.VlanId!.Value, n.Name))).DistinctBy(v => v.Item1).ToDictionary();

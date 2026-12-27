@@ -12,6 +12,7 @@ public static class Capabilities
     public const string RunCollections = "run-collections";
     public const string ManageSources = "manage-sources";
     public const string ManageProtection = "manage-protection";
+    public const string ChangeDevices = "change-devices";
     public const string ManageUsers = "manage-users";
     public const string ReadAudit = "read-audit";
 
@@ -22,6 +23,7 @@ public static class Capabilities
         [RunCollections] = [Role.Operator, Role.Admin],
         [ManageSources] = [Role.Admin],
         [ManageProtection] = [Role.Admin],
+        [ChangeDevices] = [Role.Admin],
         [ManageUsers] = [Role.Admin],
         [ReadAudit] = [Role.Admin],
     };

@@ -135,6 +135,8 @@ public sealed class Reconciler(NexusDbContext db)
             to.Interfaces.Add(item);
         }
         MoveLinks(from.Id, to.Id);
+        foreach (var change in db.Changes.Where(c => c.DeviceId == from.Id))
+            change.DeviceId = to.Id;
         _devices.Remove(from);
         db.Devices.Remove(from);
     }

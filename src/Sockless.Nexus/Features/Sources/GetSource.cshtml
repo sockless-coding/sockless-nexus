@@ -7,6 +7,7 @@
     <div><h1>@source.Name</h1><p>@Model.Label, <span class="mono">@source.Address</span> <partial name="/Features/Sources/_SourceStatus.cshtml" model="Model.State" /></p></div>
     @if (canManage) { <a class="btn" href="/sources/@source.Id/edit">Edit</a> }
 </div>
+<partial name="/Common/Layout/_Errors.cshtml" />
 @if (Model.Offered is { } offered)
 {
     <div class="callout warning spaced" role="alert">
@@ -46,6 +47,25 @@ else if (Model.TestError is not null) { <p class="callout danger" role="alert">@
         <pre>@key</pre>
     }
 </section>
+@if (canManage && Model.Changer is { } changer)
+{
+    <form method="post" class="card">
+        <div class="card-header"><h2>Changes</h2><span class="badge @(source.ChangesEnabled ? "warning" : "")">@(source.ChangesEnabled ? "Allowed" : "Not allowed")</span></div>
+        @if (source.ChangesEnabled)
+        {
+            <p>Admins can change settings here, from the page of a device. Every change is shown first and has to be confirmed.</p>
+            <button class="btn" type="submit" asp-page-handler="StopChanges">Stop allowing changes</button>
+        }
+        else
+        {
+            <p>Nexus only reads. To let Admins change settings here as well:</p>
+            <ol class="notes">@foreach (var step in changer.Steps) { <li>@step</li> }</ol>
+            <p>@changer.Safety</p>
+            <div class="field"><label for="password">Your password</label><input id="password" name="password" type="password" autocomplete="current-password" required></div>
+            <button class="btn" type="submit" asp-page-handler="AllowChanges">Allow changes</button>
+        }
+    </form>
+}
 @if (Model.Runs.Count > 0)
 {
     <div class="table-card">

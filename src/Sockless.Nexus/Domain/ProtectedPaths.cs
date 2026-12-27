@@ -13,6 +13,10 @@ public sealed class ProtectedPaths
     public IReadOnlyDictionary<Guid, List<string>> Ports => _ports;
     public IReadOnlyDictionary<int, List<string>> Vlans => _vlans;
 
+    /// <summary>Whose own address has to stay: where Nexus and Admins are, and what is managed.</summary>
+    public Dictionary<Guid, string> Devices { get; } = [];
+    public bool KnowsNexus { get; }
+
     /// <summary>What is not known about the paths. As long as there is anything, a change could still hit one.</summary>
     public List<string> Gaps { get; } = [];
 
@@ -21,7 +25,12 @@ public sealed class ProtectedPaths
     {
         var byId = devices.ToDictionary(d => d.Id);
         var starts = protections.Where(p => p.InterfaceId is null && byId.ContainsKey(p.DeviceId)).ToList();
-        if (!starts.Exists(p => p.IsNexus))
+        KnowsNexus = starts.Exists(p => p.IsNexus);
+        foreach (var start in starts.OrderBy(p => !p.IsNexus))
+            Devices.TryAdd(start.DeviceId, start.IsNexus ? "Nexus runs there." : "an Admin uses it.");
+        foreach (var id in managed)
+            Devices.TryAdd(id, "Nexus reaches it, or what it manages, by its address.");
+        if (!KnowsNexus)
             Gaps.Add("It is not known where Nexus runs.");
 
         foreach (var port in protections.Where(p => p.InterfaceId is not null))

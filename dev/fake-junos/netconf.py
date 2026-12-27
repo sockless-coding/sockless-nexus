@@ -4,6 +4,8 @@ import re
 import sys
 import xml.etree.ElementTree as ET
 
+import config
+
 END = b"]]>]]>"
 BASE = "urn:ietf:params:xml:ns:netconf:base:1.0"
 JUNOS = "http://xml.juniper.net/junos/12.3R1/junos"
@@ -29,6 +31,11 @@ def error(text):
 
 def answer(operation):
     name = re.sub("{.*}", "", operation.tag)
+    try:
+        if (configured := config.answer(operation)) is not None:
+            return configured
+    except config.Refused as refused:
+        return error(str(refused))
     path = f"/fake/replies/{name}.xml"
     if os.path.exists(path):
         with open(path, encoding="utf-8") as file:

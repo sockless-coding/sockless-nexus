@@ -19,7 +19,7 @@ partial class NexusDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261227095052_Topology";
+    public override string LastMigrationId => "20261227100323_Changes";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -128,6 +128,79 @@ partial class NexusDbContextModelSnapshot : ModelSnapshot
                 b.HasIndex("At");
 
                 b.ToTable("Audit");
+            });
+
+        modelBuilder.Entity("Sockless.Nexus.Domain.Change", b =>
+            {
+                b.Property<Guid>("Id")
+                    .HasColumnType("uuid");
+
+                b.Property<string>("Affected")
+                    .IsRequired()
+                    .HasColumnType("jsonb");
+
+                b.Property<string>("By")
+                    .IsRequired()
+                    .HasColumnType("text");
+
+                b.Property<Guid?>("DeviceId")
+                    .HasColumnType("uuid");
+
+                b.Property<string>("DeviceName")
+                    .IsRequired()
+                    .HasColumnType("text");
+
+                b.Property<DateTimeOffset?>("EndedAt")
+                    .HasColumnType("timestamp with time zone");
+
+                b.Property<string>("Message")
+                    .HasColumnType("text");
+
+                b.Property<string>("Notes")
+                    .IsRequired()
+                    .HasColumnType("jsonb");
+
+                b.Property<string>("Outcome")
+                    .IsRequired()
+                    .HasColumnType("text");
+
+                b.Property<DateTimeOffset>("ProposedAt")
+                    .HasColumnType("timestamp with time zone");
+
+                b.Property<string>("Request")
+                    .IsRequired()
+                    .HasColumnType("jsonb");
+
+                b.Property<Guid?>("SourceId")
+                    .HasColumnType("uuid");
+
+                b.Property<DateTimeOffset?>("StartedAt")
+                    .HasColumnType("timestamp with time zone");
+
+                b.Property<string>("Summary")
+                    .IsRequired()
+                    .HasColumnType("text");
+
+                b.Property<string>("Undo")
+                    .IsRequired()
+                    .HasColumnType("jsonb");
+
+                b.Property<Guid?>("UndoOf")
+                    .HasColumnType("uuid");
+
+                b.Property<string>("Values")
+                    .IsRequired()
+                    .HasColumnType("jsonb");
+
+                b.HasKey("Id");
+
+                b.HasIndex("Outcome");
+
+                b.HasIndex("SourceId");
+
+                b.HasIndex("DeviceId", "ProposedAt");
+
+                b.ToTable("Changes");
             });
 
         modelBuilder.Entity("Sockless.Nexus.Domain.CollectionRun", b =>
@@ -549,6 +622,9 @@ partial class NexusDbContextModelSnapshot : ModelSnapshot
                     .IsRequired()
                     .HasColumnType("text");
 
+                b.Property<bool>("ChangesEnabled")
+                    .HasColumnType("boolean");
+
                 b.Property<bool>("Enabled")
                     .HasColumnType("boolean");
 
@@ -647,6 +723,19 @@ partial class NexusDbContextModelSnapshot : ModelSnapshot
                     .HasForeignKey("UserId")
                     .OnDelete(DeleteBehavior.Cascade)
                     .IsRequired();
+            });
+
+        modelBuilder.Entity("Sockless.Nexus.Domain.Change", b =>
+            {
+                b.HasOne("Sockless.Nexus.Domain.Device", null)
+                    .WithMany()
+                    .HasForeignKey("DeviceId")
+                    .OnDelete(DeleteBehavior.SetNull);
+
+                b.HasOne("Sockless.Nexus.Domain.Source", null)
+                    .WithMany()
+                    .HasForeignKey("SourceId")
+                    .OnDelete(DeleteBehavior.SetNull);
             });
 
         modelBuilder.Entity("Sockless.Nexus.Domain.CollectionRun", b =>
