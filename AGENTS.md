@@ -50,6 +50,13 @@ Read `../sockless-guidelines/AGENTS.md` before any UI work and follow it: Sockle
 - Everything that can be dragged also works with a form and the keyboard.
 - Self-host everything. No CDNs, inline scripts or inline styles.
 
+## Commands
+
+- Build and test: `dotnet build`, `dotnet test` (needs Docker; starts a throwaway PostgreSQL)
+- Run for development: `run.bat`, then http://localhost:5090
+- New migration: `dotnet tool restore`, then `dotnet ef migrations add <Name> -o Common/Migrations` in `src/Sockless.Nexus`
+- The whole thing in containers: see `README.md`
+
 ## Working conventions
 
 - The repository is public. Real MAC addresses, IPs, hostnames, serial numbers, and which models and versions the owner runs stay out of it, also in fixtures, docs, commit messages and pull requests. Use documentation ranges (`192.0.2.0/24`, `example.com`).

@@ -1,0 +1,120 @@
+using Microsoft.AspNetCore.Authentication.Cookies;
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.DataProtection;
+using Microsoft.AspNetCore.DataProtection.KeyManagement;
+using Microsoft.AspNetCore.DataProtection.Repositories;
+using Microsoft.AspNetCore.HttpOverrides;
+using Microsoft.AspNetCore.Identity;
+using Microsoft.AspNetCore.Mvc.RazorPages;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Options;
+using Sockless.Nexus.Common;
+using Sockless.Nexus.Domain;
+
+if (args is ["healthcheck"])
+    return await HealthCheck.RunAsync();
+
+var builder = WebApplication.CreateBuilder(args);
+var services = builder.Services;
+
+services.AddOptions<NexusOptions>().BindConfiguration("Nexus").ValidateDataAnnotations().ValidateOnStart();
+services.AddDbContext<NexusDbContext>((provider, db) =>
+    db.UseNpgsql(provider.GetRequiredService<IConfiguration>().GetConnectionString("Nexus")));
+services.AddSingleton<DatabaseStartup>().AddHostedService(provider => provider.GetRequiredService<DatabaseStartup>());
+
+services.AddDataProtection().SetApplicationName("sockless-nexus");
+services.AddOptions<KeyManagementOptions>().Configure<IOptions<NexusOptions>, ILoggerFactory>((keys, nexus, logs) =>
+    keys.XmlRepository = new FileSystemXmlRepository(Directory.CreateDirectory(nexus.Value.KeysPath), logs));
+
+// Sign-in. Authorization below only looks at the role claim.
+services.AddAuthentication(IdentityConstants.ApplicationScheme).AddIdentityCookies();
+services.AddIdentityCore<NexusUser>(identity =>
+    {
+        identity.Password.RequiredLength = 12;
+        identity.Password.RequireDigit = identity.Password.RequireUppercase =
+            identity.Password.RequireLowercase = identity.Password.RequireNonAlphanumeric = false;
+        identity.Password.RequiredUniqueChars = 5;
+        identity.Lockout.MaxFailedAccessAttempts = 5;
+        identity.Lockout.DefaultLockoutTimeSpan = TimeSpan.FromMinutes(15);
+        identity.SignIn.RequireConfirmedAccount = true; // "confirmed" means enabled, see EnabledUsersOnly
+    })
+    .AddUserStore<NexusUserStore>().AddSignInManager().AddDefaultTokenProviders()
+    .AddClaimsPrincipalFactory<NexusClaimsFactory>();
+services.AddScoped<IUserConfirmation<NexusUser>, EnabledUsersOnly>();
+services.Configure<SecurityStampValidatorOptions>(o => o.ValidationInterval = TimeSpan.Zero); // role changes apply at once
+var secureCookies = builder.Environment.IsDevelopment() ? CookieSecurePolicy.SameAsRequest : CookieSecurePolicy.Always;
+services.ConfigureApplicationCookie(cookie =>
+{
+    cookie.Cookie.Name = "sockless-nexus";
+    cookie.Cookie.SameSite = SameSiteMode.Lax;
+    cookie.Cookie.SecurePolicy = secureCookies;
+    cookie.ExpireTimeSpan = TimeSpan.FromHours(12);
+    cookie.LoginPath = "/sign-in";
+    cookie.AccessDeniedPath = "/access-denied";
+});
+// Holds only "this user's password was right" while the second step is open.
+services.Configure<CookieAuthenticationOptions>(IdentityConstants.TwoFactorUserIdScheme, cookie =>
+{
+    cookie.Cookie.Name = "sockless-nexus-step2";
+    cookie.Cookie.SecurePolicy = secureCookies;
+});
+
+// Deny by default: without its own policy, an endpoint still needs a signed-in user with a known role.
+var authorization = services.AddAuthorizationBuilder()
+    .SetFallbackPolicy(new AuthorizationPolicyBuilder().RequireAuthenticatedUser().RequireRole(Enum.GetNames<Role>()).Build());
+foreach (var (capability, roles) in Capabilities.Grants)
+    authorization.AddPolicy(capability, policy => policy.RequireAuthenticatedUser().RequireRole(roles.Select(r => r.ToString())));
+
+services.AddRazorPages(pages =>
+{
+    pages.RootDirectory = "/Features";
+    pages.Conventions.AddPageRoute("/Users/EditUser", "/users/new");
+});
+
+services.AddOptions<ForwardedHeadersOptions>().Configure<IOptions<NexusOptions>>((forwarded, nexus) =>
+{
+    forwarded.ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto;
+    foreach (var network in nexus.Value.TrustedProxies)
+        forwarded.KnownIPNetworks.Add(System.Net.IPNetwork.Parse(network));
+});
+
+var app = builder.Build();
+
+app.UseForwardedHeaders();
+app.UseExceptionHandler(error => error.Run(context =>
+    context.Response.WriteAsync("Something went wrong in Sockless Nexus. The details are in its log.")));
+app.Use((context, next) =>
+{
+    var headers = context.Response.Headers;
+    headers.ContentSecurityPolicy = "default-src 'self'; img-src 'self' data:; frame-ancestors 'none'; form-action 'self'; base-uri 'none'; object-src 'none'";
+    headers.XContentTypeOptions = "nosniff";
+    headers["Referrer-Policy"] = "same-origin";
+    return next();
+});
+app.UseRouting();
+app.UseWhen(context => context.GetEndpoint()?.Metadata.GetMetadata<PageActionDescriptor>() is not null, pages => pages.Use(async (context, next) =>
+{
+    if (context.RequestServices.GetRequiredService<DatabaseStartup>().IsReady)
+    {
+        await next();
+        return;
+    }
+
+    context.Response.StatusCode = StatusCodes.Status503ServiceUnavailable;
+    context.Response.Headers.RetryAfter = "5";
+    await context.Response.WriteAsync("Sockless Nexus is starting and waiting for its database. Try again in a few seconds.");
+}));
+app.UseAuthentication();
+app.UseAuthorization();
+
+// Anonymous on purpose: the sign-in page needs its styles, and the health check reveals nothing.
+// ShortCircuit skips sign-in for static files. It renews the session cookie on every request, and a response that does so is
+// marked no-store: browsers would load every style, font and icon again on every page.
+app.MapStaticAssets().AllowAnonymous().ShortCircuit();
+app.MapGet("/health", (DatabaseStartup database) => database.IsReady ? Results.Text("ok") : Results.Text("starting", statusCode: StatusCodes.Status503ServiceUnavailable)).AllowAnonymous();
+app.MapRazorPages().WithStaticAssets();
+
+await app.RunAsync();
+return 0;
+
+public partial class Program;

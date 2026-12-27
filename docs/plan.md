@@ -1,6 +1,6 @@
 # Sockless Nexus: plan
 
-Status: draft, 2026-12-27. Nothing is built yet.
+Status: 2026-12-27. Phase 0 is built.
 
 Read [STATUS.md](STATUS.md) first when picking the work up. This file holds the design and the phases.
 
@@ -287,14 +287,21 @@ Every phase ends with a working container and something useful on screen. The ch
 
 ### Phase 0: Foundations
 
-- [ ] Solution, build settings, `global.json`, PostgreSQL, first migration, test project, `run.bat` with a dev stack
-- [ ] Shell from the guideline (sidebar, top bar), tokens, fonts, htmx, CSP
-- [ ] First setup, sign-in with two-factor, roles, users, audit log
-- [ ] `Dockerfile`, `compose.yaml`, health check, CI with build and tests
+- [x] Solution, build settings, `global.json`, PostgreSQL, first migration, test project, `run.bat` with a dev stack
+- [x] Shell from the guideline (sidebar, top bar), tokens, fonts, htmx, CSP
+- [x] First setup, sign-in with two-factor, roles, users, audit log
+- [x] `Dockerfile`, `compose.yaml`, health check, CI with build and tests
 
 Port the sign-in, layout and secret handling from Gate instead of designing them again.
 
 **Done when:** `docker compose up` gives an empty, themed app that you can sign in to, and every page refuses a user without the right role.
+
+**Status: done.** Notes:
+
+- Sign-in, users, audit log, layout and styles come from Gate, without its external sign-in. Two-factor is each user's own choice for now; Phase 6 makes it a condition for changing devices.
+- `SecretVault` was left out. Take it from Gate with the first source that has a secret.
+- Capabilities (`Domain/Access.cs`) only list what exists. Each feature adds its own.
+- The port is plain HTTP and only open on the server itself by default. The session cookie is always `Secure`, so other machines need a proxy with TLS.
 
 ### Phase 1: Inventory by hand
 

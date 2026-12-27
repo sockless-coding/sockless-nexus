@@ -1,0 +1,13 @@
+# The database for development, see run.bat. The password is no secret: the port is only open on this PC.
+name: sockless-nexus-dev
+
+services:
+  db:
+    image: postgres:18
+    environment: { POSTGRES_DB: nexus, POSTGRES_USER: nexus, POSTGRES_PASSWORD: development-only }
+    ports: ["127.0.0.1:5439:5432"]
+    volumes: [db:/var/lib/postgresql]
+    healthcheck: { test: ["CMD", "pg_isready", "-U", "nexus", "-h", "127.0.0.1"], interval: 1s, retries: 60 }
+
+volumes:
+  db: {}
