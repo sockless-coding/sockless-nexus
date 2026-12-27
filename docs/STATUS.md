@@ -18,17 +18,15 @@ Last updated: 2026-12-27. Read this first when picking the work up again, and up
 - Phase 10: the agent for Linux, Windows and containers, with a scan of its own network
 - Phase 11: history, new devices to confirm, alerts by webhook and email, and an overview of what needs attention
 - Phase 12, the part in this repository: a read-only API for other programs, and OpenID Connect sign-in
-- Phase 13, except for the first release and the trial: release workflow, backup and restore, README with setup per vendor, and a security review
+- Phase 13, except for the trial: the first release (2026.12.1), release workflow, backup and restore, README with setup per vendor, and a security review
 
 The security review looked at role checks, secrets, certificates and host keys, commands and scripts, what agents and devices send, uploads, CSV, logs, the containers and known problems in packages. It found one thing: on Windows, any local user could prepare the folder for the agent's credential and read it later. It is in Program Files now.
 
 ## Next
 
-1. The first release: Actions > Release > Run workflow, on `main`. New packages on ghcr.io start private, so make both public after it
-2. The trial against the real lab, by its owner: read only at first
-3. OPNsense, and the rest of phase 12, which needs APIs in Port and Gate first
-4. The branch `infrastructure-components` in `sockless-guidelines` is not pushed or merged. It describes port layouts, racks, map pins and change previews
-5. Still open in the plan: `sudo` on pfSense, and whether UniFi switches are in scope (without an answer, SNMP isn't built)
+1. The trial against the real lab, by its owner: read only at first
+2. OPNsense, and the rest of phase 12, which needs APIs in Port and Gate first
+3. Still open in the plan: `sudo` on pfSense, and whether UniFi switches are in scope (without an answer, SNMP isn't built)
 
 ## Not proven yet
 
@@ -43,7 +41,6 @@ The security review looked at role checks, secrets, certificates and host keys, 
 - UniFi: the collector has only seen a fake written from the schema
 - Juniper: the collector has only seen a fake with made-up answers. Open too: that older EX switches announce confirmed commits over NETCONF, their VLAN syntax, and which SSH algorithms they offer
 - TP-Link Easy Smart: that they really have no SNMP or LLDP. No source says either way
-- The release workflow never ran
 - Agent: it never ran on a physical server. The Windows service is only installed in the CI, against a stand-in for Nexus
 - OPNsense: the path for Kea leases, and whether its API can undo a change by itself
 
@@ -57,6 +54,7 @@ The security review looked at role checks, secrets, certificates and host keys, 
 - `ViewData["Section"]` has to match the name in `Current("...")` in `_Layout.cshtml`, or the menu doesn't mark the page.
 - An `IChanger` throws `ChangeRefusedException` only when nothing was changed for certain. Any other exception counts as "outcome unknown".
 - Properties of JSON columns come back sorted differently from PostgreSQL. `NetworkJson.Options` allows for that in types with a `$type`.
+- A release is made with Actions > Release > Run workflow, on `main`. When a registry refuses an image once, run the failed jobs again: nothing is public until all of them pass.
 - `.gitignore` leaves out every folder named `bin` or `obj`. Something that a test needs must not be in one: it works on your machine and fails in CI.
 - After a change that makes a source bring more than before, such as another network to scan, set `Source.SettledAt` to later. Otherwise everything it adds counts as a new device, and gives an alert.
 - A `<form>` with its own `action` has no antiforgery token unless it says `asp-antiforgery="true"`. `SubmitAsync` in the tests checks for that.

@@ -539,7 +539,8 @@ Each API is work in its own repository, following that repository's rules.
 
 - [x] Release workflow, backup and restore scripts, README with setup per vendor
 - [x] Security review
-- [ ] The first release, and a trial against the real lab. Changes stay off until reading has run for a while
+- [x] The first release: 2026.12.1
+- [ ] A trial against the real lab. Changes stay off until reading has run for a while
 
 Something installable is useful much earlier: the release workflow can be moved to right after Phase 3.
 
