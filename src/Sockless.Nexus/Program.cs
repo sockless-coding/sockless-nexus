@@ -37,6 +37,8 @@ services.AddSingleton<ICollector, UniFiCollector>();
 services.AddSingleton<ICollector, JuniperCollector>();
 services.AddSingleton<IChanger, PfSenseChanger>();
 services.AddSingleton<IChanger, JuniperChanger>();
+services.AddSingleton<IChanger, ProxmoxChanger>();
+services.AddSingleton<IChanger, UniFiChanger>();
 services.AddSingleton<DeviceChanger>().AddHostedService(provider => provider.GetRequiredService<DeviceChanger>());
 services.AddSingleton<CollectionRunner>().AddHostedService(provider => provider.GetRequiredService<CollectionRunner>());
 

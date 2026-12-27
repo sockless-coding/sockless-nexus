@@ -31,10 +31,18 @@ public interface IChanger
     Task<IAppliedChange> ApplyAsync(SourceConnection connection, ChangeRequest request, ChangePlan plan, CancellationToken ct);
 }
 
-public sealed record ChangePlan(List<ChangedValue> Values, ChangeRequest Undo, List<string> Notes)
+public sealed record ChangePlan(List<ChangedValue> Values, ChangeRequest? Undo, List<string> Notes)
 {
     public bool IsDone => Values.TrueForAll(v => v.Now == v.After);
     public bool IsSameAs(List<ChangedValue> values) => Values.SequenceEqual(values);
+}
+
+/// <summary>What was done and leaves nothing to check.</summary>
+public sealed class DoneAction : IAppliedChange
+{
+    public Task KeepAsync(CancellationToken ct) => Task.CompletedTask;
+    public Task UndoAsync(CancellationToken ct) => throw new SourceException("This can't be undone.");
+    public ValueTask DisposeAsync() => ValueTask.CompletedTask;
 }
 
 /// <summary>A change that was made, and still has to prove itself.</summary>

@@ -10,9 +10,12 @@ public static class ChangeRules
 
     /// <returns>What is affected, for the preview.</returns>
     /// <exception cref="ChangeRefusedException" />
-    public static List<string> Check(ChangeRequest request, Device device, Source source, CollectionRun? last, TopologyReader.Result all, ProtectedPaths paths, DateTimeOffset now) => request switch
+    public static List<string> Check(ChangeRequest request, Device device, Source source, CollectionRun? last, TopologyReader.Result all, ProtectedPaths paths, bool isUndo, DateTimeOffset now) => request switch
     {
         PortChange change => CheckPort(change, device, source, last, all, paths, now),
+        RestartAccessPoint => CheckRestart(device, source, last, all, paths, now),
+        GuestChange change => CheckGuest(change, device, source, last, all, paths, now),
+        SetVlan change => CheckVlan(change, device, paths, isUndo),
         SetReservation change => CheckReservation(change, device, paths),
     };
 
@@ -28,14 +31,70 @@ public static class ChangeRules
         if (!change.IsRisky)
             return affected;
 
-        if (paths.Ports.TryGetValue(port.Id, out var reasons))
+        if (paths.Ports.TryGetValue(port.Id, out var reasons) && !(change is PowerCyclePort && paths.LeadsOnlyToAccessPoint(port.Id)))
             throw new ChangeRefusedException($"{change.Port} is protected. {string.Join(". ", reasons)}.");
         // As long as part of the way is unknown, any port could be on it.
         if (paths.Gaps.Count > 0)
             throw new ChangeRefusedException($"Nexus doesn't know well enough which ports must stay as they are. {string.Join(" ", paths.Gaps)} See Protected paths.");
-        if (last is null or { Outcome: RunOutcome.Failed } || last.EndedAt < now - Fresh)
-            throw new ChangeRefusedException($"What Nexus knows about {device.Name} is too old to say which ports must stay as they are. Collect from {source.Name} first.");
+        CheckAge(source, last, now);
         return affected;
+    }
+
+    private static void CheckAge(Source source, CollectionRun? last, DateTimeOffset now)
+    {
+        if (last is null or { Outcome: RunOutcome.Failed } || last.EndedAt < now - Fresh)
+            throw new ChangeRefusedException($"What Nexus knows is too old to say what must stay as it is. Collect from {source.Name} first.");
+    }
+
+    /// <summary>Its own way doesn't matter, because it comes back by itself. What hangs behind it does.</summary>
+    private static List<string> CheckRestart(Device device, Source source, CollectionRun? last, TopologyReader.Result all, ProtectedPaths paths, DateTimeOffset now)
+    {
+        if (device.Kind != DeviceKind.AccessPoint)
+            throw new ChangeRefusedException($"{device.Name} is not an access point.");
+        CheckBetween(device, paths);
+        CheckAge(source, last, now);
+        var on = all.Topology.Of(device.Id).Where(c => c.Uplink.DeviceId == device.Id).Select(c => all.Devices[c.Device.DeviceId].Name).Order(StringComparer.CurrentCultureIgnoreCase).ToList();
+        return [on.Count == 0 ? "No device is known to be connected to it." : $"These lose their connection for a few minutes, or go to another access point: {string.Join(", ", on)}."];
+    }
+
+    private static List<string> CheckGuest(GuestChange change, Device device, Source source, CollectionRun? last, TopologyReader.Result all, ProtectedPaths paths, DateTimeOffset now)
+    {
+        if (change is not SetGuestPower { Running: false })
+            return ["Nobody loses a connection."];
+        foreach (var (id, reason) in paths.Devices)
+        {
+            // Also when it is a container inside of this machine.
+            var at = all.Devices.GetValueOrDefault(id);
+            for (var i = 0; i < 10 && at is not null && at.Id != device.Id; i++)
+                at = at.HostId is { } host ? all.Devices.GetValueOrDefault(host) : null;
+            if (at is not null)
+                throw new ChangeRefusedException($"{device.Name} is protected: {reason}{(id == device.Id ? "" : $" That is about {all.Devices[id].Name}, which runs in it.")}");
+        }
+        CheckBetween(device, paths);
+        CheckAge(source, last, now);
+        var inside = all.Devices.Values.Where(d => d.HostId == device.Id).Select(d => d.Name).Order(StringComparer.CurrentCultureIgnoreCase).ToList();
+        return [$"{device.Name} and everything that uses it.", .. inside.Select(name => $"{name} runs in it and stops too.")];
+    }
+
+    private static void CheckBetween(Device device, ProtectedPaths paths)
+    {
+        if (!paths.KnowsNexus)
+            throw new ChangeRefusedException("It is not known where Nexus runs, so it could depend on this. Enter it under Protected paths.");
+        if (paths.Between.TryGetValue(device.Id, out var way))
+            throw new ChangeRefusedException($"{device.Name} is protected: it is {way}.");
+        if (paths.UnknownWays.Count > 0)
+            throw new ChangeRefusedException($"{device.Name} could be on the way to something that Nexus needs. {string.Join(" ", paths.UnknownWays)} See Protected paths.");
+    }
+
+    private static List<string> CheckVlan(SetVlan change, Device device, ProtectedPaths paths, bool isUndo)
+    {
+        if (change.Name is not null)
+            return ["Nobody yet. A VLAN does nothing until ports or wireless networks use it."];
+        if (!isUndo)
+            throw new ChangeRefusedException("Nexus only removes a VLAN that it added itself.");
+        if (paths.Vlans.TryGetValue(change.Id, out var reasons))
+            throw new ChangeRefusedException($"VLAN {change.Id} is protected. {string.Join(". ", reasons)}.");
+        return [$"Whatever uses VLAN {change.Id} on {device.Name}. When something there still does, it is refused."];
     }
 
     private static List<string> CheckReservation(SetReservation change, Device device, ProtectedPaths paths)
@@ -60,5 +119,13 @@ public static class ChangeRules
         SetPortDescription change => $"Change the description of {change.Port}",
         SetPortEnabled change => $"Turn {(change.Enabled ? "on" : "off")} {change.Port}",
         SetPortVlans change => $"Change the VLANs of {change.Port}",
+        PowerCyclePort change => $"Turn the power of {change.Port} off and on",
+        RestartAccessPoint => $"Restart {device.Name}",
+        SetVlan { Name: { } name } change => $"Add VLAN {change.Id}, {name}",
+        SetVlan change => $"Remove VLAN {change.Id}",
+        SetGuestPower change => $"{(change.Running ? "Start" : "Shut down")} {device.Name}",
+        SetGuestName { Name: { } name } => $"Rename {device.Name} to {name}",
+        SetGuestName => $"Remove the name of {device.Name}",
+        SetGuestTags => $"Change the tags of {device.Name}",
     };
 }

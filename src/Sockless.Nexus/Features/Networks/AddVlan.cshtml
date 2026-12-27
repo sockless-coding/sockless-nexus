@@ -1,0 +1,39 @@
+@page "/networks/vlan"
+@model AddVlanModel
+@using Sockless.Nexus.Features.Networks
+@{ ViewData["Title"] = "New VLAN"; ViewData["Section"] = "Networks"; }
+<p class="breadcrumbs"><a href="/networks">Networks</a> / New VLAN</p>
+<div class="page-header"><div><h1>New VLAN</h1><p>What has to be done to bring a VLAN from the firewall to a port, one step at a time. Nexus does what it safely can, always with a preview.</p></div></div>
+<partial name="/Common/Layout/_Errors.cshtml" />
+<form method="get" class="form">
+    <section class="card stack">
+        <div class="field"><label for="vlan">Number</label><input id="vlan" name="vlan" type="number" min="2" max="4000" value="@Model.Vlan" required><field-error for="Vlan" /></div>
+        <div class="field"><label for="name">Name</label><input id="name" name="name" type="text" maxlength="32" value="@Model.Name" autocomplete="off" spellcheck="false" required><p class="hint">Letters, digits, hyphens and underscores.</p><field-error for="Name" /></div>
+        <div class="field"><label for="firewall">From the firewall</label><select id="firewall" name="firewall">@foreach (var device in Model.Firewalls) { <option value="@device.Id" selected="@(device.Id == Model.Firewall)">@device.Name</option> }</select><field-error for="Firewall" /></div>
+        <div class="field"><label for="port">To the port</label><select id="port" name="port" required><option value="">Choose…</option>@foreach (var (device, ports) in Model.Switches) { <optgroup label="@device.Name">@foreach (var port in ports) { <option value="@port.Id" selected="@(port.Id == Model.Port)">@device.Name, @port.Name</option> }</optgroup> }</select><field-error for="Port" /></div>
+    </section>
+    <div class="actions"><button class="btn primary" type="submit">Show the steps</button></div>
+</form>
+@if (Model.Steps is { } steps)
+{
+    <section class="card">
+        <div class="card-header"><h2>Steps</h2><span class="secondary">@steps.Count(s => s.State == AddVlanModel.StepState.Done) of @steps.Count done</span></div>
+        <table>
+            <thead><tr><th>Step</th><th>State</th><th class="row-actions">Actions</th></tr></thead>
+            <tbody>
+            @foreach (var step in steps)
+            {
+                <tr>
+                    <td>@step.Title @if (step.How is not null) { <div class="secondary">@step.How</div> }</td>
+                    <td><span class="badge @(step.State switch { AddVlanModel.StepState.Done => "success", AddVlanModel.StepState.Unknown => "warning", _ => "" })">@(step.State switch { AddVlanModel.StepState.Done => "Done", AddVlanModel.StepState.Unknown => "Can't be checked", _ => "To do" })</span></td>
+                    <td class="row-actions">
+                        @if (step.AddTo is { } device) { <form method="post"><input type="hidden" name="device" value="@device"><button class="btn" type="submit" aria-label="Preview: @step.Title">Preview</button></form> }
+                        else if (step.State != AddVlanModel.StepState.Done && step.Url is not null) { <a class="btn" href="@step.Url" aria-label="Open: @step.Title">Open</a> }
+                    </td>
+                </tr>
+            }
+            </tbody>
+        </table>
+        <p class="secondary">The state is that of the last collection. After a change, Nexus collects again by itself. Load this page again to see it.</p>
+    </section>
+}

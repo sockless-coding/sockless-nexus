@@ -12,7 +12,7 @@ namespace Sockless.Nexus.Integrations.UniFi;
 /// </summary>
 public sealed class UniFiCollector : ICollector
 {
-    private const string Base = "proxy/network/integration/v1";
+    internal const string Base = "proxy/network/integration/v1";
     private const int PageSize = 200;
 
     public SourceKind Kind => SourceKind.UniFi;
@@ -25,6 +25,8 @@ public sealed class UniFiCollector : ICollector
         "Know what that means: the key has the rights of the admin that made it. Nexus only reads until you turn on changes.",
     ];
     public SourceField[] Fields => [new("key", "API key", Secret: true)];
+
+    internal static string Key(System.Net.NetworkInformation.PhysicalAddress mac) => "device/" + MacAddress.Format(mac);
 
     public string? ParseAddress(string text) => PinnedHttp.ParseAddress(text, 443);
 
@@ -57,7 +59,7 @@ public sealed class UniFiCollector : ICollector
         {
             if (overview.Text("id") is not { } id || MacAddress.Parse(overview.Text("macAddress")) is not { } mac)
                 continue;
-            keys[id] = "device/" + MacAddress.Format(mac);
+            keys[id] = Key(mac);
             var details = overview;
             await TryAsync(overview.Text("name") ?? id, async () => details = await http.GetAsync($"{Base}{site}/devices/{Uri.EscapeDataString(id)}", ct));
             devices.Add((overview, details));
@@ -130,7 +132,7 @@ public sealed class UniFiCollector : ICollector
 
     private static List<AddressFact> Addresses(JsonElement item) => Network.ParseAddress(item.Text("ipAddress")) is { } ip ? [new(ip, LastSeenAt: DateTimeOffset.UtcNow)] : [];
 
-    private static async Task<List<JsonElement>> ListAsync(PinnedHttp http, string path, CancellationToken ct)
+    internal static async Task<List<JsonElement>> ListAsync(PinnedHttp http, string path, CancellationToken ct)
     {
         List<JsonElement> all = [];
         while (true)

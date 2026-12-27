@@ -23,8 +23,9 @@ public interface ICollector
     Task<Snapshot> CollectAsync(SourceConnection connection, CancellationToken ct);
 }
 
+/// <param name="ForChanges">Rights that only a changer gets, never a collector. May be left out.</param>
 /// <param name="IsFlag">A checkbox. Stored as "true", or not at all.</param>
-public sealed record SourceField(string Name, string Label, string? Hint = null, bool Secret = false, bool IsFlag = false);
+public sealed record SourceField(string Name, string Label, string? Hint = null, bool Secret = false, bool IsFlag = false, bool ForChanges = false);
 
 public sealed record SourceConnection(string Address, IReadOnlyDictionary<string, string> Fields, string? Pin)
 {

@@ -44,7 +44,7 @@ public sealed class ShowChangeModel(NexusDbContext db, DeviceChanger changer, Us
     }
 
     /// <summary>The same change again, with a new look at the device.</summary>
-    public Task<IActionResult> OnPostAgainAsync(CancellationToken ct) => ProposeAsync(change => change.Outcome is ChangeOutcome.Failed or ChangeOutcome.Undone ? change.Request : null, isUndo: false, ct);
+    public Task<IActionResult> OnPostAgainAsync(CancellationToken ct) => ProposeAsync(change => change.Outcome is ChangeOutcome.Failed or ChangeOutcome.Undone || (change.Outcome == ChangeOutcome.Unknown && change.Request.IsAction) ? change.Request : null, isUndo: false, ct);
     public Task<IActionResult> OnPostUndoAsync(CancellationToken ct) => ProposeAsync(change => change.Outcome == ChangeOutcome.Applied ? change.Undo : null, isUndo: true, ct);
 
     private async Task<IActionResult> ProposeAsync(Func<Change, ChangeRequest?> choose, bool isUndo, CancellationToken ct)
@@ -55,7 +55,7 @@ public sealed class ShowChangeModel(NexusDbContext db, DeviceChanger changer, Us
             return NotFound();
         try
         {
-            return Redirect($"/changes/{(await changer.ProposeAsync(User, source, device, request, isUndo ? Id : null, ct)).Id}");
+            return Redirect($"/changes/{(await changer.ProposeAsync(User, source, device, request, isUndo ? Id : Change.UndoOf, ct)).Id}");
         }
         catch (SourceException e)
         {

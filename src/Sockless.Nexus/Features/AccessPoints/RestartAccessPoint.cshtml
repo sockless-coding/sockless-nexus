@@ -1,0 +1,8 @@
+@page "/devices/{deviceId:guid}/restart"
+@model RestartAccessPointModel
+@using Sockless.Nexus.Features.AccessPoints
+@{ ViewData["Title"] = "Restart"; ViewData["Section"] = "Devices"; }
+<p class="breadcrumbs"><a href="/devices">Devices</a> / <a href="/devices/@Model.DeviceId">@Model.Device.Name</a> / Restart</p>
+<div class="page-header"><div><h1>Restart @Model.Device.Name</h1><p>First you see who is affected. Nothing happens before you confirm it.</p></div></div>
+<partial name="/Common/Layout/_Errors.cshtml" />
+<form method="post" class="actions"><button class="btn danger" type="submit">Preview restarting it</button><a class="btn" href="/devices/@Model.DeviceId">Cancel</a></form>

@@ -7,10 +7,29 @@ namespace Sockless.Nexus.Domain;
 [JsonDerivedType(typeof(SetPortDescription), "port-description")]
 [JsonDerivedType(typeof(SetPortEnabled), "port-enabled")]
 [JsonDerivedType(typeof(SetPortVlans), "port-vlans")]
+[JsonDerivedType(typeof(PowerCyclePort), "port-power-cycle")]
+[JsonDerivedType(typeof(RestartAccessPoint), "restart")]
+[JsonDerivedType(typeof(SetVlan), "vlan")]
+[JsonDerivedType(typeof(SetGuestPower), "guest-power")]
+[JsonDerivedType(typeof(SetGuestName), "guest-name")]
+[JsonDerivedType(typeof(SetGuestTags), "guest-tags")]
 public closed record class ChangeRequest
 {
     /// <summary>Someone can lose their connection. Asks for the password again.</summary>
-    [JsonIgnore] public bool IsRisky => this is SetPortEnabled or SetPortVlans;
+    [JsonIgnore] public bool IsRisky => this is SetPortEnabled or SetPortVlans or SetGuestPower { Running: false } or SetVlan { Name: null } || IsAction;
+
+    /// <summary>Something that happens once, instead of a setting. It can't be read back or undone.</summary>
+    [JsonIgnore] public bool IsAction => this is PowerCyclePort or RestartAccessPoint;
+
+    /// <summary>What the source calls the device, for a source that knows several.</summary>
+    [JsonIgnore] public string? Key => this switch
+    {
+        PowerCyclePort change => change.Device,
+        RestartAccessPoint change => change.Device,
+        SetVlan change => change.Device,
+        GuestChange change => change.Device,
+        _ => null,
+    };
 }
 
 /// <param name="Near">An address in the network that it is about, because a MAC address can have a reservation in each.</param>
@@ -24,6 +43,20 @@ public sealed record SetPortEnabled(string Port, bool Enabled) : PortChange(Port
 
 /// <param name="Untagged">Null together with no tagged ones: nothing is set, and the switch decides.</param>
 public sealed record SetPortVlans(string Port, int? Untagged, int[] Tagged) : PortChange(Port);
+
+/// <summary>Takes the power from what is on the port for a moment.</summary>
+public sealed record PowerCyclePort(string Device, string Port) : PortChange(Port);
+public sealed record RestartAccessPoint(string Device) : ChangeRequest;
+
+/// <summary>Whether a switch or controller knows a VLAN. That alone puts it on no port.</summary>
+/// <param name="Name">Null removes it. Only for taking back what Nexus added.</param>
+public sealed record SetVlan(string Device, int Id, string? Name) : ChangeRequest;
+
+/// <summary>A virtual machine or container.</summary>
+public closed record class GuestChange(string Device) : ChangeRequest;
+public sealed record SetGuestPower(string Device, bool Running) : GuestChange(Device);
+public sealed record SetGuestName(string Device, string? Name) : GuestChange(Device);
+public sealed record SetGuestTags(string Device, string[] Tags) : GuestChange(Device);
 
 /// <summary>One line of a preview. Null means that nothing is set.</summary>
 public sealed record ChangedValue(string What, string? Now, string? After);
@@ -52,8 +85,8 @@ public sealed class Change
     public List<string> Affected { get; init; } = [];
     public List<string> Notes { get; init; } = [];
 
-    /// <summary>What puts the old state back.</summary>
-    public required ChangeRequest Undo { get; init; }
+    /// <summary>What puts the old state back. Null for an action.</summary>
+    public required ChangeRequest? Undo { get; init; }
 
     /// <summary>The change that this one takes back.</summary>
     public Guid? UndoOf { get; init; }

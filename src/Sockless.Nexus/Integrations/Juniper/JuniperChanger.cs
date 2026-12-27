@@ -27,12 +27,13 @@ public sealed partial class JuniperChanger : IChanger
         "Make a login class for Nexus: set system login class nexus permissions [ configure view view-configuration interface interface-control ]",
         "Give it to its user: set system login user nexus class nexus",
         $"Changes are only made on Junos {string.Join(" and ", Releases)}, and only when the switch can take them back by itself (confirmed commit).",
+        "To add VLANs, the class needs another permission. Juniper's documentation names routing-control for some releases and system-control for others, so try the narrower one first.",
         "Start with the description of a port that nobody uses, then turn that port off and on.",
     ];
     public string Safety => "The switch takes the change back by itself after 10 minutes, unless Nexus can sign in again, reads that it is right, and confirms it.";
     public TimeSpan Settles => TimeSpan.FromSeconds(RollBackSeconds + 90);
 
-    public bool Can(ChangeRequest request) => request is PortChange;
+    public bool Can(ChangeRequest request) => request is SetPortDescription or SetPortEnabled or SetPortVlans or SetVlan;
 
     public async Task<ChangePlan> PlanAsync(SourceConnection connection, ChangeRequest request, CancellationToken ct)
     {
@@ -41,7 +42,7 @@ public sealed partial class JuniperChanger : IChanger
         var version = software.Descendants("junos-version").FirstOrDefault()?.Value.Trim() ?? VersionInBrackets().Match(string.Join(' ', software.Descendants("comment").Select(c => c.Value))).Groups[1].Value;
         if (!Releases.Any(r => version.StartsWith(r, StringComparison.Ordinal) && version.Length > r.Length && !char.IsAsciiDigit(version[r.Length])))
             throw new ChangeRefusedException($"Changes were never tested on Junos {version.OrNull() ?? "of an unknown version"}, so Nexus doesn't make any there. Reading still works.");
-        return Plan(await ReadAsync(session, ct), (PortChange)request);
+        return Plan(await ReadAsync(session, ct), request);
     }
 
     public async Task<IAppliedChange> ApplyAsync(SourceConnection connection, ChangeRequest request, ChangePlan plan, CancellationToken ct)
@@ -55,12 +56,12 @@ public sealed partial class JuniperChanger : IChanger
             var waiting = await session.AskAsync(new XElement("get-configuration", new XAttribute("compare", "rollback"), new XAttribute("rollback", "0"), new XAttribute("format", "text")), ct);
             if (waiting.Descendants("configuration-output").FirstOrDefault() is not { } output || output.Value.OrNull() is not null)
                 throw new ChangeRefusedException("Someone has changes on the switch that are not committed yet. Nexus would commit them too.");
-            var change = (PortChange)request;
+            var change = request;
             var config = await ReadAsync(session, ct);
             if (!Plan(config, change).IsSameAs(plan.Values))
-                throw new ChangeRefusedException("The port is no longer set as the preview showed.");
+                throw new ChangeRefusedException("It is no longer set as the preview showed.");
 
-            await session.AskAsync(new XElement("edit-config", new XElement("target", new XElement("candidate")), new XElement("config", new XElement("configuration", new XElement("interfaces", Edit(config, change))))), ct);
+            await session.AskAsync(new XElement("edit-config", new XElement("target", new XElement("candidate")), new XElement("config", new XElement("configuration", change is SetVlan vlan ? new XElement("vlans", Edit(config, vlan)) : new XElement("interfaces", Edit(config, (PortChange)change))))), ct);
             await session.AskAsync(new XElement("validate", new XElement("source", new XElement("candidate"))), ct);
             isCommitting = true;
             await session.AskAsync(new XElement("commit", new XElement("confirmed"), new XElement("confirm-timeout", RollBackSeconds)), ct);
@@ -110,6 +111,37 @@ public sealed partial class JuniperChanger : IChanger
         (await session.AskAsync(new XElement("get-config", new XElement("source", new XElement("running")),
             new XElement("filter", new XAttribute("type", "subtree"), new XElement("configuration", new XElement("interfaces"), new XElement("vlans")))), ct)).Descendants("configuration").FirstOrDefault()
         ?? throw new ChangeRefusedException("The switch doesn't show its configuration to the user of Nexus.");
+
+    private static ChangePlan Plan(XElement config, ChangeRequest change) => change switch
+    {
+        PortChange port => Plan(config, port),
+        SetVlan vlan => Plan(config, vlan),
+        _ => throw new System.Diagnostics.UnreachableException(),
+    };
+
+    private static ChangePlan Plan(XElement config, SetVlan change)
+    {
+        if (change.Id is < 1 or > 4094 || (change.Name is { } text && !VlanName.IsValid(text)))
+            throw new ChangeRefusedException($"A VLAN has a number from 1 to 4094. {VlanName.Rule}");
+        var vlans = config.Element("vlans")?.Elements("vlan").ToList() ?? [];
+        if (config.Element("vlans")?.DescendantsAndSelf().Any(e => e.Attribute("inactive") is not null) == true || vlans.Exists(v => v.Element("vlan-range") is not null))
+            throw new ChangeRefusedException("The list of VLANs has deactivated parts or ranges, which Nexus doesn't understand. Do it on the switch.");
+        var now = Vlan(config, change.Id)?.Element("name")!.Value.Trim();
+        if (now is not null && change.Name is not null && now != change.Name)
+            throw new ChangeRefusedException($"The switch has a VLAN {change.Id} already. It is called {now}.");
+        if (now is null && change.Name is not null && vlans.Exists(v => v.Element("name")?.Value.Trim() == change.Name))
+            throw new ChangeRefusedException($"The switch has a VLAN called {change.Name} already, with another number.");
+        if (now is not null && change.Name is null
+            && (Vlan(config, change.Id)!.Elements().Any(e => e.Name.LocalName is not ("name" or "vlan-id")) || config.Element("interfaces")?.Descendants().Any(e => e.Name.LocalName is "members" or "native-vlan-id" && (e.Value.Trim() == now || e.Value.Trim() == $"{change.Id}")) == true))
+            throw new ChangeRefusedException($"{now} is still used on the switch, or has more settings.");
+        return new([new($"VLAN {change.Id}", now, change.Name)], change with { Name = now }, []);
+    }
+
+    private static XElement Edit(XElement config, SetVlan change) => change.Name is null
+        ? new("vlan", new XAttribute("operation", "delete"), new XElement("name", Vlan(config, change.Id)!.Element("name")!.Value))
+        : new("vlan", new XElement("name", change.Name), new XElement("vlan-id", change.Id));
+
+    private static XElement? Vlan(XElement config, int id) => config.Element("vlans")?.Elements("vlan").FirstOrDefault(v => v.Element("vlan-id")?.Value.Trim() == $"{id}" && v.Element("name") is not null);
 
     private static ChangePlan Plan(XElement config, PortChange change)
     {

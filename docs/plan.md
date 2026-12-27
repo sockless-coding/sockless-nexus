@@ -420,12 +420,22 @@ Juniper has the best undo, but a mistake there is felt by everyone. So the machi
 
 ### Phase 7: Changing the rest
 
-- [ ] UniFi: power-cycle a PoE port, restart an access point
-- [ ] Proxmox: start, stop, name and tags
+- [x] UniFi: power-cycle a PoE port, restart an access point
+- [x] Proxmox: start, stop, name and tags
 - [ ] pfSense: the undo timer, proven on the test VM. Then VLANs
-- [ ] Guided "new VLAN" across devices, as a list of single changes, with the TP-Link as a step by hand
+- [x] Guided "new VLAN" across devices, as a list of single changes, with the TP-Link as a step by hand
 
 **Done when:** a new VLAN reaches from the firewall to a port by following one list.
+
+**Status: done against fakes, except for the firewall.** Notes:
+
+- **pfSense's undo timer and VLANs are not built.** They run as root on the firewall, and there was no pfSense VM to prove them on. The firewall is a step by hand in the list, and Nexus sees at the next collection that it is done. Take it up again when there is a VM.
+- An *action* (power off and on, restart) is not a setting: it can't be read back or undone. When contact is lost, the outcome stays unknown for good, and that doesn't block other changes.
+- UniFi: only version 10, whose official API has these actions. Restarting is only possible for what is an access point and nothing else. The power of a port can be cycled when only an access point needs the port. UniFi rarely says on which port a device is, so enter that by hand first.
+- Proxmox: only version 9. Changing takes a second API token, which collecting never gets. Machines are asked to shut down, and never switched off. Refused for what Nexus runs in or needs, for machines under high availability, and while Proxmox has a lock on them.
+- A machine is found by its key in the inventory, not by its number, because Proxmox gives numbers out again.
+- VLANs can be added to a Juniper switch and to UniFi. Nexus only removes one as the undo of its own change.
+- The guided list stores nothing. Every step is worked out from what was last collected or entered. A port on a protected path stays a step by hand, also when only a VLAN is added to it.
 
 ### Phase 8: Racks
 

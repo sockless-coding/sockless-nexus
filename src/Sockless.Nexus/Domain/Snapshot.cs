@@ -36,6 +36,10 @@ public sealed record DeviceFact(string Key)
     public Guid? SystemId { get; init; }
     public string? Software { get; init; }
 
+    /// <summary>For a virtual machine or container.</summary>
+    public bool? IsRunning { get; init; }
+    public List<string> Tags { get; init; } = [];
+
     /// <summary>Key of the device it runs on, in the same source.</summary>
     public string? ParentKey { get; init; }
 

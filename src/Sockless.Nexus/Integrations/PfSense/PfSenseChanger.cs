@@ -42,7 +42,7 @@ public sealed class PfSenseChanger(string[] versions) : IChanger
 
     public async Task<IAppliedChange> ApplyAsync(SourceConnection connection, ChangeRequest request, ChangePlan plan, CancellationToken ct)
     {
-        var (change, undo) = ((SetReservation)request, (SetReservation)plan.Undo);
+        var (change, undo) = ((SetReservation)request, (SetReservation)plan.Undo!);
         var answer = await RunAsync(connection, change, apply: true, undo.Value, ct);
         return new Applied(answer.Text("problem"), async token =>
         {

@@ -116,7 +116,7 @@ public sealed class NexusDbContext(DbContextOptions<NexusDbContext> options) : I
             e.Property(c => c.Id).ValueGeneratedNever();
             e.Property(c => c.Outcome).HasConversion<string>();
             Json(e.Property(c => c.Request));
-            Json(e.Property(c => c.Undo));
+            Json(e.Property(c => c.Undo).IsRequired(false));
             Json(e.Property(c => c.Values));
             Json(e.Property(c => c.Notes));
             Json(e.Property(c => c.Affected));

@@ -22,6 +22,16 @@ public sealed class DeviceChanger(IServiceScopeFactory scopes, DatabaseStartup d
     /// <summary>The sources through which this could be changed, whether or not that is turned on.</summary>
     public IEnumerable<Source> Able(IEnumerable<Source> sources, ChangeRequest request) => sources.Where(s => s is { Enabled: true, ChangesEnabled: true } && For(s.Kind)?.Can(request) == true);
 
+    /// <summary>Through which source a device can be changed like this, and what that source calls it.</summary>
+    public (Source Source, string Key)? Find(IEnumerable<Source> sources, IEnumerable<SourceRecord> records, Guid device, Func<string, ChangeRequest> request)
+    {
+        var all = sources.ToDictionary(s => s.Id);
+        foreach (var record in records.Where(r => r.DeviceId == device && r is { MissingSince: null, Facts.IsWhole: true }))
+            if (all.GetValueOrDefault(record.SourceId) is { } source && Able([source], request(record.Key)).Any())
+                return (source, record.Key);
+        return null;
+    }
+
     /// <summary>Steps 2 and 3: checks it, reads the live state and stores a preview. Nothing is changed yet.</summary>
     /// <param name="port">For the change of a port: which one of the device.</param>
     /// <exception cref="ChangeRefusedException" />
@@ -30,7 +40,7 @@ public sealed class DeviceChanger(IServiceScopeFactory scopes, DatabaseStartup d
     {
         await using var scope = scopes.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<NexusDbContext>();
-        var (source, changer, device, affected) = await CheckAsync(scope.ServiceProvider, user, sourceId, deviceId, request, ct);
+        var (source, changer, device, affected) = await CheckAsync(scope.ServiceProvider, user, sourceId, deviceId, request, undoOf is not null, ct);
         var plan = await ReadAsync(changer, source, request, ct);
         if (plan.IsDone)
             throw new ChangeRefusedException("It is like that already. There is nothing to change.");
@@ -59,9 +69,10 @@ public sealed class DeviceChanger(IServiceScopeFactory scopes, DatabaseStartup d
             throw new ChangeRefusedException("This was already confirmed.");
         if (change.By != user.Identity!.Name)
             throw new ChangeRefusedException($"{change.By} made this preview. Make your own.");
-        if (await db.Changes.FirstOrDefaultAsync(c => c.SourceId == sourceId && (c.Outcome == ChangeOutcome.Running || c.Outcome == ChangeOutcome.Unknown), ct) is { } other)
+        var open = await db.Changes.Where(c => c.SourceId == sourceId && (c.Outcome == ChangeOutcome.Running || c.Outcome == ChangeOutcome.Unknown)).ToListAsync(ct);
+        if (open.Find(c => c.Outcome == ChangeOutcome.Running || !c.Request.IsAction) is { } other)
             throw new ChangeRefusedException(other.Outcome == ChangeOutcome.Running ? "Another change to the same system is being made. Wait for it." : $"What became of an earlier change is not known yet: {other.Summary}. Nexus reads it again as soon as it can.");
-        var (source, changer, _, _) = await CheckAsync(scope.ServiceProvider, user, sourceId, deviceId, change.Request, ct);
+        var (source, changer, _, _) = await CheckAsync(scope.ServiceProvider, user, sourceId, deviceId, change.Request, change.UndoOf is not null, ct);
 
         (change.Outcome, change.StartedAt) = (ChangeOutcome.Running, DateTimeOffset.UtcNow);
         db.Record(user, "change.confirmed", change.DeviceName, null, new { change.Summary });
@@ -74,7 +85,7 @@ public sealed class DeviceChanger(IServiceScopeFactory scopes, DatabaseStartup d
         return task;
     }
 
-    private async Task<(Source, IChanger, Device, List<string> Affected)> CheckAsync(IServiceProvider services, ClaimsPrincipal user, Guid sourceId, Guid deviceId, ChangeRequest request, CancellationToken ct)
+    private async Task<(Source, IChanger, Device, List<string> Affected)> CheckAsync(IServiceProvider services, ClaimsPrincipal user, Guid sourceId, Guid deviceId, ChangeRequest request, bool isUndo, CancellationToken ct)
     {
         var db = services.GetRequiredService<NexusDbContext>();
         var name = user.Identity!.Name;
@@ -91,9 +102,11 @@ public sealed class DeviceChanger(IServiceScopeFactory scopes, DatabaseStartup d
         var all = await reader.ReadAsync(ct);
         if (!all.Devices.TryGetValue(deviceId, out var device))
             throw new ChangeRefusedException("This device is gone.");
+        if (request.Key is { } key && !all.Records.Exists(r => r.SourceId == sourceId && r.Key == key && r.DeviceId == deviceId && r.MissingSince is null))
+            throw new ChangeRefusedException($"{source.Name} doesn't list {device.Name} any more.");
         var paths = await reader.ProtectAsync(all, ct);
         var last = await db.Runs.AsNoTracking().Where(r => r.SourceId == sourceId).OrderByDescending(r => r.StartedAt).FirstOrDefaultAsync(ct);
-        return (source, changer, device, ChangeRules.Check(request, device, source, last, all, paths, DateTimeOffset.UtcNow));
+        return (source, changer, device, ChangeRules.Check(request, device, source, last, all, paths, isUndo, DateTimeOffset.UtcNow));
     }
 
     private async Task<ChangePlan> ReadAsync(IChanger changer, Source source, ChangeRequest request, CancellationToken ct)
@@ -152,7 +165,7 @@ public sealed class DeviceChanger(IServiceScopeFactory scopes, DatabaseStartup d
             catch (Exception e) when (e is not ChangeRefusedException)
             {
                 Log(e, "Making a change failed");
-                return (ChangeOutcome.Unknown, $"Contact was lost while the change was being made. {Explain(e)}");
+                return (ChangeOutcome.Unknown, change.Request.IsAction ? $"Contact was lost while asking for it. {Explain(e)}" : $"Contact was lost while the change was being made. {Explain(e)}");
             }
         }
         catch (Exception e)
@@ -163,6 +176,8 @@ public sealed class DeviceChanger(IServiceScopeFactory scopes, DatabaseStartup d
 
         await using (applied)
         {
+            if (change.Request.IsAction)
+                return (ChangeOutcome.Applied, null);
             var problem = applied.Problem;
             if (problem is null)
                 try
@@ -252,7 +267,7 @@ public sealed class DeviceChanger(IServiceScopeFactory scopes, DatabaseStartup d
             var db = scope.ServiceProvider.GetRequiredService<NexusDbContext>();
             foreach (var change in await db.Changes.AsNoTracking().Where(c => c.Outcome == outcome).ToListAsync(ct))
             {
-                if (_running.ContainsKey(change.Id))
+                if (_running.ContainsKey(change.Id) || (outcome == ChangeOutcome.Unknown && change.Request.IsAction)) // an action leaves nothing to read
                     continue;
                 if (outcome == ChangeOutcome.Running)
                     await RecordAsync(change.Id, ChangeOutcome.Unknown, "Nexus was stopped while the change was being made.", ct);

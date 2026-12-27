@@ -1,0 +1,25 @@
+@page "/devices/{deviceId:guid}/machine"
+@model ChangeGuestModel
+@using Sockless.Nexus.Features.Guests
+@{ ViewData["Title"] = "Change machine"; ViewData["Section"] = "Devices"; var facts = Model.Facts; }
+<p class="breadcrumbs"><a href="/devices">Devices</a> / <a href="/devices/@Model.DeviceId">@Model.Device.Name</a> / Change machine</p>
+<div class="page-header"><div><h1>Change @Model.Device.Name</h1><p>First you see a preview. Nothing changes in @Model.SourceName before you confirm it.</p></div></div>
+<partial name="/Common/Layout/_Errors.cshtml" />
+<form method="post" class="card">
+    <h2>Power</h2>
+    <p>@(facts.IsRunning switch { true => "It is running.", false => "It is shut down.", _ => "Nexus doesn't know whether it is running." }) That was at the last collection.</p>
+    <div class="actions">
+        @if (facts.IsRunning != true) { <button class="btn" type="submit" name="running" value="true" asp-page-handler="Power">Preview starting it</button> }
+        @if (facts.IsRunning != false) { <button class="btn danger" type="submit" name="running" value="false" asp-page-handler="Power">Preview shutting it down</button> }
+    </div>
+</form>
+<form method="post" class="card">
+    <h2>Name</h2>
+    <div class="field"><label for="name">Name in @Model.SourceName</label><input id="name" name="name" type="text" maxlength="253" value="@facts.Name" autocomplete="off" spellcheck="false"><p class="hint">Letters, digits, hyphens and dots.</p></div>
+    <button class="btn" type="submit" asp-page-handler="Name">Preview new name</button>
+</form>
+<form method="post" class="card">
+    <h2>Tags</h2>
+    <div class="field"><label for="tags">Tags in @Model.SourceName</label><input id="tags" name="tags" type="text" maxlength="1000" value="@string.Join(" ", facts.Tags)" autocomplete="off" spellcheck="false"><p class="hint">Separated by spaces. These are not the tags of Nexus.</p></div>
+    <button class="btn" type="submit" asp-page-handler="Tags">Preview new tags</button>
+</form>
