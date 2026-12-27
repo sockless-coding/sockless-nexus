@@ -5,6 +5,7 @@ using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 using Npgsql;
 using Sockless.Nexus.Common;
 using Sockless.Nexus.Domain;
@@ -37,6 +38,7 @@ public sealed class NexusApp(string connectionString, Dictionary<string, string>
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {
         builder.UseEnvironment("Testing");
+        builder.ConfigureLogging(logging => logging.ClearProviders().AddConsole().SetMinimumLevel(LogLevel.Warning)); // not the Windows event log
         foreach (var (key, value) in new Dictionary<string, string>
         {
             ["ConnectionStrings:Nexus"] = connectionString,

@@ -1,0 +1,29 @@
+@page "/sources/{id:guid}/edit"
+@model EditSourceModel
+@using Sockless.Nexus.Features.Sources
+@{ var isNew = Model.Id is null; var collector = Model.Collector; ViewData["Title"] = (isNew ? "Add " : "Edit ") + collector.Label; ViewData["Section"] = "Sources"; }
+<p class="breadcrumbs"><a href="/sources">Sources</a> / @(isNew ? "New" : "Edit")</p>
+<div class="page-header"><div><h1>@ViewData["Title"]</h1></div></div>
+<section class="card">
+    <h2>First, on the other side</h2>
+    <ol class="notes">@foreach (var step in collector.Steps) { <li>@step</li> }</ol>
+</section>
+<form method="post" class="form" autocomplete="off">
+    <partial name="/Common/Layout/_Errors.cshtml" />
+    <section class="card stack">
+        <div class="field"><label asp-for="Input.Name">Name</label><input asp-for="Input.Name" type="text"><field-error for="Input.Name" /></div>
+        <div class="field"><label asp-for="Input.Address">Address</label><input asp-for="Input.Address" type="text" spellcheck="false"><p class="hint">@collector.AddressHint</p><field-error for="Input.Address" /></div>
+        @foreach (var field in collector.Fields)
+        {
+            <div class="field">
+                <label for="field-@field.Name">@field.Label</label>
+                <input id="field-@field.Name" name="Input.Fields[@field.Name]" type="@(field.Secret ? "password" : "text")" value="@(field.Secret ? "" : Model.Input.Fields.GetValueOrDefault(field.Name))" autocomplete="@(field.Secret ? "new-password" : "off")" spellcheck="false">
+                <p class="hint">@field.Hint @(field.Secret && !isNew ? "Leave empty to keep the stored one. It has to be entered again when the address changes." : "")</p>
+                <field-error for="Input.Fields[field.Name]" />
+            </div>
+        }
+        <div class="field"><label asp-for="Input.IntervalMinutes">Collect every … minutes</label><input asp-for="Input.IntervalMinutes" type="number" min="1" max="1440"><field-error for="Input.IntervalMinutes" /></div>
+    </section>
+    <div class="actions"><button class="btn primary" type="submit">Save source</button><a class="btn" href="/sources">Cancel</a></div>
+</form>
+@if (!isNew) { <partial name="/Common/Layout/_Delete.cshtml" model="Model.Input.Name" /> }

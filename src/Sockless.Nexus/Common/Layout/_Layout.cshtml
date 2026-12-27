@@ -29,6 +29,11 @@
             <a href="/devices" aria-current="@Current("Devices")"><svg class="icon" aria-hidden="true"><use href="/icons.svg#server-stack"/></svg>Devices</a>
             <a href="/networks" aria-current="@Current("Networks")"><svg class="icon" aria-hidden="true"><use href="/icons.svg#globe-alt"/></svg>Networks</a>
             <a href="/locations" aria-current="@Current("Locations")"><svg class="icon" aria-hidden="true"><use href="/icons.svg#map-pin"/></svg>Locations</a>
+            @if (User.Can(Capabilities.RunCollections))
+            {
+                <a href="/review" aria-current="@Current("Review")"><svg class="icon" aria-hidden="true"><use href="/icons.svg#question-mark-circle"/></svg>Review</a>
+                <a href="/sources" aria-current="@Current("Sources")"><svg class="icon" aria-hidden="true"><use href="/icons.svg#arrow-path"/></svg>Sources</a>
+            }
             @if (User.Can(Capabilities.ManageUsers))
             {
                 <hr>

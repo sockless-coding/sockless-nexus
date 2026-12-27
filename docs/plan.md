@@ -1,6 +1,6 @@
 # Sockless Nexus: plan
 
-Status: 2026-12-27. Phases 0 and 1 are built.
+Status: 2026-12-27. Phases 0 to 2 are built.
 
 Read [STATUS.md](STATUS.md) first when picking the work up. This file holds the design and the phases.
 
@@ -159,7 +159,7 @@ This is the hardest part of the project, so it is built and tested before the se
 | `FloorMap`, `MapPin` | Image and scale for a floor; a pin holds a device, rack or outlet at a position stored as a fraction of the image |
 | `AuditEntry` | Who changed what |
 
-Snapshot facts are a C# 15 closed hierarchy (`DeviceFact`, `InterfaceFact`, `AddressFact`, `NetworkFact`, `LinkFact`), so reconciliation has to handle each kind or it doesn't compile.
+A snapshot holds lists of facts: devices with their interfaces and addresses, networks, and later links. The outcome of matching is a C# 15 closed hierarchy (`SameDevice`, `NewDevice`, `Unclear`), so every outcome has to be handled or it doesn't compile.
 
 ### Solution layout
 
@@ -320,13 +320,23 @@ Port the sign-in, layout and secret handling from Gate instead of designing them
 
 ### Phase 2: Collection and matching, with Proxmox
 
-- [ ] Snapshot facts, source records, runs, scheduling with backoff, and one run at a time per source
-- [ ] Source setup: secrets, certificate pinning, "Test connection" that says what is missing
-- [ ] Matching rules as pure functions, with a test for every row of the identity table
-- [ ] Proxmox: nodes, VMs, containers
-- [ ] Review list, merge and split; the device page shows where each value came from
+- [x] Snapshot facts, source records, runs, scheduling with backoff, and one run at a time per source
+- [x] Source setup: secrets, certificate pinning, "Test connection" that says what is missing
+- [x] Matching rules as pure functions, with a test for every row of the identity table
+- [x] Proxmox: nodes, VMs, containers
+- [x] Review list, merge and split; the device page shows where each value came from
 
 **Done when:** VMs appear under their node, a renamed VM stays the same device, and stopping Proxmox during a run makes nothing go missing.
+
+**Status: done, against a fake Proxmox.** It was written from Proxmox's published API description and never tried on a real one. Notes:
+
+- Rules: `Domain/Matching.cs` (which device) and `Domain/Projection.cs` (what is known about it). Both are pure. What is discovered about a device is worked out again from all its records after each run, so the order of sources doesn't matter.
+- A record is *whole* when the source knows the device itself (a hypervisor its VMs), or a *sighting* when it only saw an address (a firewall). Sightings of one device become part of it as soon as a whole record has their MACs, unless a person touched them.
+- A whole record that is gone from a complete snapshot makes the device *Missing* at once. A sighting takes 7 days.
+- Every decision of a person pins the records involved. The rules leave those alone.
+- The review list suggests pairs with the same name or address, but only when one side has no MAC. Proxmox doesn't tell the MACs of its nodes, so expect a suggestion for each node until an agent runs there.
+- Proxmox leaves out machines the token may not see, without an error. So a missing right makes the run incomplete.
+- `dev/Sockless.Nexus.Fakes` is a made-up lab, used by the tests and for trying things in the browser.
 
 ### Phase 3: pfSense, reading
 

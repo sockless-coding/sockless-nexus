@@ -9,6 +9,8 @@ public static class Capabilities
 {
     public const string View = "view";
     public const string EditInventory = "edit-inventory";
+    public const string RunCollections = "run-collections";
+    public const string ManageSources = "manage-sources";
     public const string ManageUsers = "manage-users";
     public const string ReadAudit = "read-audit";
 
@@ -16,6 +18,8 @@ public static class Capabilities
     {
         [View] = [Role.Viewer, Role.Operator, Role.Admin],
         [EditInventory] = [Role.Operator, Role.Admin],
+        [RunCollections] = [Role.Operator, Role.Admin],
+        [ManageSources] = [Role.Admin],
         [ManageUsers] = [Role.Admin],
         [ReadAudit] = [Role.Admin],
     };

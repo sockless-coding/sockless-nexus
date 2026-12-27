@@ -9,7 +9,9 @@ using Microsoft.AspNetCore.Mvc.RazorPages;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
 using Sockless.Nexus.Common;
+using Sockless.Nexus.Common.Collection;
 using Sockless.Nexus.Domain;
+using Sockless.Nexus.Integrations.Proxmox;
 
 if (args is ["healthcheck"])
     return await HealthCheck.RunAsync();
@@ -21,6 +23,11 @@ services.AddOptions<NexusOptions>().BindConfiguration("Nexus").ValidateDataAnnot
 services.AddDbContext<NexusDbContext>((provider, db) =>
     db.UseNpgsql(provider.GetRequiredService<IConfiguration>().GetConnectionString("Nexus")));
 services.AddSingleton<DatabaseStartup>().AddHostedService(provider => provider.GetRequiredService<DatabaseStartup>());
+
+services.AddSingleton<SecretVault>();
+services.AddScoped<Reconciler>();
+services.AddSingleton<ICollector, ProxmoxCollector>();
+services.AddSingleton<CollectionRunner>().AddHostedService(provider => provider.GetRequiredService<CollectionRunner>());
 
 services.AddDataProtection().SetApplicationName("sockless-nexus");
 services.AddOptions<KeyManagementOptions>().Configure<IOptions<NexusOptions>, ILoggerFactory>((keys, nexus, logs) =>
@@ -73,6 +80,7 @@ services.AddRazorPages(pages =>
     pages.Conventions.AddPageRoute("/Devices/EditInterface", "/devices/{deviceId:guid}/interfaces/new");
     pages.Conventions.AddPageRoute("/Networks/EditNetwork", "/networks/new");
     pages.Conventions.AddPageRoute("/Locations/EditLocation", "/locations/new");
+    pages.Conventions.AddPageRoute("/Sources/EditSource", "/sources/new/{kind}");
 });
 
 services.AddOptions<ForwardedHeadersOptions>().Configure<IOptions<NexusOptions>>((forwarded, nexus) =>

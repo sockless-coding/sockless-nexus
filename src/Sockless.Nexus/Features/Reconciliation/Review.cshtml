@@ -1,0 +1,51 @@
+@page "/review"
+@model ReviewModel
+@using Sockless.Nexus.Features.Reconciliation
+@{ ViewData["Title"] = "Review"; ViewData["Section"] = "Review"; }
+<div class="page-header"><div><h1>Review</h1><p>Where Nexus can't tell whether two things are the same device. Your answer is final: the rules leave it alone from then on.</p></div></div>
+@if (Model.Waiting.Count + Model.Pairs.Count == 0)
+{
+    <section class="card empty"><svg class="icon" aria-hidden="true"><use href="/icons.svg#question-mark-circle"/></svg><p>Nothing to decide</p></section>
+    return;
+}
+@foreach (var item in Model.Waiting)
+{
+    <section class="card">
+        <h2>@(item.Record.Facts.Name ?? item.Record.Key)</h2>
+        <p>Found by @item.Source. @item.Reason</p>
+        <p class="mono">@string.Join(", ", item.Record.Facts.Interfaces.Where(i => i.Mac is not null).Select(i => MacAddress.Format(i.Mac!)))</p>
+        <form method="post" class="filters">
+            <input type="hidden" name="record" value="@item.Record.Id">
+            <div class="field"><label for="device-@item.Record.Id">It is</label>
+                <select id="device-@item.Record.Id" name="device">
+                    @foreach (var device in item.Candidates) { <option value="@device.Id">@device.Name (@device.Kind.Label().ToLowerInvariant())</option> }
+                    <option value="">A device of its own</option>
+                </select></div>
+            <button class="btn" type="submit" asp-page-handler="Assign">Decide</button>
+        </form>
+    </section>
+}
+@if (Model.Pairs.Count > 0)
+{
+    <h2>Maybe the same</h2>
+    <div class="table-card">
+        <table>
+            <thead><tr><th>Device</th><th>Device</th><th>Both have</th><th class="row-actions">Actions</th></tr></thead>
+            <tbody>
+            @foreach (var pair in Model.Pairs)
+            {
+                <tr>
+                    <td><a href="/devices/@pair.First.Id">@pair.First.Name</a><div class="secondary small">@pair.First.Kind.Label()</div></td>
+                    <td><a href="/devices/@pair.Second.Id">@pair.Second.Name</a><div class="secondary small">@pair.Second.Kind.Label()</div></td>
+                    <td>@pair.Reason</td>
+                    <td class="row-actions">
+                        <form method="post"><input type="hidden" name="first" value="@pair.First.Id"><input type="hidden" name="second" value="@pair.Second.Id">
+                            <button class="btn" type="submit" asp-page-handler="Merge" aria-label="@pair.First.Name and @pair.Second.Name are the same">Same device</button>
+                            <button class="btn" type="submit" asp-page-handler="Distinct" aria-label="@pair.First.Name and @pair.Second.Name are different">Different</button></form>
+                    </td>
+                </tr>
+            }
+            </tbody>
+        </table>
+    </div>
+}

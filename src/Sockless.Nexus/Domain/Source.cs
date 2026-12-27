@@ -1,0 +1,77 @@
+namespace Sockless.Nexus.Domain;
+
+public enum SourceKind { Proxmox }
+
+/// <summary>A system that Nexus reads.</summary>
+public sealed class Source
+{
+    public Guid Id { get; init; } = Guid.CreateVersion7();
+    public string Name { get; set; } = "";
+    public SourceKind Kind { get; init; }
+    public string Address { get; set; } = "";
+
+    /// <summary>What the kind asks for, such as a token. Encrypted, and only ever sent to <see cref="Address"/>.</summary>
+    public string Fields { get; set; } = "";
+
+    /// <summary>SHA-256 of the certificate or host key that an Admin accepted. Null when the certificate is valid by itself.</summary>
+    public string? Pin { get; set; }
+    public bool Enabled { get; set; }
+    public int IntervalMinutes { get; set; } = 15;
+    public DateTimeOffset NextRunAt { get; set; } = DateTimeOffset.UtcNow;
+
+    /// <summary>Failed runs in a row. Each one doubles the wait.</summary>
+    public int Failures { get; set; }
+
+    public object Snapshot() => new { Name, Kind = Kind.ToString(), Address, Pin, Enabled, IntervalMinutes };
+
+    public TimeSpan Wait() => TimeSpan.FromMinutes(Math.Max(IntervalMinutes, Math.Min(IntervalMinutes * Math.Pow(2, Math.Min(Failures, 10)), 240)));
+
+    /// <summary>Whose word counts when sources differ. Those that manage a device know more about it than those that only see it.</summary>
+    public static int Rank(SourceKind kind) => kind switch
+    {
+        SourceKind.Proxmox => 1,
+        _ => 9,
+    };
+}
+
+public enum RunOutcome { Complete, Partial, Failed }
+
+public sealed class CollectionRun
+{
+    public Guid Id { get; init; } = Guid.CreateVersion7();
+    public Guid SourceId { get; init; }
+    public DateTimeOffset StartedAt { get; init; }
+    public DateTimeOffset EndedAt { get; init; }
+    public RunOutcome Outcome { get; init; }
+    public int Devices { get; init; }
+    public string? Message { get; init; }
+}
+
+/// <summary>What a source last said about one device. Only that source writes it.</summary>
+public sealed class SourceRecord
+{
+    public Guid Id { get; init; } = Guid.CreateVersion7();
+    public Guid SourceId { get; init; }
+    public string Key { get; init; } = "";
+    public DeviceFact Facts { get; set; } = new("");
+    public DateTimeOffset FirstSeenAt { get; init; }
+    public DateTimeOffset LastSeenAt { get; set; }
+
+    /// <summary>Since when complete snapshots have been without it.</summary>
+    public DateTimeOffset? MissingSince { get; set; }
+
+    /// <summary>Null while it waits in the review list.</summary>
+    public Guid? DeviceId { get; set; }
+
+    /// <summary>A person said which device it is. The rules don't touch it any more.</summary>
+    public bool Pinned { get; set; }
+}
+
+/// <summary>A person said that these two are not the same device. Ordered, so that there is one row for each pair.</summary>
+public sealed class Distinction
+{
+    public Guid FirstId { get; init; }
+    public Guid SecondId { get; init; }
+
+    public static Distinction Between(Guid a, Guid b) => a.CompareTo(b) < 0 ? new() { FirstId = a, SecondId = b } : new() { FirstId = b, SecondId = a };
+}

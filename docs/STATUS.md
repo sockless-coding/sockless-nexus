@@ -7,16 +7,18 @@ Last updated: 2026-12-27. Read this first when picking the work up again, and up
 - The plan: [plan.md](plan.md)
 - Phase 0: first setup, sign-in with optional two-factor, three roles, users, audit log, the shell from the guideline, the container with Compose, and CI
 - Phase 1: devices, interfaces, networks and locations by hand, CSV import and export
+- Phase 2: sources, collection, matching, review list, merge and split, and Proxmox
 
 ## Next
 
-1. Phase 2: collection, matching, and Proxmox as the first source
+1. Phase 3: pfSense, reading
 2. Before Phase 3 and 4: the open questions at the end of the plan about `sudo` on pfSense and UniFi switches
 
 ## Not proven yet
 
 - Nexus behind Sockless Gate, with TLS and a hostname of its own
 - Nothing was tried against a real device. "What each source gives" in the plan comes from documentation, and for UniFi from the published schema for Network 10.1.68
+- Proxmox: the collector has only seen the fake in `dev/Sockless.Nexus.Fakes`
 - pfSense: running scripts over SSH without installing anything, what the `nexus` user can read without `sudo`, and the undo timer
 - Juniper: that older EX switches announce confirmed commits over NETCONF, their VLAN syntax, and whether SSH.NET can connect to them
 - TP-Link Easy Smart: that they really have no SNMP or LLDP. No source says either way
@@ -24,6 +26,9 @@ Last updated: 2026-12-27. Read this first when picking the work up again, and up
 
 ## Things that are easy to get wrong
 
+- A collector has to put everything it could not read in `Snapshot.Problems`. Otherwise the run counts as complete, and what was not read looks deleted.
+- `DeviceFact.Key` has to mean the same device forever. Ids that are given out again, such as VM numbers, need something added.
+- Code that uses `Reconciler` needs a transaction with `NexusLock.Inventory`, and saves by itself.
 - A new page needs a line in `Roles_limit_pages_and_posts` and `Signed_out_visitors_are_sent_to_sign_in` in `AppTests`. An anonymous endpoint fails `Only_the_listed_endpoints_are_anonymous` until it is listed there on purpose.
 - `ViewData["Section"]` has to match the name in `Current("...")` in `_Layout.cshtml`, or the menu doesn't mark the page.
 - `wwwroot/icons.svg` only has the icons in use. Copy a new one from Heroicons 2.2.0 outline.

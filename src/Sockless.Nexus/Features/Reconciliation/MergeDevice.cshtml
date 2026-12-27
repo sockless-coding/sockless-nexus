@@ -1,0 +1,12 @@
+@page "/devices/{id:guid}/merge"
+@model MergeDeviceModel
+@using Sockless.Nexus.Features.Reconciliation
+@{ ViewData["Title"] = "Merge"; ViewData["Section"] = "Devices"; }
+<p class="breadcrumbs"><a href="/devices">Devices</a> / <a href="/devices/@Model.Id">@Model.Device.Name</a> / Merge</p>
+<div class="page-header"><div><h1>Merge into @Model.Device.Name</h1><p>The other device becomes part of this one, with its interfaces and sources. What you entered there only fills gaps here.</p></div></div>
+<form method="post" class="card">
+    <partial name="/Common/Layout/_Errors.cshtml" />
+    <div class="field"><label for="other">The other device</label>
+        <select id="other" name="other"><option value="">Choose</option>@foreach (var device in Model.Others) { <option value="@device.Id">@device.Name (@device.Kind.Label().ToLowerInvariant())</option> }</select></div>
+    <div class="actions"><button class="btn primary" type="submit">Merge</button><a class="btn" href="/devices/@Model.Id">Cancel</a></div>
+</form>

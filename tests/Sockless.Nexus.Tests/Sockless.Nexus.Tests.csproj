@@ -11,6 +11,7 @@
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="../../src/Sockless.Nexus/Sockless.Nexus.csproj" />
+    <ProjectReference Include="../../dev/Sockless.Nexus.Fakes/Sockless.Nexus.Fakes.csproj" />
     <Using Include="Xunit" />
   </ItemGroup>
 </Project>
