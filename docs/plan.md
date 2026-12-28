@@ -215,7 +215,7 @@ Nexus holds credentials that can **change** the firewall, the switches and the h
 - SSH uses keys, not passwords, where the device supports it. Nexus makes the key pair and shows only the public half.
 - **pfSense is the exception to least access:** over SSH, reading the configuration and changing it most likely both need root, also with a dedicated account. See the notes under the sources.
 - Data Protection keys live in a volume of their own. Backups need both that and the database.
-- Agents: an enrolment token works once and for a short time. It is exchanged for a credential that is unique to the agent, stored hashed on the server, and can be revoked. An agent can only report; it takes no commands. What it reports is untrusted input, with size limits.
+- Agents: an enrolment token works once and for a short time. It is exchanged for a credential that is unique to the agent, stored hashed on the server, and can be revoked. An agent can only report; it takes no commands, except which version of itself to install. What it reports is untrusted input, with size limits.
 - Uploaded floor plans: PNG, JPEG and WebP only, decoded and written again on upload. No SVG, because it can carry script.
 - Strict CSP (`'self'` only), as in the siblings.
 
@@ -495,6 +495,7 @@ Juniper has the best undo, but a mistake there is felt by everyone. So the machi
 - [x] Windows: the same, as Windows service
 - [x] Network scan of its own subnet, for VLANs Nexus can't reach. Off by default, only networks an Admin has listed
 - [x] Install commands, container image, update notice
+- [x] Agents update themselves to the version of Nexus
 
 The agent runs with as little privilege as it can. Reading serial numbers on Linux needs root, so it says what it couldn't read instead of failing.
 
@@ -508,6 +509,9 @@ The agent runs with as little privilege as it can. Reading serial numbers on Lin
 - On Linux it runs as a user that only exists while it runs, without any capability. Root hands over the credential and the serial number at the start, and that is all root does. Not with `LoadCredential` of systemd: that doesn't work in LXC.
 - In a container, the kernel shows the serial number and disks of the machine below. The agent leaves them out there, or Nexus would take the container for its host.
 - The scan asks for the MAC address of each address, and tries no ports. The Admin picks from the networks the agent says it is in, and the agent refuses any other. At most 1024 addresses for each network.
+- **Updates:** Nexus decides the version, which is always its own, so agents wait until Nexus is updated. The agent has no rights to replace itself, so a timer (systemd) or scheduled task (Windows) runs `update` every hour as root or SYSTEM.
+- The files come from GitHub, or through Nexus when that fails. Nexus is not trusted with them: they are signed by the release workflow, together with the version, and the updater refuses anything else and anything older. So whoever takes over Nexus can't run code on the machines. The key is in [releasing.md](releasing.md).
+- A version that doesn't run for 20 seconds is taken back, and not tried again for a day. Containers don't update themselves: that would need the Docker socket.
 - **Not tried:** installing the Windows service, and a physical Linux server. Reading on Windows was tried, and needs no admin rights.
 - There is nothing to download until the first release (phase 13). Until then, build it: `docker build -f deploy/Dockerfile.agent --target binary --output . .`
 
@@ -624,7 +628,11 @@ This repository is public. Answers that describe a real installation, such as mo
 
 ### Answered
 
-All on 2026-12-27.
+On 2026-12-28:
+
+- Agents update themselves. Nexus decides the version, never newer than itself, and passes the files on to agents that can't reach GitHub.
+
+On 2026-12-27:
 
 - Nexus may configure devices. The first draft had every source read-only.
 - pfSense over SSH, without the REST API package. Netgate's `sudo` package is fine.

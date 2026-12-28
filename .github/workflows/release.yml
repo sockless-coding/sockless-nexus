@@ -46,6 +46,7 @@ jobs:
       contents: write
     outputs:
       version: ${{ steps.version.outputs.version }}
+      update-key: ${{ steps.key.outputs.public }}
     env:
       GH_TOKEN: ${{ github.token }}
     steps:
@@ -53,6 +54,19 @@ jobs:
         with:
           fetch-depth: 0 # all tags, for the next version and the list of changes
           persist-credentials: false
+      # The public half goes into the agent, which only updates itself to what the other half signed.
+      - name: Read the key that signs the agent
+        id: key
+        env:
+          AGENT_SIGNING_KEY: ${{ secrets.AGENT_SIGNING_KEY }}
+        run: |
+          if [ -z "$AGENT_SIGNING_KEY" ]; then
+            echo "::error::The secret AGENT_SIGNING_KEY is missing. docs/releasing.md says how to make it."
+            exit 1
+          fi
+          public="$(printf '%s\n' "$AGENT_SIGNING_KEY" | openssl pkey -pubout -outform DER | base64 -w0)"
+          test -n "$public"
+          echo "public=$public" >> "$GITHUB_OUTPUT"
       - name: Choose the version
         id: version
         run: |
@@ -91,6 +105,7 @@ jobs:
       GH_TOKEN: ${{ github.token }}
       VERSION: ${{ needs.prepare.outputs.version }}
       ARCH: ${{ matrix.arch }}
+      UPDATE_KEY: ${{ needs.prepare.outputs.update-key }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -105,8 +120,8 @@ jobs:
               --label org.opencontainers.image.licenses=MIT "$@" .
           }
           build --pull -f deploy/Dockerfile -t "$IMAGE:$VERSION-$ARCH"
-          build --pull -f deploy/Dockerfile.agent -t "$IMAGE-agent:$VERSION-$ARCH"
-          build -f deploy/Dockerfile.agent --target binary --output out
+          build --pull -f deploy/Dockerfile.agent --build-arg UPDATE_KEY="$UPDATE_KEY" -t "$IMAGE-agent:$VERSION-$ARCH"
+          build -f deploy/Dockerfile.agent --build-arg UPDATE_KEY="$UPDATE_KEY" --target binary --output out
           mv out/sockless-nexus-agent "sockless-nexus-agent-linux-$ARCH"
           "./sockless-nexus-agent-linux-$ARCH" show
       - name: Publish the images and the agent
@@ -125,6 +140,7 @@ jobs:
     env:
       GH_TOKEN: ${{ github.token }}
       VERSION: ${{ needs.prepare.outputs.version }}
+      UPDATE_KEY: ${{ needs.prepare.outputs.update-key }}
     defaults:
       run:
         shell: bash
@@ -137,7 +153,7 @@ jobs:
           global-json-file: global.json
       - name: Build
         run: |
-          dotnet publish src/Sockless.Nexus.Agent -c Release -r win-x64 -o out -p:Version="$VERSION"
+          dotnet publish src/Sockless.Nexus.Agent -c Release -r win-x64 -o out -p:Version="$VERSION" -p:UpdateKey="$UPDATE_KEY"
           mv out/sockless-nexus-agent.exe sockless-nexus-agent-win-x64.exe
           ./sockless-nexus-agent-win-x64.exe show
       - name: Publish the agent
@@ -155,6 +171,19 @@ jobs:
       GH_TOKEN: ${{ github.token }}
       VERSION: ${{ needs.prepare.outputs.version }}
     steps:
+      - name: Sign the agent
+        env:
+          AGENT_SIGNING_KEY: ${{ secrets.AGENT_SIGNING_KEY }}
+          UPDATE_KEY: ${{ needs.prepare.outputs.update-key }}
+        run: |
+          mkdir "$RUNNER_TEMP/agent" && cd "$RUNNER_TEMP/agent"
+          gh release download "$VERSION" --pattern 'sockless-nexus-agent-*'
+          test "$(ls | wc -l)" = 3
+          { echo "sockless-nexus-agent $VERSION"; sha256sum sockless-nexus-agent-*; } > sockless-nexus-agent.sha256
+          openssl dgst -sha256 -sign <(printf '%s\n' "$AGENT_SIGNING_KEY") -out sockless-nexus-agent.sha256.sig sockless-nexus-agent.sha256
+          # As the agent does it, with the key that is in the agent.
+          openssl dgst -sha256 -verify <(echo "$UPDATE_KEY" | base64 -d | openssl pkey -pubin -inform DER) -signature sockless-nexus-agent.sha256.sig sockless-nexus-agent.sha256
+          gh release upload "$VERSION" sockless-nexus-agent.sha256 sockless-nexus-agent.sha256.sig
       - name: One name for both kinds of machine
         run: |
           echo "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin

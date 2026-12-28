@@ -3,7 +3,7 @@
 @using Sockless.Nexus.Features.Agents
 @{ ViewData["Title"] = "Agents"; ViewData["Section"] = "Agents"; }
 <div class="page-header">
-    <div><h1>Agents</h1><p>Small programs on your machines that tell Nexus about them. They take no commands.</p></div>
+    <div><h1>Agents</h1><p>Small programs on your machines that tell Nexus about them. They take no commands, and only follow the version of Nexus.</p></div>
     @if (User.Can(Capabilities.ManageSources)) { <form method="post"><button class="btn" type="submit" asp-page-handler="Invite"><svg class="icon" aria-hidden="true"><use href="/icons.svg#plus"/></svg>Add agent</button></form> }
 </div>
 @if (Model.Token is not null)
@@ -34,11 +34,11 @@
                 <td><span class="badge @row.Badge.Tone">@row.Badge.Text</span></td>
                 <td class="mono">@Labels.Time(row.Agent.LastContactAt)</td>
                 <td class="mono">@row.Agent.System</td>
-                <td class="mono">@row.Agent.Version @if (row.IsOld) { <span class="badge warning">Not the version of Nexus</span> }</td>
+                <td class="mono">@row.Agent.Version @if (row.VersionNote is { } note) { <span class="badge warning">@note</span> }</td>
                 <td class="mono">@(row.Agent.ScanNetworks.Count == 0 ? "–" : string.Join(" ", row.Agent.ScanNetworks))</td>
             </tr>
         }
         </tbody>
     </table>
 </div>
-@if (Model.Rows.Exists(r => r.IsOld) && User.Can(Capabilities.ManageSources)) { <p class="secondary">To update an agent, download the version of Nexus to the machine, and run <span class="mono">install</span> with nothing behind it. It keeps its place here.</p> }
+@if (Model.Rows.Exists(r => r.VersionNote == "Update by hand") && User.Can(Capabilities.ManageSources)) { <p class="secondary">Agents get the version of Nexus by themselves, except in a container and those from before that was possible. To update one by hand, download the version of Nexus to the machine, and run <span class="mono">install</span> with nothing behind it. For a container, use the new image. It keeps its place here.</p> }

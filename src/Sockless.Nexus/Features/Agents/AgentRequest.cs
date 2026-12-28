@@ -1,5 +1,6 @@
 using System.Text.Json;
 using System.Text.Json.Serialization.Metadata;
+using Sockless.Nexus.Domain;
 
 namespace Sockless.Nexus.Features.Agents;
 
@@ -7,6 +8,10 @@ namespace Sockless.Nexus.Features.Agents;
 internal static class AgentRequest
 {
     private const int MaxText = 200;
+
+    /// <summary>The hash of the credential that came with a request, or null. Look at it before reading the body.</summary>
+    public static string? CredentialHash(HttpContext context) =>
+        context.Request.Headers.Authorization.ToString() is ['B', 'e', 'a', 'r', 'e', 'r', ' ', .. { Length: > 0 and <= 200 } credential] ? AgentSecret.Hash(credential) : null;
 
     /// <summary>Null when it isn't what it should be.</summary>
     public static async Task<T?> ReadAsync<T>(HttpContext context, JsonTypeInfo<T> type, CancellationToken ct) where T : class

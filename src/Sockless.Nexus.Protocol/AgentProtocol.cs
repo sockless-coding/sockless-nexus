@@ -2,10 +2,10 @@ using System.Text.Json.Serialization;
 
 namespace Sockless.Nexus.Protocol;
 
-/// <summary>What an agent and Nexus say to each other. An agent only reports. The one thing it is told is how often, and which networks to look at.</summary>
+/// <summary>What an agent and Nexus say to each other. An agent only reports. It is told how often, which networks to look at, and which version of itself to install.</summary>
 public static class AgentProtocol
 {
-    public const string EnrolPath = "/api/agents/enrol", ReportPath = "/api/agents/report";
+    public const string EnrolPath = "/api/agents/enrol", ReportPath = "/api/agents/report", UpdatePath = "/api/agents/update";
     public const int MaxReportBytes = 2 * 1024 * 1024;
 
     /// <summary>The largest network an agent scans: 1024 addresses.</summary>
@@ -79,9 +79,18 @@ public sealed record SeenAddress(string Mac, string Ip);
 /// <param name="ScanNetworks">Chosen by an Admin from the networks the agent is in. The agent refuses any other.</param>
 public sealed record ReportResponse(int IntervalMinutes, List<string> ScanNetworks);
 
+/// <summary>From the updater, which runs apart from the agent.</summary>
+/// <param name="Problem">Why the last update failed, for people.</param>
+public sealed record UpdateRequest(string Version, string System, string? Problem);
+
+/// <param name="Version">What to install: the version of Nexus itself. Null when there is nothing to do.</param>
+public sealed record UpdateResponse(string? Version);
+
 [JsonSourceGenerationOptions(PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase, DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull, UseStringEnumConverter = true, RespectNullableAnnotations = true)]
 [JsonSerializable(typeof(EnrolRequest))]
 [JsonSerializable(typeof(EnrolResponse))]
 [JsonSerializable(typeof(AgentReport))]
 [JsonSerializable(typeof(ReportResponse))]
+[JsonSerializable(typeof(UpdateRequest))]
+[JsonSerializable(typeof(UpdateResponse))]
 public sealed partial class ProtocolJson : JsonSerializerContext;

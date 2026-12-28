@@ -26,6 +26,15 @@ public sealed class Agent
     /// <summary>What an Admin lets it scan.</summary>
     public List<string> ScanNetworks { get; set; } = [];
 
+    /// <summary>Whether it is brought to the version of Nexus by itself. An Admin can turn that off.</summary>
+    public bool AutoUpdate { get; set; } = true;
+
+    /// <summary>When its updater last asked. Null for one that has none: a container, or a version from before there was one.</summary>
+    public DateTimeOffset? UpdateAskedAt { get; set; }
+
+    /// <summary>Why the last update failed, in the words of its updater.</summary>
+    public string? UpdateProblem { get; set; }
+
     /// <summary>It missed several reports in a row. That doesn't make its machine missing: it may only be switched off.</summary>
     public bool IsSilent(Source source, DateTimeOffset now) => now - LastContactAt > TimeSpan.FromMinutes(source.IntervalMinutes * 3 + 5);
 }

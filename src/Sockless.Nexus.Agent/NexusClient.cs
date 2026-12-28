@@ -42,6 +42,21 @@ internal sealed class NexusClient : IDisposable
     public Task<ReportResponse> ReportAsync(AgentReport report, string credential, CancellationToken ct) =>
         SendAsync(AgentProtocol.ReportPath, report, credential, ProtocolJson.Default.AgentReport, ProtocolJson.Default.ReportResponse, ct);
 
+    public Task<UpdateResponse> AskForUpdateAsync(UpdateRequest request, string credential, CancellationToken ct) =>
+        SendAsync(AgentProtocol.UpdatePath, request, credential, ProtocolJson.Default.UpdateRequest, ProtocolJson.Default.UpdateResponse, ct);
+
+    /// <summary>A file of the release, which Nexus gets from GitHub for an agent that can't.</summary>
+    public async Task<Stream> OpenReleaseFileAsync(string file, string credential, CancellationToken ct)
+    {
+        using var request = new HttpRequestMessage(HttpMethod.Get, $"{AgentProtocol.UpdatePath}/{file}");
+        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", credential);
+        var response = await _http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, ct);
+        if (response.IsSuccessStatusCode)
+            return await response.Content.ReadAsStreamAsync(ct);
+        response.Dispose();
+        throw new AgentException($"Nexus answered {(int)response.StatusCode} for {file}.");
+    }
+
     private async Task<TOut> SendAsync<TIn, TOut>(string path, TIn body, string? credential, JsonTypeInfo<TIn> input, JsonTypeInfo<TOut> output, CancellationToken ct)
     {
         using var request = new HttpRequestMessage(HttpMethod.Post, path) { Content = JsonContent.Create(body, input) };

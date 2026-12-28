@@ -9,6 +9,10 @@
     <OptimizationPreference>Size</OptimizationPreference>
   </PropertyGroup>
   <ItemGroup>
+    <!-- The public half of the key that signs releases, set by the release workflow. An agent without it never updates itself. -->
+    <AssemblyMetadata Include="UpdateKey" Value="$(UpdateKey)" />
+  </ItemGroup>
+  <ItemGroup>
     <ProjectReference Include="../Sockless.Nexus.Protocol/Sockless.Nexus.Protocol.csproj" />
     <PackageReference Include="System.ServiceProcess.ServiceController" Version="11.0.1" />
     <InternalsVisibleTo Include="Sockless.Nexus.Tests" />

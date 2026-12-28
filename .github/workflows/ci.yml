@@ -78,6 +78,18 @@ jobs:
         run: |
           dotnet publish src/Sockless.Nexus.Agent -c Release -r win-x64 -o out
           out/sockless-nexus-agent.exe show
+      - name: Two signed versions, to update from one to the other
+        shell: bash
+        run: |
+          openssl ecparam -name prime256v1 -genkey -noout -out key.pem
+          public="$(openssl pkey -in key.pem -pubout -outform DER | base64 -w0)"
+          for version in 2026.1.1 9999.1.1; do
+            dotnet publish src/Sockless.Nexus.Agent -c Release -r win-x64 -o "out-$version" -p:Version="$version" -p:UpdateKey="$public"
+          done
+          mkdir release && cd release
+          cp ../out-9999.1.1/sockless-nexus-agent.exe sockless-nexus-agent-win-x64.exe
+          { echo "sockless-nexus-agent 9999.1.1"; echo "$(sha256sum < sockless-nexus-agent-win-x64.exe | cut -d' ' -f1)  sockless-nexus-agent-win-x64.exe"; } > sockless-nexus-agent.sha256
+          openssl dgst -sha256 -sign ../key.pem -out sockless-nexus-agent.sha256.sig sockless-nexus-agent.sha256
       - name: It installs, updates and removes itself as a service
         shell: pwsh
-        run: ./dev/try-windows-agent.ps1 out/sockless-nexus-agent.exe
+        run: ./dev/try-windows-agent.ps1 out-2026.1.1/sockless-nexus-agent.exe release
