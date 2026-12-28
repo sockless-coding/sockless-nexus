@@ -113,7 +113,7 @@ public sealed class AddVlanModel(NexusDbContext db, DeviceChanger changer, Topol
             var there = vlans.Find(v => v.Id == Vlan);
             steps.Add(there is not null ? new($"{item.Name}: knows VLAN {Vlan}, as {there.Name}", StepState.Done)
                 : vlans.Count == 0 ? new($"{item.Name}: knows VLAN {Vlan}", StepState.Unknown, "By hand, on the switch. No source says which VLANs it has, so Nexus can't check this.")
-                : new($"{item.Name}: knows VLAN {Vlan}", StepState.ToDo, found is null ? "By hand, on the switch. Or let Nexus do it: allow changes at its source." : null, AddTo: found is null ? null : item.Id));
+                : new($"{item.Name}: knows VLAN {Vlan}", StepState.ToDo, found is null ? CanBeAllowed(item.Id) ? "By hand, on the switch. Or let Nexus do it: allow changes at its source." : "By hand, on the switch." : null, AddTo: found is null ? null : item.Id));
         }
         foreach (var end in ends.Where(e => _all.Devices[e.DeviceId].Kind == DeviceKind.Switch))
             steps.Add(end.InterfaceId is { } id && _all.Devices[end.DeviceId].Interfaces.Find(i => i.Id == id) is { } link
@@ -122,6 +122,9 @@ public sealed class AddVlanModel(NexusDbContext db, DeviceChanger changer, Topol
         steps.Add(OnPort(last, port, "without a tag, for the device on it", port.UntaggedVlan == Vlan));
         return steps;
     }
+
+    /// <summary>Some sources can only be read.</summary>
+    private bool CanBeAllowed(Guid device) => _all.Records.Exists(r => r.DeviceId == device && r is { MissingSince: null, Facts.IsWhole: true } && _sources.TryGetValue(r.SourceId, out var source) && changer.For(source.Kind) is not null);
 
     private Step OnPort(Device device, NetworkInterface port, string how, bool isDone, bool isTagged = false)
     {
@@ -135,7 +138,7 @@ public sealed class AddVlanModel(NexusDbContext db, DeviceChanger changer, Topol
         if (_paths.Ports.ContainsKey(port.Id) || _paths.Gaps.Count > 0)
             return new(title, StepState.ToDo, $"By hand, on the switch. Nexus doesn't touch this port, because {(_paths.Ports.ContainsKey(port.Id) ? "its own way or that of an Admin leads through it" : "it doesn't know well enough which ports must stay as they are")}. {(isTagged ? "Add the VLAN to the others there instead of replacing them" : "Make sure that nothing you need is on it")}, and use a way to undo it, such as commit confirmed.", "/protection");
         return changer.Find([_sources[source]], _all.Records, device.Id, _ => new SetPortVlans(port.Name, null, [])) is null
-            ? new(title, StepState.ToDo, "By hand, on the switch. Or let Nexus do it: allow changes at its source.", $"/sources/{source}")
+            ? new(title, StepState.ToDo, changer.For(_sources[source].Kind) is null ? "By hand, on the switch." : "By hand, on the switch. Or let Nexus do it: allow changes at its source.", $"/sources/{source}")
             : new(title, StepState.ToDo, null, $"/devices/{device.Id}/ports/{port.Id}/change");
     }
 }

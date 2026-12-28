@@ -5,13 +5,15 @@ using System.Text.Json;
 using Sockless.Nexus.Common;
 using Sockless.Nexus.Common.Collection;
 using Sockless.Nexus.Domain;
+using Sockless.Nexus.Integrations.Snmp;
 
 namespace Sockless.Nexus.Integrations.UniFi;
 
 /// <summary>
 /// Devices, ports, networks and clients of UniFi Network, through its official local API. Fields were checked against the published
 /// schema for version 10.1.68. It names the switch or access point of a client, but not the port, and it has no VLANs of ports. For
-/// those, <see cref="SwitchTables"/> asks the switches themselves, with a login that UniFi gives to all of them.
+/// those, <see cref="SwitchTables"/> asks the switches themselves, with a login that UniFi gives to all of them. Recordings of three
+/// families of these switches at the LibreNMS project name their ports in three ways, but all number them like UniFi does.
 /// </summary>
 public sealed class UniFiCollector : ICollector
 {
@@ -63,11 +65,12 @@ public sealed class UniFiCollector : ICollector
     {
         var answers = new ConcurrentDictionary<string, SwitchTables>();
         var (silent, problems) = (new ConcurrentBag<string>(), new ConcurrentBag<string>());
+        var login = new SnmpLogin(connection[SnmpUser], connection[SnmpPassword], connection[SnmpPassword]);
         await Parallel.ForEachAsync(switches, new ParallelOptions { MaxDegreeOfParallelism = 4, CancellationToken = ct }, async (item, limit) =>
         {
             try
             {
-                answers[item.Key] = await SwitchTables.ReadAsync(new(item.Value.Ip, SnmpPort), connection[SnmpUser], connection[SnmpPassword], limit);
+                answers[item.Key] = await SwitchTables.ReadAsync(await SnmpSession.OpenAsync(new(item.Value.Ip, SnmpPort), login, limit), limit);
             }
             catch (SnmpSilentException)
             {

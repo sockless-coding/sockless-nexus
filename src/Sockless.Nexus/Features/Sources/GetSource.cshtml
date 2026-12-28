@@ -38,7 +38,7 @@ else if (Model.TestError is not null) { <p class="callout danger" role="alert">@
     <dl>
         <dt>Collects every</dt><dd>@source.IntervalMinutes minutes</dd>
         @if (source.Enabled) { <dt>Next run</dt><dd class="mono">@(Model.State.Running ? "now" : Labels.Time(source.NextRunAt))</dd> }
-        <dt>Certificate or host key</dt><dd class="mono">@(source.Pin ?? (source.Address.StartsWith("ssh") ? "Not accepted yet" : "Valid by itself, nothing accepted by hand"))</dd>
+        <dt>Certificate or host key</dt><dd class="mono">@(source.Pin ?? (source.Address.Split(':')[0] switch { "ssh" => "Not accepted yet", "https" => "Valid by itself, nothing accepted by hand", _ => "None, this kind has nothing to compare" }))</dd>
     </dl>
     @if (Model.PublicKey is { } key)
     {

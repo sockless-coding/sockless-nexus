@@ -20,6 +20,8 @@ using Sockless.Nexus.Integrations.Juniper;
 using Sockless.Nexus.Integrations.Notifications;
 using Sockless.Nexus.Integrations.PfSense;
 using Sockless.Nexus.Integrations.Proxmox;
+using Sockless.Nexus.Integrations.Snmp;
+using Sockless.Nexus.Integrations.TpLink;
 using Sockless.Nexus.Integrations.UniFi;
 
 if (args is ["healthcheck"])
@@ -42,6 +44,8 @@ services.AddSingleton<ICollector, ProxmoxCollector>();
 services.AddSingleton<ICollector, PfSenseCollector>();
 services.AddSingleton<ICollector, UniFiCollector>();
 services.AddSingleton<ICollector, JuniperCollector>();
+services.AddSingleton<ICollector, SnmpCollector>();
+services.AddSingleton<ICollector, TpLinkCollector>();
 services.AddSingleton<IChanger, PfSenseChanger>();
 services.AddSingleton<IChanger, JuniperChanger>();
 services.AddSingleton<IChanger, ProxmoxChanger>();

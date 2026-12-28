@@ -74,9 +74,25 @@ Under **Agents**, press **Add agent**. It shows one command each for Linux, Wind
 
 To update an agent, download the new version to the machine and run it with `install` and nothing behind it.
 
-### TP-Link and everything else
+### TP-Link Easy Smart
 
-TP-Link's Easy Smart switches have no interface that Nexus could use safely. Enter such a device by hand, with its ports, or import a list under **Devices**. Other sources still see what is connected.
+These switches have no SNMP, so Nexus reads their web page. That shows ports, VLANs and power, but not what is plugged in: the switch it hangs off can tell that.
+
+**Their web page has no encryption.** Whoever can read traffic between Nexus and the switch gets its password, and there is only one account, which may do everything.
+
+1. Give the switch a password that you use nowhere else, and keep it in a network that only Nexus and admins reach.
+2. Add the source and tick **Send the password without encryption**. Until then, nothing is sent.
+3. Set it to collect every 60 minutes or so. The switch lets in one person at a time, so a run may sign you out of its page.
+
+### Other switches, over SNMP
+
+1. Turn on SNMPv3 with a user that can only read, signed and encrypted (authPriv), with AES-128. Turn versions 1 and 2c off: Nexus doesn't use them.
+2. Allow UDP port 161 only from the address of Nexus.
+3. Add the source with that user and both passwords. Tick **Sign with SHA-256** if the switch is set to it.
+
+### Everything else
+
+Enter any other device by hand, with its ports, or import a list under **Devices**. Other sources still see what is connected.
 
 ## Allow changes
 
