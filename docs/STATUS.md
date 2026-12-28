@@ -24,6 +24,7 @@ Last updated: 2026-12-28. Read this first when picking the work up again, and up
 - Phase 12, except the template in Port: a read-only API for other programs, OpenID Connect sign-in, and sites from Sockless Gate and containers from Sockless Port, brought together under Exposures
 - Phase 14: networks and VLANs filled in by the sources, address plans, reserved addresses, and DHCP pools of pfSense
 - Added to phase 4 after the first trial: the devices behind the ports of a Juniper switch
+- Release 2026.12.4, the first with a signed agent. It has updates of agents, SNMP for UniFi and other switches, TP-Link Easy Smart, address plans, exposures and the devices behind Juniper ports in it
 - Phase 13, except for the trial: the first release (2026.12.1), release workflow, backup and restore, README with setup per vendor, and a security review
 
 The security review looked at role checks, secrets, certificates and host keys, commands and scripts, what agents and devices send, uploads, CSV, logs, the containers and known problems in packages. It found one thing: on Windows, any local user could prepare the folder for the agent's credential and read it later. It is in Program Files now.
@@ -32,8 +33,8 @@ The security review looked at role checks, secrets, certificates and host keys, 
 
 1. The trial against the real lab, by its owner: read only at first. Started, with a Juniper switch
 2. OPNsense, and the template for Nexus in Port. Later perhaps the port forwards of pfSense under Exposures
-3. The secret `AGENT_SIGNING_KEY`, before the next release: see [releasing.md](releasing.md). Without it, no release is made
-4. The next release, with updates of agents, SNMP for UniFi and other switches, TP-Link Easy Smart, address plans, exposures and the devices behind Juniper ports in it. Gate and Port need a release of their own with the list for programs
+3. Update Gate (2026.12.6), Port (2026.12.4) and Nexus (2026.12.4) where they run, and add Gate and Port as sources. That also tries Exposures for the first time
+4. The release after 2026.12.4 is the first one that agents can update themselves to. Watch one agent do it
 
 ## Not proven yet
 
@@ -51,7 +52,7 @@ The security review looked at role checks, secrets, certificates and host keys, 
 - Switches over SNMP: only read from net-snmp with made-up tables, not from a real switch
 - Gate and Port: read from fakes, and once from answers that the real code of both wrote in its tests. Not from a running one
 - Agent: it never ran on a physical server. The Windows service is only installed in the CI, against a stand-in for Nexus
-- Updates of agents: tried on systemd in a container with made-up releases, not yet with a real one. On Windows only the CI does it. Agents of 2026.12.1 need one last update by hand
+- Updates of agents: tried on systemd in a container with made-up releases, not yet with a real one. On Windows only the CI does it. Agents of 2026.12.3 and older need one last update by hand
 - OPNsense: the path for Kea leases, and whether its API can undo a change by itself
 
 ## Things that are easy to get wrong
@@ -69,6 +70,7 @@ The security review looked at role checks, secrets, certificates and host keys, 
 - An `IChanger` throws `ChangeRefusedException` only when nothing was changed for certain. Any other exception counts as "outcome unknown".
 - Properties of JSON columns come back sorted differently from PostgreSQL. `NetworkJson.Options` allows for that in types with a `$type`.
 - A release is made with Actions > Release > Run workflow, on `main`. When a registry refuses an image once, run the failed jobs again: nothing is public until all of them pass.
+- GitHub drops the output of a job when it has a piece of a secret in it. The public key ends like the last line of the private one, so the release passes it on in pieces with dots.
 - An update runs `install` of the new version, started by the old one. So `install` has to keep working without questions, and must not wait for its own updater.
 - `.gitignore` leaves out every folder named `bin` or `obj`. Something that a test needs must not be in one: it works on your machine and fails in CI.
 - After a change that makes a source bring more than before, such as another network to scan, set `Source.SettledAt` to later. Otherwise everything it adds counts as a new device, and gives an alert.
