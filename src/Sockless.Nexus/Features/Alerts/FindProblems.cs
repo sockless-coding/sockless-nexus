@@ -31,7 +31,7 @@ public sealed class FindProblems(NexusDbContext db)
         return
         [
             .. await NewDevicesAsync(now, ct), .. await MissingDevicesAsync(ct), .. await SourcesAsync(sources, ct), .. await AgentsAsync(sources, now, ct),
-            .. await ConflictsAsync(sources, now, ct), .. await ChangesAsync(now, ct), .. await WarrantiesAsync(now, ct),
+            .. await ConflictsAsync(sources, now, ct), .. await ChangesAsync(now, ct), .. await WarrantiesAsync(now, ct), .. await SoftwareAsync(now, ct), .. await VulnerabilitiesAsync(ct),
         ];
     }
 
@@ -45,6 +45,7 @@ public sealed class FindProblems(NexusDbContext db)
         AlertKind.Source or AlertKind.Agent or AlertKind.Identity => await db.Sources.AnyAsync(s => s.Id == alert.SubjectId && s.Enabled, ct),
         AlertKind.Change => await db.Changes.AnyAsync(c => c.Id == alert.SubjectId && c.Outcome == ChangeOutcome.Applied, ct),
         AlertKind.AddressConflict => true,
+        AlertKind.Vulnerability => await db.Machines.AnyAsync(m => m.SourceId == alert.SubjectId, ct) && !await db.Findings.AnyAsync(f => f.SourceId == alert.SubjectId && f.IsExploited && f.Fixed != null, ct),
         _ => false,
     };
 
@@ -120,6 +121,23 @@ public sealed class FindProblems(NexusDbContext db)
         return [.. changes.Where(c => c.EndedAt > since || !c.Request.IsAction).Select(c => c.Outcome == ChangeOutcome.Unknown
             ? new Problem(AlertKind.Change, c.Id, c.Id, $"Nobody knows whether a change to {Name(c.DeviceName)} was made", $"{c.Summary}, by {c.By}. {c.Message}")
             : new Problem(AlertKind.Change, c.Id, c.Id, $"A change to {Name(c.DeviceName)} was {(c.Outcome == ChangeOutcome.Undone ? "undone" : "not made")}", $"{c.Summary}, by {c.By}. {c.Message}", Stage: 1))];
+    }
+
+    /// <summary>What a rule did, because nobody was watching, and whatever has no known outcome. Until the next one on that machine.</summary>
+    private async Task<List<Problem>> SoftwareAsync(DateTimeOffset now, CancellationToken ct)
+    {
+        var since = now - ChangeShown;
+        var jobs = await db.SoftwareJobs.Where(j => j.EndedAt > since && j.State != JobState.Cancelled && j.SourceId != null).ToListAsync(ct);
+        return [.. jobs.GroupBy(j => j.SourceId).Select(g => g.MaxBy(j => j.EndedAt)!).Where(j => j.State == JobState.Unknown || (j.RuleId is not null && j.State is JobState.Failed or JobState.Partial))
+            .Select(j => new Problem(AlertKind.Software, j.Id, j.Id, $"Updating {Name(j.Machine)} went wrong", $"{j.Summary}. {j.Message}"))];
+    }
+
+    private async Task<List<Problem>> VulnerabilitiesAsync(CancellationToken ct)
+    {
+        var found = (await db.Findings.Where(f => f.IsExploited && f.Fixed != null).ToListAsync(ct)).GroupBy(f => f.SourceId).ToList();
+        var names = await db.Sources.Where(s => s.Kind == SourceKind.Agent).ToDictionaryAsync(s => s.Id, s => s.Name, ct);
+        return [.. found.Select(g => new Problem(AlertKind.Vulnerability, g.Key, g.Key, $"{Name(names[g.Key])} has a vulnerability that is used in attacks",
+            $"{string.Join(", ", g.Select(f => f.Cve).Distinct().Order(StringComparer.Ordinal).Take(5))}{(g.Count() > 5 ? " and more" : "")}. There is an update for it.", TimeSpan.FromMinutes(5)))];
     }
 
     private async Task<List<Problem>> WarrantiesAsync(DateTimeOffset now, CancellationToken ct)

@@ -35,6 +35,9 @@ public sealed class Agent
     /// <summary>Why the last update failed, in the words of its updater.</summary>
     public string? UpdateProblem { get; set; }
 
+    /// <summary>When its worker last asked for something to do. Null for one that has none: then software can't be changed.</summary>
+    public DateTimeOffset? WorkAskedAt { get; set; }
+
     /// <summary>It missed several reports in a row. That doesn't make its machine missing: it may only be switched off.</summary>
     public bool IsSilent(Source source, DateTimeOffset now) => now - LastContactAt > TimeSpan.FromMinutes(source.IntervalMinutes * 3 + 5);
 }

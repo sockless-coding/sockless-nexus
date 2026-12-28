@@ -1,4 +1,6 @@
 using System.Net;
+using System.Security.Claims;
+using Microsoft.EntityFrameworkCore;
 using Sockless.Nexus.Domain;
 
 namespace Sockless.Nexus.Common.DeviceChange;
@@ -7,6 +9,18 @@ namespace Sockless.Nexus.Common.DeviceChange;
 public static class ChangeRules
 {
     private static readonly TimeSpan Fresh = TimeSpan.FromHours(2);
+
+    /// <exception cref="ChangeRefusedException" />
+    public static async Task CheckAccountAsync(NexusDbContext db, ClaimsPrincipal user, CancellationToken ct)
+    {
+        var name = user.Identity!.Name;
+        if (!user.Can(Capabilities.ChangeDevices) || await db.Users.AsNoTracking().FirstOrDefaultAsync(u => u.UserName == name, ct) is not { } account)
+            throw new ChangeRefusedException("You may not change devices.");
+        if (account.IsExternal)
+            throw new ChangeRefusedException("Use a local Admin account to change devices. Nexus can't check the password and second step of an account from your provider.");
+        if (!account.TwoFactorEnabled)
+            throw new ChangeRefusedException("Turn on two-factor sign-in for your account first. Whoever changes devices needs it.");
+    }
 
     /// <returns>What is affected, for the preview.</returns>
     /// <exception cref="ChangeRefusedException" />
@@ -61,6 +75,14 @@ public static class ChangeRules
     {
         if (change is not SetGuestPower { Running: false })
             return ["Nobody loses a connection."];
+        CheckAge(source, last, now);
+        return CheckStop(device, all, paths);
+    }
+
+    /// <summary>A machine that goes off, or restarts, takes with it what runs in it.</summary>
+    /// <exception cref="ChangeRefusedException">Nexus or an Admin needs it.</exception>
+    public static List<string> CheckStop(Device device, TopologyReader.Result all, ProtectedPaths paths)
+    {
         foreach (var (id, reason) in paths.Devices)
         {
             // Also when it is a container inside of this machine.
@@ -71,7 +93,6 @@ public static class ChangeRules
                 throw new ChangeRefusedException($"{device.Name} is protected: {reason}{(id == device.Id ? "" : $" That is about {all.Devices[id].Name}, which runs in it.")}");
         }
         CheckBetween(device, paths);
-        CheckAge(source, last, now);
         var inside = all.Devices.Values.Where(d => d.HostId == device.Id).Select(d => d.Name).Order(StringComparer.CurrentCultureIgnoreCase).ToList();
         return [$"{device.Name} and everything that uses it.", .. inside.Select(name => $"{name} runs in it and stops too.")];
     }

@@ -18,8 +18,9 @@ Items marked "Proposed" or listed as open questions in the plan are not settled.
 - An IP address or hostname never identifies a device. When matching is ambiguous, put it in the review list.
 - Collecting never changes anything. Reading and changing are separate interfaces; a collector can't reach the changing one.
 - A device is only changed through `Common/DeviceChange`, after a person confirmed the preview. Never from a schedule, a collector or an agent.
+- The one exception: updates of software on a machine with an agent may run on a schedule, under a rule that an Admin confirmed. Never installing or removing, and never an update that would remove something.
 - Changes to a protected path (how Nexus or an Admin reaches a device) are refused.
-- Values never become part of a command or script. Check them, then pass them as data (standard input, XML, JSON). No command box in the UI.
+- Values never become part of a command or script. Check them, then pass them as data (standard input, XML, JSON), or, for a checked package name, as an argument of its own without a shell. No command box in the UI.
 - Never change a device on an untested version, or when its live state differs from the preview.
 - Secrets are encrypted, never shown again, never logged, and only sent to the address they were entered for.
 - TLS verification is never switched off. Pin self-signed certificates, and SSH host keys.

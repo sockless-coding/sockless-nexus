@@ -12,11 +12,24 @@ $nexus.Start()
 
 function Assert($condition, $what) { if (-not $condition) { throw "Not true: $what" }; Write-Host "ok  $what" }
 
+# Waits for the next request. The worker asks for work whenever Windows starts it, so its requests are answered in between.
+function Wait-Request($path, $seconds = 90) {
+    $end = [DateTime]::Now.AddSeconds($seconds)
+    while ($true) {
+        $waiting = $nexus.GetContextAsync()
+        if (-not $waiting.Wait([Math]::Max(1, [int]($end - [DateTime]::Now).TotalMilliseconds))) { throw "Nothing came in for $path" }
+        $context = $waiting.Result
+        if ($path -eq '/api/agents/work' -or $context.Request.Url.AbsolutePath -ne '/api/agents/work') { return $context }
+        $bytes = [Text.Encoding]::UTF8.GetBytes($noWork)
+        $context.Response.ContentType = 'application/json'
+        $context.Response.OutputStream.Write($bytes, 0, $bytes.Length)
+        $context.Response.Close()
+    }
+}
+
 # Waits for one request, answers it, and gives back what was in it.
-function Receive-Request($path, $credential, $answer) {
-    $waiting = $nexus.GetContextAsync()
-    if (-not $waiting.Wait(90000)) { throw "Nothing came in for $path" }
-    $context = $waiting.Result
+function Receive-Request($path, $credential, $answer, $seconds = 90) {
+    $context = Wait-Request $path $seconds
     Assert ($context.Request.Url.AbsolutePath -eq $path) "a request for $path"
     if ($credential) { Assert ($context.Request.Headers['Authorization'] -eq "Bearer $credential") 'it carries the credential' }
     $body = [IO.StreamReader]::new($context.Request.InputStream).ReadToEnd() | ConvertFrom-Json
@@ -31,6 +44,7 @@ function Start-Agent([string[]] $arguments) { Start-Process $Agent $arguments -N
 function Wait-Agent($process) { if (-not $process.WaitForExit(60000)) { throw 'The installer did not end' }; Assert ($process.ExitCode -eq 0) 'the installer ended well' }
 
 $settings = '{"intervalMinutes":60,"scanNetworks":[]}'
+$noWork = '{"order":null,"waitSeconds":null}'
 
 $install = Start-Agent install, --server, http://localhost:8099, --token, one-time
 $null = $install.Handle # or the exit code gets lost
@@ -46,6 +60,13 @@ Assert ($running.StartName -eq "NT SERVICE\$service") 'under an account of its o
 $readers = (Get-Acl "$data\agent.json").Access.IdentityReference.Value | Sort-Object -Unique
 Assert (($readers -join ', ') -eq "BUILTIN\Administrators, NT AUTHORITY\SYSTEM, NT SERVICE\$service") 'nobody else can read the credential'
 
+# The worker, which changes software when Nexus asks. The first time it looks for updates of Windows, which takes a while.
+$workTask = 'Sockless Nexus agent work'
+Assert ((Get-ScheduledTask $workTask).Principal.UserId -eq 'SYSTEM') 'the worker runs as SYSTEM'
+Start-ScheduledTask $workTask
+$work = Receive-Request /api/agents/work made-up-credential $noWork 600
+Assert ($work.version -eq '2026.1.1') 'the worker asks for work'
+
 $update = Start-Agent install
 $null = $update.Handle
 $null = Receive-Request /api/agents/report made-up-credential $settings
@@ -54,9 +75,7 @@ Assert ((Get-Service $service).Status -eq 'Running') 'it runs again after an upd
 
 # Its scheduled task updates it. GitHub doesn't have this version, so it comes through Nexus.
 function Send-File($name) {
-    $waiting = $nexus.GetContextAsync()
-    if (-not $waiting.Wait(90000)) { throw "Nobody asked for $name" }
-    $context = $waiting.Result
+    $context = Wait-Request "/api/agents/update/$name"
     Assert ($context.Request.Url.AbsolutePath -eq "/api/agents/update/$name") "a request for $name"
     $bytes = [IO.File]::ReadAllBytes((Join-Path (Resolve-Path $Release) $name))
     $context.Response.ContentLength64 = $bytes.Length
@@ -83,5 +102,5 @@ Wait-Agent $remove
 Assert (-not (Test-Path "$data\agent.json")) 'the credential is gone'
 for ($i = 0; $i -lt 20 -and (Get-Service $service -ErrorAction Ignore); $i++) { Start-Sleep 1 }
 Assert (-not (Get-Service $service -ErrorAction Ignore)) 'the service is gone'
-Assert (-not (Get-ScheduledTask $task -ErrorAction Ignore)) 'the scheduled task is gone'
+Assert (-not (Get-ScheduledTask $task, $workTask -ErrorAction Ignore)) 'the scheduled tasks are gone'
 $nexus.Stop()

@@ -21,10 +21,10 @@ public static class ReportFromAgent
         // Before the body is read.
         if (AgentRequest.CredentialHash(context) is not { } hash)
             return Results.Unauthorized();
-        if (await db.Agents.AsNoTracking().FirstOrDefaultAsync(a => a.CredentialHash == hash, ct) is not { } known)
+        if (await db.Agents.AsNoTracking().FirstOrDefaultAsync(a => a.CredentialHash == hash, ct) is not { } sender)
             return Results.Unauthorized();
         var started = DateTimeOffset.UtcNow;
-        if (started - known.LastReportAt < MinWait)
+        if (started - sender.LastReportAt < MinWait)
             return Results.StatusCode(StatusCodes.Status429TooManyRequests);
         if (await AgentRequest.ReadAsync(context, ProtocolJson.Default.AgentReport, ct) is not { } report)
             return Results.BadRequest();
@@ -36,8 +36,11 @@ public static class ReportFromAgent
         (agent.Version, agent.System, agent.LastContactAt, agent.LastReportAt) = (AgentRequest.Clean(report.Version) ?? "", AgentRequest.Clean(report.System) ?? "", started, started);
         agent.Networks = [.. Some(report.Networks).Take(MaxAddresses).Where(IsScannable).Distinct()];
         await CollectionRunner.SaveAsync(db, reconciler, source, Understand(report, agent.ScanNetworks), null, started, ct);
+        if (report.Software is { } software)
+            await SoftwareOfAgent.SaveAsync(db, source.Id, software, report.SoftwareHash, ct);
+        var known = await db.Machines.Where(m => m.SourceId == source.Id).Select(m => m.Hash).FirstOrDefaultAsync(ct);
         await transaction.CommitAsync(ct);
-        return Results.Json(new ReportResponse(source.IntervalMinutes, agent.ScanNetworks), ProtocolJson.Default.ReportResponse);
+        return Results.Json(new ReportResponse(source.IntervalMinutes, agent.ScanNetworks) { SoftwareHash = known }, ProtocolJson.Default.ReportResponse);
     }).AllowAnonymous().DisableAntiforgery().WithMetadata(new RequestSizeLimitAttribute(AgentProtocol.MaxReportBytes));
 
     public static bool IsScannable(string text) => IPNetwork.TryParse(text, out var network) && network.BaseAddress.GetAddressBytes().Length == 4 && network.PrefixLength >= AgentProtocol.MinScanPrefix && network.ToString() == text;

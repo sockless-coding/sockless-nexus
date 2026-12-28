@@ -1,0 +1,24 @@
+@page "/software/rules"
+@model ListRulesModel
+@using Sockless.Nexus.Features.Software
+@{ ViewData["Title"] = "Update rules"; ViewData["Section"] = "Software"; var canEdit = User.Can(Capabilities.ChangeDevices); }
+<p class="breadcrumbs"><a href="/software">Software</a> / Update rules</p>
+<div class="page-header">
+    <div><h1>Update rules</h1><p>When machines install updates without anyone asking. An Admin confirms each rule once.</p></div>
+    @if (canEdit) { <a class="btn" href="/software/rules/new"><svg class="icon" aria-hidden="true"><use href="/icons.svg#plus"/></svg>Add rule</a> }
+</div>
+@if (Model.Rules.Count == 0) { <section class="card empty"><svg class="icon" aria-hidden="true"><use href="/icons.svg#clock"/></svg><p>No rules yet</p><p>Until there is one, nothing is updated by itself.</p></section> }
+else
+{
+    <div class="table-card">
+        <table>
+            <thead><tr><th>Rule</th><th>State</th><th>Updates</th><th>When</th><th>Machines</th></tr></thead>
+            <tbody>
+            @foreach (var rule in Model.Rules)
+            {
+                <tr><td><a href="/software/rules/@rule.Id">@rule.Name</a></td><td><span class="badge @(rule.ConfirmedAt is null ? "" : "success")">@(rule.ConfirmedAt is null ? "Off" : "On")</span></td><td>@(rule.SecurityOnly ? "Security" : "All")</td><td class="nowrap">@ShowRuleModel.When(rule)</td><td class="mono">@rule.Machines.Count</td></tr>
+            }
+            </tbody>
+        </table>
+    </div>
+}

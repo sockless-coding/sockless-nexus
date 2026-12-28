@@ -9,7 +9,8 @@ internal static class Installer
     private const string Name = "sockless-nexus-agent", WindowsService = "SocklessNexusAgent";
     private const string LinuxProgram = "/usr/local/bin/" + Name, Unit = "/etc/systemd/system/" + Name + ".service";
     private const string Updater = Name + "-update", UpdateUnit = "/etc/systemd/system/" + Updater + ".service", UpdateTimer = "/etc/systemd/system/" + Updater + ".timer";
-    private const string WindowsTask = "Sockless Nexus agent update";
+    private const string Worker = Name + "-work", WorkUnit = "/etc/systemd/system/" + Worker + ".service", WorkTimer = "/etc/systemd/system/" + Worker + ".timer";
+    private const string WindowsTask = "Sockless Nexus agent update", WindowsWork = "Sockless Nexus agent work";
 
     /// <summary>Where the installed program is.</summary>
     public static string InstalledProgram => OperatingSystem.IsWindows() ? Path.Combine(AgentConfig.ProgramFolder, Name + ".exe") : LinuxProgram;
@@ -35,18 +36,21 @@ internal static class Installer
         if (OperatingSystem.IsWindows())
         {
             Run("schtasks.exe", "/delete", "/f", "/tn", WindowsTask);
+            Run("schtasks.exe", "/delete", "/f", "/tn", WindowsWork);
             Run("sc.exe", "stop", WindowsService);
             Run("sc.exe", "delete", WindowsService);
         }
         else
         {
             Run("systemctl", "disable", "--now", Updater + ".timer");
+            Run("systemctl", "disable", "--now", Worker + ".timer");
             Run("systemctl", "disable", "--now", Name);
-            foreach (var file in (string[])[Unit, UpdateUnit, UpdateTimer])
+            foreach (var file in (string[])[Unit, UpdateUnit, UpdateTimer, WorkUnit, WorkTimer])
                 File.Delete(file);
             Run("systemctl", "daemon-reload");
         }
         File.Delete(Path.Combine(AgentConfig.Folder, AgentConfig.FileName));
+        File.Delete(Path.Combine(AgentConfig.Folder, "work.json"));
         FailedUpdate.Forget();
     }
 
@@ -76,6 +80,8 @@ internal static class Installer
         {
             Run("sc.exe", "stop", WindowsService);
             await Task.Delay(TimeSpan.FromSeconds(2), CancellationToken.None);
+            if (File.Exists(installed)) // the worker may be running from it
+                File.Move(installed, installed + ".failed", overwrite: true);
         }
         File.Move(old, installed, overwrite: true);
         Must(installed, "install");
@@ -181,6 +187,40 @@ internal static class Installer
 
         """;
 
+    /// <summary>
+    /// Runs as root and without a cage, because the scripts of packages run in it. It takes no commands: see WorkOrder. Without a limit
+    /// to its time, and not stopped with the agent, for half an update is worse than a slow one.
+    /// </summary>
+    private const string WorkUnitFile = $"""
+        [Unit]
+        Description=Sockless Nexus agent, software
+        Documentation=https://github.com/sockless-coding/sockless-nexus
+        Wants=network-online.target
+        After=network-online.target
+
+        [Service]
+        Type=oneshot
+        ExecStart={LinuxProgram} work
+        TimeoutStartSec=infinity
+        KillMode=process
+        LogLevelMax=notice
+
+        """;
+
+    private const string WorkTimerFile = """
+        [Unit]
+        Description=Sockless Nexus agent, asks every minute whether software has to change
+
+        [Timer]
+        OnActiveSec=1min
+        OnUnitInactiveSec=1min
+        AccuracySec=10s
+
+        [Install]
+        WantedBy=timers.target
+
+        """;
+
     [UnsupportedOSPlatform("windows")]
     private static void InstallOnLinux(AgentConfig config)
     {
@@ -197,10 +237,13 @@ internal static class Installer
         File.WriteAllText(Unit, UnitFile(groups.Contains("_lldpd") ? "_lldpd adm" : groups.Contains("lldpd") ? "lldpd" : null));
         File.WriteAllText(UpdateUnit, UpdateUnitFile);
         File.WriteAllText(UpdateTimer, UpdateTimerFile);
+        File.WriteAllText(WorkUnit, WorkUnitFile);
+        File.WriteAllText(WorkTimer, WorkTimerFile);
         Must("systemctl", "daemon-reload");
         Must("systemctl", "enable", Name);
         Must("systemctl", "restart", Name);
         Must("systemctl", "enable", "--now", Updater + ".timer");
+        Must("systemctl", "enable", "--now", Worker + ".timer");
     }
 
     [SupportedOSPlatform("windows")]
@@ -213,7 +256,11 @@ internal static class Installer
         Thread.Sleep(2000);
         Directory.CreateDirectory(AgentConfig.ProgramFolder);
         if (!program.Equals(Environment.ProcessPath, StringComparison.OrdinalIgnoreCase))
+        {
+            if (File.Exists(program)) // the worker may be running from it, and then it can be renamed but not written to
+                File.Move(program, program + ".old", overwrite: true);
             File.Copy(Environment.ProcessPath!, program, overwrite: true);
+        }
         if (Run("sc.exe", "query", WindowsService) != 0)
             Must("sc.exe", "create", WindowsService, "binPath=", $"\"{program}\" run", "start=", "delayed-auto", "obj=", Account, "DisplayName=", "Sockless Nexus agent");
         Must("sc.exe", "failure", WindowsService, "reset=", "86400", "actions=", "restart/60000");
@@ -223,6 +270,7 @@ internal static class Installer
         Must("sc.exe", "start", WindowsService);
         // Not by the service, for it has no rights. Windows starts this every hour, with all of them.
         Must("schtasks.exe", "/create", "/f", "/tn", WindowsTask, "/tr", $"\"{program}\" update", "/sc", "hourly", "/ru", "SYSTEM");
+        Must("schtasks.exe", "/create", "/f", "/tn", WindowsWork, "/tr", $"\"{program}\" work", "/sc", "minute", "/mo", "2", "/ru", "SYSTEM");
     }
 
     private static void Must(string program, params string[] arguments)

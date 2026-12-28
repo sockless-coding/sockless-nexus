@@ -1,0 +1,44 @@
+@page "/software/vulnerabilities"
+@model ListVulnerabilitiesModel
+@using Sockless.Nexus.Features.Software
+@{ ViewData["Title"] = "Vulnerabilities"; ViewData["Section"] = "Software"; string Url(bool all) => $"/software/vulnerabilities?all={(all ? "true" : "false")}{(Model.Machine is { } m ? $"&machine={m}" : "")}"; }
+<p class="breadcrumbs"><a href="/software">Software</a> / @if (Model.MachineName is { } name) { <a href="/software/machines/@Model.Machine">@name</a> @("/ ") } Vulnerabilities</p>
+<div class="page-header">
+    <div><h1>Vulnerabilities</h1><p>Installed versions that are on a public list@(Model.MachineName is null ? "" : $", on {Model.MachineName}"). The worst first.</p></div>
+    <div class="actions"><a class="btn" href="@Url(!Model.All)">@(Model.All ? "Only with an update" : "Also without an update")</a></div>
+</div>
+@foreach (var feed in Model.Feeds.Where(f => f.Problem is not null)) { <p class="callout warning">The list @feed.Name could not be read. @feed.Problem @(feed.ReadAt is { } old ? $"What is shown is from {Labels.Time(old)}." : "")</p> }
+@if (!Model.IsOn) { <p class="callout">Reading lists of vulnerabilities is turned off in the settings of the container.</p> }
+else if (Model.Waiting.Count > 0) { <p class="callout">Not compared yet: @string.Join(", ", Model.Waiting). The lists are read within some minutes after a machine reports its software.</p> }
+@if (Model.Rows.Count == 0) { <section class="card empty"><svg class="icon" aria-hidden="true"><use href="/icons.svg#shield-check"/></svg><p>Nothing found@(Model.All ? "" : " that an update would solve")</p></section> }
+else
+{
+    <div class="table-card">
+        <table>
+            <thead><tr><th>Vulnerability</th><th>Severity</th><th>Program</th><th>Machines</th><th>Solved in</th></tr></thead>
+            <tbody>
+            @foreach (var row in Model.Rows)
+            {
+                <tr>
+                    <td><a class="mono" href="https://www.cve.org/CVERecord?id=@row.Cve" rel="noreferrer">@row.Cve</a> @if (row.IsExploited) { <span class="badge danger">Used in attacks</span> }<div class="secondary small">@row.Summary</div></td>
+                    <td>@if (row.Severity == Severity.Unknown) { <span class="secondary">Not rated</span> } else { <span class="badge @(row.Severity switch { Severity.Critical => "danger", Severity.High => "warning", _ => "" })">@row.Severity.Label()</span> }</td>
+                    <td class="mono">@row.Package</td>
+                    <td>@foreach (var (at, machine) in row.Machines.Index()) { @(at > 0 ? ", " : "") <a href="/software/machines/@machine.Id">@machine.Name</a> }</td>
+                    <td class="mono">@if (row.Fixed is null) { <span class="secondary">No update yet</span> } else { @row.Fixed @if (row.Fixed.Contains("esm")) { <div class="secondary">Needs Ubuntu Pro</div> } }</td>
+                </tr>
+            }
+            </tbody>
+        </table>
+    </div>
+    @if (Model.Total > Model.Rows.Count) { <p class="secondary">The first @Model.Rows.Count of @Model.Total.</p> }
+}
+<section class="card">
+    <h2>What this can't see</h2>
+    <ul class="notes">
+        <li>It compares versions. Whether the weak part is used at all, nobody knows.</li>
+        <li>Windows itself is compared, by its build. Applications on Windows are not: there is no list that names them the way winget does. Keep them up to date.</li>
+        <li>Ubuntu only lists what has an update. Debian rates few, so most have no severity.</li>
+        <li>Packages from other sources, such as those of Proxmox, are on none of these lists. Neither is what runs in containers.</li>
+    </ul>
+    @if (Model.Feeds.Count > 0) { <p class="secondary">Lists: @string.Join(", ", Model.Feeds.Select(f => $"{f.Name} ({(f.ReadAt is { } at ? Labels.Time(at) : "not read yet")})")).</p> }
+</section>

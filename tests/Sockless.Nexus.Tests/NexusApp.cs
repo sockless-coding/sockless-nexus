@@ -43,6 +43,7 @@ public sealed class NexusApp(string connectionString, Dictionary<string, string>
         {
             ["ConnectionStrings:Nexus"] = connectionString,
             ["Nexus:SetupCode"] = SetupCode,
+            ["Nexus:VulnerabilityFeeds"] = "false", // a test never asks the internet
             ["Nexus:KeysPath"] = Path.Combine(_files, "keys"),
         })
             builder.UseSetting(key, value);

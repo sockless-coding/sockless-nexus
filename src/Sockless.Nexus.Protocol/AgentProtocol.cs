@@ -2,10 +2,13 @@ using System.Text.Json.Serialization;
 
 namespace Sockless.Nexus.Protocol;
 
-/// <summary>What an agent and Nexus say to each other. An agent only reports. It is told how often, which networks to look at, and which version of itself to install.</summary>
+/// <summary>
+/// What an agent and Nexus say to each other. An agent only reports: it is told how often, and which networks to look at. Next to it
+/// run an updater, which is told a version, and a worker, which changes software in the few ways that <see cref="WorkOrder"/> has.
+/// </summary>
 public static class AgentProtocol
 {
-    public const string EnrolPath = "/api/agents/enrol", ReportPath = "/api/agents/report", UpdatePath = "/api/agents/update";
+    public const string EnrolPath = "/api/agents/enrol", ReportPath = "/api/agents/report", UpdatePath = "/api/agents/update", WorkPath = "/api/agents/work";
     public const int MaxReportBytes = 2 * 1024 * 1024;
 
     /// <summary>The largest network an agent scans: 1024 addresses.</summary>
@@ -30,6 +33,10 @@ public sealed record AgentReport
 
     /// <summary>What the scan found. MAC and IP address belong together.</summary>
     public List<SeenAddress> Seen { get; init; } = [];
+
+    /// <summary>Null when it could not be read, and when Nexus has it already: then only the hash is sent.</summary>
+    public SoftwareReport? Software { get; init; }
+    public string? SoftwareHash { get; init; }
 
     /// <summary>What could not be read, so that nothing counts as gone.</summary>
     public List<string> Problems { get; init; } = [];
@@ -77,7 +84,11 @@ public sealed record NeighbourReport(string? Chassis, string? Port, string? Port
 public sealed record SeenAddress(string Mac, string Ip);
 
 /// <param name="ScanNetworks">Chosen by an Admin from the networks the agent is in. The agent refuses any other.</param>
-public sealed record ReportResponse(int IntervalMinutes, List<string> ScanNetworks);
+public sealed record ReportResponse(int IntervalMinutes, List<string> ScanNetworks)
+{
+    /// <summary>Of the software that Nexus knows this machine has. The agent leaves it out while it stays the same.</summary>
+    public string? SoftwareHash { get; init; }
+}
 
 /// <summary>From the updater, which runs apart from the agent.</summary>
 /// <param name="Problem">Why the last update failed, for people.</param>
@@ -93,4 +104,7 @@ public sealed record UpdateResponse(string? Version);
 [JsonSerializable(typeof(ReportResponse))]
 [JsonSerializable(typeof(UpdateRequest))]
 [JsonSerializable(typeof(UpdateResponse))]
+[JsonSerializable(typeof(SoftwareReport))]
+[JsonSerializable(typeof(WorkRequest))]
+[JsonSerializable(typeof(WorkResponse))]
 public sealed partial class ProtocolJson : JsonSerializerContext;

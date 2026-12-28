@@ -1,0 +1,48 @@
+@page "/software"
+@model ListSoftwareModel
+@using Sockless.Nexus.Features.Software
+@{ ViewData["Title"] = "Software"; ViewData["Section"] = "Software"; }
+<div class="page-header">
+    <div><h1>Software</h1><p>What is installed on the machines with an agent, what has an update, and what has a known vulnerability.</p></div>
+    <div class="actions"><a class="btn" href="/software/vulnerabilities">Vulnerabilities</a><a class="btn" href="/software/rules">Update rules</a></div>
+</div>
+@if (Model.Rows.Count == 0)
+{
+    <section class="card empty"><svg class="icon" aria-hidden="true"><use href="/icons.svg#archive-box"/></svg><p>No software yet</p><p>It comes from agents on Debian, Ubuntu, Proxmox and Windows. They have to be as new as this version of Nexus. <a href="/agents">Agents</a></p></section>
+    return;
+}
+<form method="get" class="filters">
+    <div class="field"><label for="q">Find a program on all machines</label><input id="q" name="q" type="search" value="@Model.Q" placeholder="openssl" autocomplete="off" spellcheck="false" maxlength="100"></div>
+    <button class="btn" type="submit">Find</button>
+</form>
+@if (Model.Q is not null)
+{
+    <div class="table-card">
+        <table>
+            <thead><tr><th>Program</th><th>Machine</th><th>Version</th><th>Update</th></tr></thead>
+            <tbody>
+            @foreach (var (item, machine) in Model.Hits) { <tr><td>@item.Name</td><td><a href="/software/machines/@item.SourceId">@machine</a></td><td class="mono">@item.Version</td><td class="mono">@(item.Available ?? "–")</td></tr> }
+            @if (Model.Hits.Count == 0) { <tr><td colspan="4">No machine has it.</td></tr> }
+            </tbody>
+        </table>
+    </div>
+    if (Model.Hits.Count == ListSoftwareModel.MaxHits) { <p class="secondary">Only the first @ListSoftwareModel.MaxHits are shown.</p> }
+}
+<div class="table-card">
+    <table>
+        <thead><tr><th>Machine</th><th>System</th><th>Installed</th><th>Updates</th><th>Vulnerabilities with an update</th><th>Looked for updates</th></tr></thead>
+        <tbody>
+        @foreach (var row in Model.Rows)
+        {
+            <tr>
+                <td><a href="/software/machines/@row.Machine.SourceId">@row.Name</a>@if (row.Machine.RestartNeeded) { @(" ") <span class="badge warning">Restart needed</span> }</td>
+                <td class="mono nowrap">@row.Machine.System @row.Machine.Release</td>
+                <td class="mono">@row.Installed</td>
+                <td><span class="mono">@row.Updates</span>@if (row.Security > 0) { @(" ") <span class="badge warning">@row.Security security</span> }</td>
+                <td>@if (row.IsChecked) { <a class="mono" href="/software/vulnerabilities?machine=@row.Machine.SourceId">@row.Vulnerable</a> } else { <span class="secondary">Not checked</span> } @if (row.Exploited > 0) { <span class="badge danger">@row.Exploited used in attacks</span> }</td>
+                <td class="mono nowrap">@(row.Machine.CheckedAt is { } at ? Labels.Time(at) : "Not known")</td>
+            </tr>
+        }
+        </tbody>
+    </table>
+</div>

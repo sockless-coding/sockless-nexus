@@ -16,6 +16,7 @@ services:
       ConnectionStrings__Nexus: Host=db;Database=nexus;Username=nexus;Password=${DB_PASSWORD:?set it in .env}
       Nexus__SetupCode: ${NEXUS_SETUP_CODE:-}
       Nexus__KeysPath: /keys
+      Nexus__VulnerabilityFeeds: ${NEXUS_VULNERABILITY_FEEDS:-true}
       AllowedHosts: ${NEXUS_HOSTNAME:-localhost};localhost
     volumes: [keys:/keys]
     read_only: true

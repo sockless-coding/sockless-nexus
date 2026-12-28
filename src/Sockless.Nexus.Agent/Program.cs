@@ -11,8 +11,8 @@ internal static class Program
     private static async Task<int> Main(string[] args)
     {
         const string Usage = """
-            sockless-nexus-agent: tells Sockless Nexus what this machine is. It takes no commands from it,
-            except which version of itself to install.
+            sockless-nexus-agent: tells Sockless Nexus what this machine is. A part of it, apart from the
+            rest, installs the version of itself that Nexus asks for, and changes software once an Admin turned that on in Nexus.
 
               install --server <https://…> --token <token> [--pin <fingerprint>]   enrol, and run as a service
               install                                                          the same for one that is enrolled: an update
@@ -20,6 +20,7 @@ internal static class Program
               show                                                                 print what would be reported, and send nothing
               run                                                                  report until stopped (this is what the service does)
               update                                                           install the version that Nexus asks for (done every hour)
+              work                                                             change software, when Nexus asks for it (done every few minutes)
               version
             """;
 
@@ -48,7 +49,7 @@ internal static class Program
                     Console.WriteLine("Removed. Remove the agent in Nexus too.");
                     return 0;
                 case ["show"]:
-                    Console.WriteLine(JsonSerializer.Serialize(HostReader.Read(), new ProtocolJson(new(ProtocolJson.Default.Options) { WriteIndented = true }).AgentReport));
+                    Console.WriteLine(JsonSerializer.Serialize(SoftwareReader.Add(HostReader.Read(), null), new ProtocolJson(new(ProtocolJson.Default.Options) { WriteIndented = true }).AgentReport));
                     return 0;
                 case ["hand-over"] when AgentConfig.RuntimeFolder is { } folder:
                     AgentConfig.HandOver(folder);
@@ -69,6 +70,11 @@ internal static class Program
                 case ["update"]:
                     Installer.CheckRights();
                     Console.WriteLine(await Updater.RunAsync(stop.Token));
+                    return 0;
+                case ["work"]:
+                    Installer.CheckRights();
+                    if (await Worker.RunAsync(stop.Token) is { } did)
+                        Console.WriteLine((OperatingSystem.IsWindows() ? "" : "<5>") + did); // the journal leaves out what is less than a notice
                     return 0;
                 case ["version"]:
                     Console.WriteLine(HostReader.Version);

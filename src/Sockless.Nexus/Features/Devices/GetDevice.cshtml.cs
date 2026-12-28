@@ -57,6 +57,8 @@ public sealed partial class GetDeviceModel(NexusDbContext db, TopologyReader top
     public ILookup<string, Site> ContainerSites { get; private set; } = null!;
 
     /// <summary>What can be reached here through a reverse proxy.</summary>
+    /// <summary>The agent that knows its programs, for who may see them.</summary>
+    public Guid? SoftwareOf { get; private set; }
     public List<ExposureReader.Entry> Exposed { get; private set; } = [];
     public bool IsExposedByAddress => Exposed.Exists(e => e.Destination!.IsByAddress);
 
@@ -96,6 +98,8 @@ public sealed partial class GetDeviceModel(NexusDbContext db, TopologyReader top
         Contradiction = Topology.Topology.Contradiction(Id);
         var read = await exposures.ReadAsync(Topology.Devices.Values, ct);
         ContainerHosts = [.. read.Hosts.Where(h => h.MissingSince is null && read.Exposures.DeviceOf(h)?.Device.Id == Id)];
+        if (User.Can(Capabilities.RunCollections))
+            SoftwareOf = await db.Records.Where(r => r.DeviceId == Id && r.Key == "host" && db.Machines.Any(m => m.SourceId == r.SourceId)).Select(r => (Guid?)r.SourceId).FirstOrDefaultAsync(ct);
         Exposed = [.. read.Sites.SelectMany(read.Entries).Where(e => e.Destination?.Device?.Id == Id)];
         ContainerSites = Exposed.Where(e => e.Destination!.Container is not null).ToLookup(e => e.Destination!.Container!.Name, e => e.Site);
         Cabling = new(Topology.Devices, await db.Cables.AsNoTracking().ToListAsync(ct));

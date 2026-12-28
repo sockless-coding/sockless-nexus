@@ -1,0 +1,101 @@
+namespace Sockless.Nexus.Protocol;
+
+/// <summary>Package: from the package manager of Linux. Application: a program on Windows. SystemUpdate: one that Windows Update offers.</summary>
+public enum SoftwareForm { Package, Application, SystemUpdate }
+
+public sealed record SoftwareReport
+{
+    /// <summary>The ID of os-release, such as debian, or windows.</summary>
+    public string System { get; init; } = "";
+
+    /// <summary>The code name, such as bookworm. For Windows the build with its revision, such as 26100.4061.</summary>
+    public string Release { get; init; } = "";
+
+    /// <summary>Only for Windows, where both kinds share build numbers.</summary>
+    public bool IsServer { get; init; }
+
+    /// <summary>When the machine last looked for updates. Null when it doesn't know.</summary>
+    public DateTimeOffset? CheckedAt { get; init; }
+    public bool RestartNeeded { get; init; }
+    public List<SoftwareItemReport> Items { get; init; } = [];
+}
+
+/// <param name="Id">What the package manager calls it. The name is for people.</param>
+public sealed record SoftwareItemReport(string Id, string Name, SoftwareForm Form)
+{
+    /// <summary>Null for an update that isn't installed.</summary>
+    public string? Version { get; init; }
+
+    /// <summary>What it was built from. Vulnerabilities are listed by that.</summary>
+    public string? Source { get; init; }
+    public string? SourceVersion { get; init; }
+
+    /// <summary>The version that an update would bring.</summary>
+    public string? Available { get; init; }
+    public bool IsSecurity { get; init; }
+
+    /// <summary>The machine can install, update or remove it by its id.</summary>
+    public bool IsManaged { get; init; }
+}
+
+public enum WorkAction { Install, Update, Remove, UpdateAll, Restart }
+public enum WorkStep { Plan, Apply }
+
+/// <summary>
+/// What Nexus asks of the worker of an agent. There is no way to pass a command: an action, and ids that the package manager of the
+/// machine has to know already.
+/// </summary>
+public sealed record WorkOrder(Guid Id, WorkStep Step, WorkAction Action)
+{
+    public List<WorkTarget> Targets { get; init; } = [];
+
+    /// <summary>For <see cref="WorkAction.UpdateAll"/>.</summary>
+    public bool SecurityOnly { get; init; }
+
+    /// <summary>Only when an update needs it.</summary>
+    public bool MayRestart { get; init; }
+
+    /// <summary>What the preview showed. The worker refuses when it would do anything else now. Null for a rule, which nobody watches.</summary>
+    public List<PlannedChange>? Expected { get; init; }
+
+    /// <summary>After this, it doesn't start any more.</summary>
+    public DateTimeOffset? Until { get; init; }
+}
+
+public sealed record WorkTarget(string Id, SoftwareForm Form);
+
+/// <param name="From">Null when it is not installed yet.</param>
+/// <param name="To">Null when it is removed.</param>
+public sealed record PlannedChange(string Id, string Name, SoftwareForm Form, string? From, string? To)
+{
+    public bool IsSecurity { get; init; }
+}
+
+/// <summary>
+/// Planned: nothing was done yet. Refused: nothing was changed. Partial: some of it was done, and reading back showed what.
+/// Unknown: it was cut off halfway, such as by a power cut.
+/// </summary>
+public enum WorkOutcome { Planned, Refused, Applied, Partial, Unknown }
+
+public sealed record WorkResult(Guid Id, WorkOutcome Outcome)
+{
+    public string? Message { get; init; }
+
+    /// <summary>What it would do, or what it did.</summary>
+    public List<PlannedChange> Changes { get; init; } = [];
+
+    /// <summary>The machine restarts as soon as Nexus has heard this.</summary>
+    public bool Restarting { get; init; }
+}
+
+/// <param name="LocalTime">With the offset of the machine, because rules follow its clock.</param>
+/// <param name="Result">Of the last order. Without one, no order was started.</param>
+public sealed record WorkRequest(string Version, DateTimeOffset LocalTime, WorkResult? Result)
+{
+    /// <summary>After it changed something, so that nobody has to wait for the next report.</summary>
+    public SoftwareReport? Software { get; init; }
+    public string? SoftwareHash { get; init; }
+}
+
+/// <param name="WaitSeconds">Ask again after this, because a person is looking at a preview. Null: there is nothing to do.</param>
+public sealed record WorkResponse(WorkOrder? Order, int? WaitSeconds);

@@ -9,6 +9,7 @@ A self-hosted inventory of every device in a home lab: what it is, what it is co
 - **Exposures:** what Sockless Gate publishes on the web, who gets in, and which container and device answers.
 - **Racks and floor maps:** draw where everything is, and print labels with a QR code.
 - **Changes on devices**, such as a DHCP reservation or a VLAN on a port: with a preview, a password, a check afterwards and a way back. Off until you allow it.
+- **Software:** what is installed on Debian, Ubuntu, Proxmox and Windows, which updates are waiting, and what has a known vulnerability. Install, update and remove from Nexus, or let machines update at night. Off until you allow it.
 - **History and alerts** by webhook or email, for example for a device that nobody knows.
 - **Roles and audit log:** Viewer, Operator and Admin, and a record of every change.
 
@@ -71,7 +72,7 @@ One source is enough for a whole cluster.
 
 ### Servers and computers
 
-Under **Agents**, press **Add agent**. It shows one command each for Linux, Windows and a container. The agent reports serial numbers, disks, addresses and, with `lldpd` on Linux, the switch port. It takes no commands, except which version of itself to install. It can also scan its own network, after you choose that on its page.
+Under **Agents**, press **Add agent**. It shows one command each for Linux, Windows and a container. The agent reports serial numbers, disks, addresses and, with `lldpd` on Linux, the switch port. It also reports installed software and waiting updates. It takes no commands, except which version of itself to install, and changes to software after you allow them. It can also scan its own network, after you choose that on its page.
 
 Agents update themselves to the version of Nexus, within two hours after you update Nexus. They never run ahead of it. Each one gets the new version from GitHub, or through Nexus when it can't reach GitHub, and only installs it when its signature is right. If the new version doesn't keep running, the old one comes back, and the page of the agent says why. You can turn updates off there, per agent.
 
@@ -122,6 +123,18 @@ Nexus only reads until an Admin allows changes for a source, on its page. That t
 4. Start with something harmless, such as the description of a port that nobody uses.
 
 Every change shows a preview first and is checked afterwards. Nexus refuses versions it was not tested on: it changes pfSense 2.7.2, UniFi Network 10, Proxmox VE 9, and Junos 12.3 and 15.1.
+
+### Software on servers and computers
+
+Under **Software**, open a machine and press **Allow changes**. The agent needs a few minutes after its installation before that is possible, and one in a container can only report.
+
+- The machine works out what will change, and Nexus shows it. Nothing happens before you confirm it with your password.
+- Under **Update rules**, you choose machines, days and hours. You confirm a rule once, and from then on it updates by itself. It never installs or removes other programs, and only restarts when you allow that.
+- Programs come from the package sources that the machine already has, or from winget on Windows.
+- **There is no undo.** Have a backup or a snapshot.
+- **Whoever takes over Nexus can change software on every machine with an agent**, also where you didn't allow it, because that is stored in Nexus.
+
+Nexus compares versions with public lists of vulnerabilities. It downloads them once a day from Debian, Ubuntu, Microsoft and CISA. They can see which systems you have, but not which software. To turn it off, set `NEXUS_VULNERABILITY_FEEDS=false` in `.env`. Applications on Windows are not compared.
 
 ## Back up, restore and update
 

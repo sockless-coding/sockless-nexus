@@ -18,6 +18,12 @@ public sealed class NexusOptions
     /// </summary>
     public List<string> TrustedProxies { get; set; } = ["10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16"];
 
+    /// <summary>
+    /// Fetch lists of known vulnerabilities from Debian, Ubuntu, Microsoft and CISA. They are compared here: none of them hears what
+    /// is installed, only which of their lists is asked for.
+    /// </summary>
+    public bool VulnerabilityFeeds { get; set; } = true;
+
     public OidcOptions Oidc { get; set; } = new();
 }
 

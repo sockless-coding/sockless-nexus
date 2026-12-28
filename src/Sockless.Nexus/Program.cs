@@ -16,6 +16,7 @@ using Sockless.Nexus.Features.Agents;
 using Sockless.Nexus.Features.Alerts;
 using Sockless.Nexus.Features.Api;
 using Sockless.Nexus.Features.Auth;
+using Sockless.Nexus.Features.Software;
 using Sockless.Nexus.Integrations.Gate;
 using Sockless.Nexus.Integrations.Juniper;
 using Sockless.Nexus.Integrations.Notifications;
@@ -25,6 +26,7 @@ using Sockless.Nexus.Integrations.Proxmox;
 using Sockless.Nexus.Integrations.Snmp;
 using Sockless.Nexus.Integrations.TpLink;
 using Sockless.Nexus.Integrations.UniFi;
+using Sockless.Nexus.Integrations.Vulnerabilities;
 
 if (args is ["healthcheck"])
     return await HealthCheck.RunAsync();
@@ -57,6 +59,11 @@ services.AddSingleton<IChanger, ProxmoxChanger>();
 services.AddSingleton<IChanger, UniFiChanger>();
 services.AddSingleton<DeviceChanger>().AddHostedService(provider => provider.GetRequiredService<DeviceChanger>());
 services.AddSingleton<CollectionRunner>().AddHostedService(provider => provider.GetRequiredService<CollectionRunner>());
+
+services.AddScoped<SoftwareChanger>();
+services.AddHttpClient<VulnerabilityLists>(http => http.Timeout = Timeout.InfiniteTimeSpan) // it has a limit of its own
+    .ConfigurePrimaryHttpMessageHandler(() => new SocketsHttpHandler { AutomaticDecompression = System.Net.DecompressionMethods.All, ConnectTimeout = TimeSpan.FromSeconds(15), UseCookies = false }).RemoveAllLoggers();
+services.AddSingleton<RefreshVulnerabilities>().AddHostedService(provider => provider.GetRequiredService<RefreshVulnerabilities>());
 
 services.AddScoped<FindProblems>();
 services.AddHttpClient<Notifier>(http => http.Timeout = TimeSpan.FromSeconds(10)).ConfigurePrimaryHttpMessageHandler(() => new SocketsHttpHandler { AllowAutoRedirect = false }).RemoveAllLoggers();
@@ -139,6 +146,7 @@ services.AddRazorPages(pages =>
     pages.Conventions.AddPageRoute("/Racks/EditRackItem", "/racks/{rackId:guid}/items/new");
     pages.Conventions.AddPageRoute("/FloorMaps/EditFloorMap", "/maps/new");
     pages.Conventions.AddPageRoute("/Cables/EditCable", "/devices/{deviceId:guid}/cables/new");
+    pages.Conventions.AddPageRoute("/Software/EditRule", "/software/rules/new");
     pages.Conventions.AddPageRoute("/Sources/EditSource", "/sources/new/{kind}");
 });
 
@@ -186,6 +194,7 @@ app.MapGet("/health", (DatabaseStartup database) => database.IsReady ? Results.T
 EnrolAgent.Map(app);
 ReportFromAgent.Map(app);
 UpdateAgent.Map(app);
+WorkForAgent.Map(app);
 FindDevices.Map(app);
 app.MapRazorPages().WithStaticAssets();
 
