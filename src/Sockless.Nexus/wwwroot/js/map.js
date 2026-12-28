@@ -1,4 +1,5 @@
 // Floor maps: zoom, pan, and moving pins by dragging or with the arrow keys. It only fills in the forms of the page; the server decides.
+// The topology map uses the zooming and panning of it.
 (() => {
   const steps = [1, 1.5, 2, 3, 4, 6];
   const views = {}; // where every map was left, because the page is loaded again after a pin is moved
@@ -7,6 +8,14 @@
   const open = () => document.querySelector('.map');
   const sheetOf = map => map.querySelector('.map-sheet');
   const viewOf = map => views[map.dataset.map] ??= { zoom: 1, left: 0, top: 0 };
+  // A floor map fits its frame at first. A drawing has a size of its own, so that its text can be read.
+  const resize = (map, zoom) => {
+    const drawing = map.querySelector('.map-drawing');
+    if (!drawing) { sheetOf(map).style.width = `${zoom * 100}%`; return; }
+    const { width, height } = drawing.viewBox.baseVal;
+    drawing.setAttribute('width', width * zoom);
+    drawing.setAttribute('height', height * zoom);
+  };
   const form = () => document.getElementById('pin-move');
   const clamp = value => Math.max(0, Math.min(100, value));
   const round = value => `${Math.round(value * 100) / 100}`;
@@ -23,7 +32,7 @@
     const factor = zoom / view.zoom;
     const [left, top] = [(map.scrollLeft + x) * factor - x, (map.scrollTop + y) * factor - y];
     view.zoom = zoom;
-    sheetOf(map).style.width = `${zoom * 100}%`;
+    resize(map, zoom);
     [map.scrollLeft, map.scrollTop] = [left, top];
   };
   const step = (map, direction, point) => {
@@ -35,8 +44,9 @@
     const map = open();
     if (!map || map.dataset.ready) return;
     map.dataset.ready = 'true';
-    const view = viewOf(map);
-    sheetOf(map).style.width = `${view.zoom * 100}%`;
+    const isNew = !views[map.dataset.map], view = viewOf(map);
+    resize(map, view.zoom);
+    if (isNew && map.dataset.middle) view.left = map.dataset.middle - map.clientWidth / 2;
     [map.scrollLeft, map.scrollTop] = [view.left, view.top];
     const pin = map.querySelector('.pin.selected');
     if (pin) {

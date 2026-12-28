@@ -1,0 +1,46 @@
+@model ShowTopologyModel
+@using Sockless.Nexus.Features.Topology
+@{
+    var map = Model.Map;
+    string NameOf(LinkEnd end) => Model.Rows.SelectMany(r => new[] { (End: r.Connection.Device, r.Device, r.Port), (End: r.Connection.Uplink, Device: r.Uplink, Port: r.UplinkPort) }).Where(x => x.End == end).Select(x => x.Device.Name + (x.Port is null ? "" : $" ({x.Port})")).First();
+}
+<section class="card wide">
+    <div class="card-header map-bar">
+        <h2>As a map</h2>
+        <nav class="actions no-print" aria-label="What the map shows"><a class="btn" href="/topology" aria-current="@(Model.Backbone ? null : "true")">Everything</a><a class="btn" href="/topology?backbone=true" aria-current="@(Model.Backbone ? "true" : null)">Backbone</a></nav>
+        <div class="actions no-print"><button class="btn" type="button" data-map-zoom="-1" aria-label="Zoom out">−</button><button class="btn" type="button" data-map-zoom="1" aria-label="Zoom in">+</button><button class="btn" type="button" data-map-zoom="0">100%</button></div>
+    </div>
+    <div class="map" data-map="topology@(Model.Backbone ? "-backbone" : "")" data-middle="@map.Middle" tabindex="0" role="region" aria-label="Topology map. The tree and the table below say the same.">
+        <div class="map-sheet">
+            <svg class="map-drawing" width="@map.Width" height="@map.Height" viewBox="0 0 @map.Width @map.Height" role="group" aria-label="Devices">
+                <g>@foreach (var (connection, line) in map.SecondWays) { <path class="topo-line @line.Style" d="@line.Path"><title>@NameOf(connection.Device) to @NameOf(connection.Uplink)</title></path> }</g>
+                <g>@foreach (var line in map.Lines) { <path class="topo-line @line.Style" d="@line.Path" data-line="@line.To" /> }</g>
+                @foreach (var line in map.Lines.Where(l => l.Text is not null)) { <g aria-hidden="true"><text x="@line.X" y="@line.Y">@TopologyMap.Short(line.Text!, 30)</text></g> }
+                @foreach (var panel in map.Panels)
+                {
+                    <g data-node="@panel.Id" data-up="@panel.Up"><rect class="topo-panel" x="@panel.X" y="@panel.Y" width="@panel.Width" height="@panel.Height" rx="4" /><text x="@(panel.X + 10)" y="@(panel.Y + 17)">@panel.Title</text></g>
+                }
+                @foreach (var box in map.Boxes)
+                {
+                    var (device, text, kind) = (box.Node.Device, map.TextOf(box.Node), box.Node.Device.Kind.Label());
+                    var middle = box.Y + box.Height / 2;
+                    <a class="topo-node@(box.IsHub ? " hub" : "")@(box.IsMissing ? " missing" : "")" href="/devices/@device.Id" data-node="@box.Id" data-up="@box.Up" aria-label="@device.Name, @kind.ToLowerInvariant()@(text == "" ? "" : ", " + text)">
+                        <title>@device.Name</title>
+                        <rect x="@box.X" y="@box.Y" width="@box.Width" height="@box.Height" rx="@(box.IsHub ? 4 : 3)" />
+                        <svg class="icon" x="@(box.X + 10)" y="@(middle - 9)" width="18" height="18"><use href="/icons.svg#@device.Kind.Icon()" /></svg>
+                        <text class="topo-name" x="@(box.X + 36)" y="@(middle - 3)">@TopologyMap.Short(device.Name, box.IsHub ? 20 : 18)</text>
+                        <text x="@(box.X + 36)" y="@(middle + 13)">@TopologyMap.Short(box.IsHub ? (box.IsMissing ? "missing, " : "") + kind : text, 25)</text>
+                        @if (box.IsMissing) { <g><text class="topo-mark" x="@(box.X + box.Width - 12)" y="@(box.Y + 17)">!</text></g> }
+                    </a>
+                }
+            </svg>
+        </div>
+    </div>
+    <ul class="topo-legend">
+        @foreach (var (style, words) in new[] { ("cable", "Plugged in"), ("behind", "Somewhere behind"), ("wireless", "Wireless"), ("guest", "Runs on it") })
+        {
+            <li><svg width="36" height="8" aria-hidden="true"><path class="topo-line @style" d="M2 4H34" /></svg>@words</li>
+        }
+        @if (map.SecondWays.Count > 0) { <li><svg width="36" height="12" aria-hidden="true"><path class="topo-line" d="M2 11C10 0 26 0 34 11" /></svg>A second way to the same device</li> }
+    </ul>
+</section>

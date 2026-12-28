@@ -1,4 +1,5 @@
 using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.RazorPages;
 using Sockless.Nexus.Common;
 using Sockless.Nexus.Domain;
@@ -9,9 +10,20 @@ namespace Sockless.Nexus.Features.Topology;
 [Authorize(Capabilities.View)]
 public sealed class ShowTopologyModel(TopologyReader reader) : PageModel
 {
-    public sealed record Node(Device Device, string How, List<Node> Children, int Phones);
+    private const string GuestText = "runs here";
+
+    /// <param name="Via">What connects it to its parent. Null for the root, and for what runs on its parent.</param>
+    public sealed record Node(Device Device, string How, List<Node> Children, int Phones, Connection? Via = null)
+    {
+        public bool RunsHere => How == GuestText;
+    }
+
     public sealed record Row(Device Device, string? Port, Device Uplink, string? UplinkPort, Connection Connection);
 
+    /// <summary>Only draws what others hang from, and counts the rest.</summary>
+    [BindProperty(SupportsGet = true)] public bool Backbone { get; set; }
+
+    public TopologyMap Map { get; private set; } = null!;
     public List<Node> Trees { get; } = [];
     public List<Row> Rows { get; private set; } = [];
     public List<Device> Unplaced { get; private set; } = [];
@@ -29,6 +41,7 @@ public sealed class ShowTopologyModel(TopologyReader reader) : PageModel
             if (placed.Add(root))
                 Trees.Add(Grow(root, ""));
 
+        Map = new(Trees, topology.Connections, Backbone);
         Rows = [.. from c in topology.Connections
                    let row = new Row(devices[c.Device.DeviceId], Port(c.Device), devices[c.Uplink.DeviceId], Port(c.Uplink), c)
                    where !row.Device.IsTransient
@@ -39,7 +52,7 @@ public sealed class ShowTopologyModel(TopologyReader reader) : PageModel
         // Level by level, so that everything hangs at the shortest way from the root, also when there is a ring.
         Node Grow(Guid root, string how)
         {
-            var below = new Dictionary<Guid, List<(Guid Id, string How)>>();
+            var below = new Dictionary<Guid, List<(Guid Id, string How, Connection Via)>>();
             var queue = new Queue<Guid>([root]);
             while (queue.TryDequeue(out var at))
             {
@@ -54,17 +67,17 @@ public sealed class ShowTopologyModel(TopologyReader reader) : PageModel
                             (null, { } own) => "with its " + own,
                             _ => connection.IsDirect ? "port unknown" : "behind it, port unknown",
                         };
-                        below[at].Add((connection.OtherEnd(at).DeviceId, $"{text}, {connection.Origin.Label()}"));
+                        below[at].Add((connection.OtherEnd(at).DeviceId, $"{text}, {connection.Origin.Label()}", connection));
                         queue.Enqueue(connection.OtherEnd(at).DeviceId);
                     }
             }
-            return Build(root, how);
+            return Build(root, how, null);
 
-            Node Build(Guid id, string text)
+            Node Build(Guid id, string text, Connection? via)
             {
-                var children = below[id].Where(c => !devices[c.Id].IsTransient).Select(c => Build(c.Id, c.How)).ToList();
-                children.AddRange(guests[id].Where(g => placed.Add(g.Id)).Select(g => new Node(g, "runs here", [.. guests[g.Id].Where(x => placed.Add(x.Id)).Select(x => new Node(x, "runs here", [], 0))], 0)));
-                return new(devices[id], text, [.. children.OrderBy(c => c.How == "runs here").ThenBy(c => Labels.SortKey(c.How), StringComparer.Ordinal).ThenBy(c => c.Device.Name, StringComparer.CurrentCultureIgnoreCase)], below[id].Count(c => devices[c.Id].IsTransient));
+                var children = below[id].Where(c => !devices[c.Id].IsTransient).Select(c => Build(c.Id, c.How, c.Via)).ToList();
+                children.AddRange(guests[id].Where(g => placed.Add(g.Id)).Select(g => new Node(g, GuestText, [.. guests[g.Id].Where(x => placed.Add(x.Id)).Select(x => new Node(x, GuestText, [], 0))], 0)));
+                return new(devices[id], text, [.. children.OrderBy(c => c.RunsHere).ThenBy(c => Labels.SortKey(c.How), StringComparer.Ordinal).ThenBy(c => c.Device.Name, StringComparer.CurrentCultureIgnoreCase)], below[id].Count(c => devices[c.Id].IsTransient), via);
             }
         }
     }

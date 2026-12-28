@@ -399,6 +399,7 @@ The facts are described for "a firewall", not for pfSense, so OPNsense fits in l
 - [x] Working out links: LLDP first, then ports where only one MAC is seen. A port with many MACs leads to another switch, not to each of them. When that switch can't be read, say "behind it, port unknown"
 - [x] Switch page with port layout, and "where is this device plugged in"
 - [x] Topology page: drawn as a tree, with a table as the equal alternative
+- [x] Added later: the topology as a map, drawn from the root down, next to the tree and the table
 - [x] Protected paths: worked out from the topology, shown, and added to by an Admin
 
 **Done when:** a device's page names its switch and port, and says whether that was seen, worked out or entered.
@@ -406,6 +407,7 @@ The facts are described for "a firewall", not for pfSense, so OPNsense fits in l
 **Status: done.** Notes:
 
 - Connections are not stored. They are worked out from the records each time (`Domain/Topology.cs`), so they can't be out of date. Only what a person entered has a table, and it wins.
+- The map is laid out on the server (`Features/Topology/TopologyMap.cs`) and is plain SVG. Devices with nothing behind them share a panel per kind of connection, or a switch with 40 of them would be 40 boxes wide. A connection that the tree leaves out, such as in a ring, is a curve.
 - When a device is seen somewhere other than entered, its page says so. Being seen further up on the same way is no contradiction.
 - A virtual machine counts as its host, because its address shows up on the port of the host.
 - A router among many addresses on a port is not taken for a switch in between. An access point is only taken for what its controller or LLDP puts on it.
