@@ -4,10 +4,14 @@ using Lextm.SharpSnmpLib.Messaging;
 using Lextm.SharpSnmpLib.Security;
 using Sockless.Nexus.Common.Collection;
 
-namespace Sockless.Nexus.Integrations.UniFi;
+namespace Sockless.Nexus.Integrations.Snmp;
 
 /// <summary>Nothing came back. Over UDP, that looks the same for a switch that is off, a firewall, and a model without SNMP.</summary>
 public sealed class SnmpSilentException() : SourceException("It doesn't answer over SNMP.");
+
+/// <param name="Password">Signs the messages. It is never sent.</param>
+/// <param name="EncryptionPassword">Encrypts them. Many devices use the same one for both.</param>
+public sealed record SnmpLogin(string User, string Password, string EncryptionPassword, bool UsesSha256 = false);
 
 /// <summary>
 /// Reads tables over SNMPv3, with signed and encrypted messages. Older versions send their password in the clear, so they are not
@@ -22,19 +26,20 @@ public sealed class SnmpSession
     private readonly IPrivacyProvider _privacy;
     private ISnmpMessage _engine = null!; // says which device it is, and its clock
 
-    private SnmpSession(IPEndPoint address, string user, string password)
+    private SnmpSession(IPEndPoint address, SnmpLogin login)
     {
-        (_switch, _user) = (address, new(user));
-#pragma warning disable CS0618 // UniFi offers nothing newer than SHA-1 and AES-128, with one password for both.
-        _privacy = new AESPrivacyProvider(new OctetString(password), new SHA1AuthenticationProvider(new OctetString(password)));
+        (_switch, _user) = (address, new(login.User));
+#pragma warning disable CS0618 // Many switches offer nothing newer than SHA-1 and AES-128.
+        IAuthenticationProvider signing = login.UsesSha256 ? new SHA256AuthenticationProvider(new OctetString(login.Password)) : new SHA1AuthenticationProvider(new OctetString(login.Password));
+        _privacy = new AESPrivacyProvider(new OctetString(login.EncryptionPassword), signing);
 #pragma warning restore CS0618
     }
 
-    public static async Task<SnmpSession> OpenAsync(IPEndPoint address, string user, string password, CancellationToken ct)
+    public static async Task<SnmpSession> OpenAsync(IPEndPoint address, SnmpLogin login, CancellationToken ct)
     {
-        if (password.Length < 8)
+        if (login.Password.Length < 8 || login.EncryptionPassword.Length < 8)
             throw new SourceException("The SNMP password is too short. SNMPv3 needs at least 8 characters.");
-        var session = new SnmpSession(address, user, password);
+        var session = new SnmpSession(address, login);
         session._engine = await TryAsync(async limit => await Messenger.GetNextDiscovery(SnmpType.GetBulkRequestPdu).GetResponseAsync(address, limit), ct);
         return session;
     }

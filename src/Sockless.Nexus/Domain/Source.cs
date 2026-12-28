@@ -1,6 +1,6 @@
 namespace Sockless.Nexus.Domain;
 
-public enum SourceKind { Proxmox, PfSense, UniFi, Juniper, Agent }
+public enum SourceKind { Proxmox, PfSense, UniFi, Juniper, Agent, Snmp, TpLink }
 
 /// <summary>A system that Nexus reads, or an agent that reports by itself.</summary>
 public sealed class Source
@@ -42,6 +42,8 @@ public sealed class Source
     {
         SourceKind.Proxmox => 1,
         SourceKind.Juniper => 2,
+        SourceKind.Snmp => 3,
+        SourceKind.TpLink => 4,
         SourceKind.PfSense => 5,
         SourceKind.UniFi => 6, // its names for clients are guesses, where a reservation has one that a person chose
         // Whoever has the machine can make its agent say anything. It may not overrule a system that an Admin connected.

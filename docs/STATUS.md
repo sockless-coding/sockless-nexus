@@ -11,6 +11,7 @@ Last updated: 2026-12-28. Read this first when picking the work up again, and up
 - Phase 3: pfSense over SSH, network pages with free addresses and conflicts, manufacturer names, phones listed apart
 - Phase 4: Juniper EX over NETCONF, UniFi, and ports with VLANs and power, also entered by hand
 - Added to phase 4 after the first release: UniFi switches say over SNMP what is on which port, and the VLANs of ports
+- Added to phase 4 as well: TP-Link Easy Smart switches through their web page, and any other switch over SNMPv3
 - Phase 5: what is plugged in where, port layouts, topology page and protected paths
 - Phase 6: changing devices with preview, confirmation, read-back and undo: pfSense reservations, and description, state and VLANs of Juniper ports
 - Phase 7: restart and power-cycle through UniFi, start, shut down, name and tag in Proxmox, add VLANs, and a guided list for a new VLAN. Not the firewall part of it
@@ -29,7 +30,7 @@ The security review looked at role checks, secrets, certificates and host keys, 
 
 1. The trial against the real lab, by its owner: read only at first. Started, with a Juniper switch
 2. OPNsense, and the rest of phase 12, which needs APIs in Port and Gate first
-3. The next release, with SNMP for UniFi switches, address plans and the devices behind Juniper ports in it
+3. The next release, with SNMP for UniFi and other switches, TP-Link Easy Smart, address plans and the devices behind Juniper ports in it
 
 ## Not proven yet
 
@@ -43,7 +44,8 @@ The security review looked at role checks, secrets, certificates and host keys, 
 - pfSense newer than 2.7.2: changes are refused there, because its source is not published to test against
 - UniFi: the collector has only seen a fake written from the schema. Its switches have only been read from `dev/fake-unifi-switch`, which follows recordings of real ones. Where UniFi Network has its SNMP settings differs per version
 - Juniper: reading ports, VLANs, the forwarding table and LLDP works on a real switch. Which VLAN its own address is in was only read from the fake. Open too: that older EX switches announce confirmed commits over NETCONF
-- TP-Link Easy Smart: that they really have no SNMP or LLDP. No source says either way
+- TP-Link Easy Smart: only read from a fake, written from what other programs expect. Open: whether the pages of the real one look like that, with its newest software too
+- Switches over SNMP: only read from net-snmp with made-up tables, not from a real switch
 - Agent: it never ran on a physical server. The Windows service is only installed in the CI, against a stand-in for Nexus
 - OPNsense: the path for Kea leases, and whether its API can undo a change by itself
 
@@ -51,6 +53,8 @@ The security review looked at role checks, secrets, certificates and host keys, 
 
 - A collector has to put everything it could not read in `Snapshot.Problems`. Otherwise the run counts as complete, and what was not read looks deleted.
 - What an agent reports is input from a stranger. Clean it in `ReportFromAgent.Understand`, and keep it out of anything that decides about protected paths.
+- The web page of a TP-Link answers 200 to everything, also when signed out. Whether a page is the right one only shows from the values in it.
+- An optional secret of a source is dropped when all optional fields are left empty on editing. Give it an optional field next to it that isn't secret, or make it required.
 - `DeviceFact.Key` has to mean the same device forever. Ids that are given out again, such as VM numbers, need something added.
 - Code that uses `Reconciler` needs a transaction with `NexusLock.Inventory`, and saves by itself.
 - A new page needs a line in `Roles_limit_pages_and_posts` and `Signed_out_visitors_are_sent_to_sign_in` in `AppTests`. An anonymous endpoint fails `Only_the_listed_endpoints_are_anonymous` until it is listed there on purpose.

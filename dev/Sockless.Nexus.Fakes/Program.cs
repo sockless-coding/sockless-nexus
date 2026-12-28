@@ -19,6 +19,12 @@ public static class Lab
 
         Console.WriteLine("Juniper EX   docker build -t fake-junos dev/fake-junos, then docker run -p 127.0.0.1:18830:830 fake-junos   user nexus, with the key that Nexus shows");
 
+        var tpLink = new FakeTpLink();
+        await tpLink.StartAsync(18080);
+        Console.WriteLine($"TP-Link      {tpLink.Address}   user {FakeTpLink.User}, password {FakeTpLink.Password}");
+
+        Console.WriteLine("SNMP switch  docker build -t fake-snmp-switch -f dev/fake-unifi-switch/Dockerfile.other dev/fake-unifi-switch, then docker run -p 127.0.0.1:18161:161/udp fake-snmp-switch   user nexus, password made-up-password");
+
         await Task.Delay(Timeout.Infinite);
     }
 }

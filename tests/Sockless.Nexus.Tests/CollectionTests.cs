@@ -561,6 +561,25 @@ public sealed class CollectionTests(PostgresFixture postgres) : IAsyncDisposable
     }
 
     [Fact]
+    public async Task A_switch_without_HTTPS_needs_an_Admin_to_allow_that()
+    {
+        await using var fake = new FakeTpLink();
+        await fake.StartAsync();
+        var admin = await _app.SignedInAsync(Role.Admin);
+        var form = new Dictionary<string, string> { ["Input.Name"] = "Desk", ["Input.Address"] = fake.Address, ["Input.IntervalMinutes"] = "60", ["Input.Fields[user]"] = FakeTpLink.User, ["Input.Fields[password]"] = FakeTpLink.Password };
+        var url = (await admin.SubmitAsync("/sources/new/TpLink", form)).Headers.Location!.ToString();
+        Assert.Contains("Nothing was sent.", await (await admin.SubmitAsync(url, [], "?handler=Test")).Content.ReadAsStringAsync(Ct));
+        Assert.Empty(fake.Requests);
+
+        form.Remove("Input.Fields[password]"); // the stored one stays
+        await admin.SubmitAsync(url + "/edit", new(form) { ["Input.Fields[clear]"] = "true" });
+        var page = await (await admin.SubmitAsync(url, [], "?handler=Test")).Content.ReadAsStringAsync(Ct);
+        Assert.Contains("It works: 1 devices", page);
+        Assert.Contains("this kind has nothing to compare", page);
+        Assert.DoesNotContain("Allow changes", page);
+    }
+
+    [Fact]
     public async Task A_checkbox_of_a_source_is_stored_and_can_be_cleared()
     {
         var admin = await _app.SignedInAsync(Role.Admin);

@@ -19,7 +19,7 @@ It is part of the suite with [Sockless Gate](https://github.com/sockless-coding/
 - ASP.NET Core, C# 15, .NET 11, in vertical slices.
 - Deployed as a Docker container, with agents that collect device information.
 - The UI follows `sockless-guidelines`: Sockless theme, **Workshop** variant, **web app** surface.
-- Sources: pfSense, UniFi, Proxmox, Juniper EX switches of the older generation, and TP-Link Easy Smart switches.
+- Sources: pfSense, UniFi, Proxmox, Juniper EX switches of the older generation, TP-Link Easy Smart switches, and other switches over SNMP.
 - Where an agent can run, the agent collects. Everywhere else Nexus signs in to the device with a **dedicated Nexus account**, pfSense included.
 - pfSense is reached over **SSH**. The unofficial REST API package is not installed.
 - Nexus can **configure devices**, not only read them.
@@ -229,7 +229,8 @@ Checked on 2026-12-27 as far as noted. Check endpoint, command and field names a
 | **OPNsense** | Its [official API](https://docs.opnsense.org/development/api.html), key and secret | The same | The same | Nothing to install. The path for Kea leases still has to be found |
 | **UniFi** | Official local API, `/proxy/network/integration/v1`, header `X-API-KEY` | Sites, devices, ports, networks, clients | Port and device actions, networks | Names the **switch or access point** a client is on, **not the port** |
 | **Juniper EX** (older generation) | NETCONF over SSH | Ports, VLANs, the devices behind its ports, LLDP, serial number | Port description, on or off, VLANs | Older models get no more fixes, and only know old SSH algorithms |
-| **TP-Link Easy Smart** | None. Entered by hand, with help from the switch it hangs off | That it is there, and which devices are behind it | No | No known interface for other programs |
+| **TP-Link Easy Smart** | Its web page, over HTTP | Ports, VLANs, power | Never | No encryption. Not what is behind a port: that only the switch it hangs off can say |
+| **Other switches** | SNMPv3 | Ports, VLANs, the devices behind its ports, LLDP, serial number | Never | Only standard tables, and no power |
 | **Proxmox VE** | REST API with an API token | Nodes, VMs, containers, their MACs and bridges; IPs through the guest agent | Start, stop, name, tags | IPs need the guest agent in the VM and more than `PVEAuditor` (`VM.GuestAgent.Audit` on PVE 9) |
 | **UniFi switches** | SNMPv3, as a part of the UniFi source | LLDP neighbours, forwarding table, VLANs of ports | Never | Optional. Small models have fewer tables, or no SNMP at all |
 | **Agent** | HTTPS to Nexus | Hardware, serial numbers, disks, OS, interfaces; scan of its own network | Never. It takes no commands | See the agent phase |
@@ -268,12 +269,23 @@ Its API is part of the product and documented: ARP, VLANs, and reservations for 
 
 ### TP-Link Easy Smart
 
-These have a web page and a Windows utility, meant for people. No source found so far mentions SNMP, LLDP or an API for them, but none rules them out either. Look in the web page of the model once to be sure.
+These have a web page and a Windows utility, meant for people. No firmware note mentions SNMP, LLDP or HTTPS. So Nexus reads the web page, since the owner asked for it. That was not planned at first, because a new version of the software can break it.
 
-- **No integration is built.** Its ports, VLANs and PoE are entered by hand, on the same pages as for any other switch.
+- **It gives** ports, VLANs (802.1Q) and power over Ethernet. It has no forwarding table on its pages, so it never says which device is on which port.
+- **No encryption:** the password goes over the network readable, and there is no certificate to compare. An Admin has to allow that per source. Until then, nothing is sent. The rule that TLS verification is never switched off still holds: this is only for something that has no TLS.
+- **One account, and one person at a time.** Nexus gets the same rights as its owner, and reading may end the session of a person. It signs out after every run.
+- **Only a fixed list of pages** is asked for, all of which only show something. Changes go through other addresses, which are not in the code.
+- The password is only sent when the sign-in page of such a switch is there. Not when it has no password yet, because signing in would then set one, and not when the page wants it encrypted in the newer way.
+- The names in the pages are not documented. They come from two MIT-licensed programs that read them, `hass_tplink_easy_smart` and `tplink-easysmart-mcp`.
 - **The next switch helps:** if the TP-Link hangs off a switch that can be read, all devices behind it show up on that one port. Nexus can then say "behind `sw-poe`, port unknown", and a person fills in the port.
 - That entered port is marked as entered, and gets a warning when the device is later seen somewhere else.
-- Reading its web page by program is possible in theory, but breaks with firmware updates. Not planned.
+
+### Switches over SNMP
+
+- For any switch without a source of its own. Only standard tables, so nothing in it is about a vendor. Which switch it is follows from its bridge address.
+- Only SNMPv3, signed and encrypted, as with UniFi. SHA-1 or SHA-256, and AES-128. A switch that only has version 1 or 2c can't be read.
+- An empty forwarding table makes the run partial: a switch that answers has at least seen who asks. It mostly means that the user may not read everything.
+- Power over Ethernet is not read: the standard doesn't say which of its numbers is which port.
 
 ### UniFi and Proxmox
 
@@ -365,6 +377,8 @@ The facts are described for "a firewall", not for pfSense, so OPNsense fits in l
 - [x] UniFi: devices, ports, networks, clients; wireless clients linked to their access point
 - [x] Switches entered by hand, for the TP-Link: ports, VLANs, PoE
 - [x] UniFi switches: SNMP client for LLDP neighbours, the forwarding table and VLANs of ports. Added after the first release
+- [x] TP-Link Easy Smart: ports, VLANs and power from its web page. Added after the first release
+- [x] Other switches over SNMPv3. Added after the first release
 
 **Done when:** every switch and access point is listed with its ports and VLANs.
 

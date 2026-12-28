@@ -6,7 +6,7 @@ using Microsoft.AspNetCore.Hosting.Server.Features;
 
 namespace Sockless.Nexus.Fakes;
 
-/// <summary>An HTTPS server with a self-signed certificate, as devices in a home lab have.</summary>
+/// <summary>An HTTPS server with a self-signed certificate, as devices in a home lab have. Some have only HTTP.</summary>
 public abstract class FakeHttps : IAsyncDisposable
 {
     private WebApplication? _app;
@@ -16,6 +16,8 @@ public abstract class FakeHttps : IAsyncDisposable
 
     /// <summary>Every request that arrived, as "GET /path".</summary>
     public System.Collections.Concurrent.ConcurrentQueue<string> Requests { get; } = [];
+
+    protected virtual bool HasCertificate => true;
 
     protected abstract Task AnswerAsync(HttpContext context);
 
@@ -29,7 +31,7 @@ public abstract class FakeHttps : IAsyncDisposable
 
         var builder = WebApplication.CreateSlimBuilder();
         builder.Logging.ClearProviders();
-        builder.WebHost.UseKestrelHttpsConfiguration().ConfigureKestrel(k => k.Listen(IPAddress.Loopback, port, l => l.UseHttps(certificate)));
+        builder.WebHost.UseKestrelHttpsConfiguration().ConfigureKestrel(k => k.Listen(IPAddress.Loopback, port, l => { if (HasCertificate) l.UseHttps(certificate); }));
         _app = builder.Build();
         _app.Run(context =>
         {
