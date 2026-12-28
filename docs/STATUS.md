@@ -13,7 +13,7 @@ Last updated: 2026-12-28. Read this first when picking the work up again, and up
 - Added to phase 4 after the first release: UniFi switches say over SNMP what is on which port, and the VLANs of ports
 - Added to phase 4 as well: TP-Link Easy Smart switches through their web page, and any other switch over SNMPv3
 - Phase 5: what is plugged in where, port layouts, topology page and protected paths
-- Added to phase 5 after the first release: the topology as a map
+- Added to phase 5 after the first release: the topology as a map, and buttons to switch between map, tree and table
 - Phase 6: changing devices with preview, confirmation, read-back and undo: pfSense reservations, and description, state and VLANs of Juniper ports
 - Phase 7: restart and power-cycle through UniFi, start, shut down, name and tag in Proxmox, add VLANs, and a guided list for a new VLAN. Not the firewall part of it
 - Phase 8: racks with a drawing to drag in, patch panels, cables, power, and labels with QR codes

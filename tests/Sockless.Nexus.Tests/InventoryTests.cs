@@ -229,6 +229,14 @@ public sealed class InventoryTests(PostgresFixture postgres) : IAsyncDisposable
         Assert.Contains("aria-label=\"Port 7, state not known, nas-1\"", await browser.GetStringAsync($"/devices/{sw.Id}", Ct));
         Assert.Contains("on Port 7, entered", await browser.GetStringAsync("/topology", Ct));
         Assert.Contains("aria-label=\"nas-1, other, on Port 7, entered\"", await browser.GetStringAsync("/topology", Ct));
+        // One view at a time. The map is the first.
+        await AddAsync(Named("lost-1"));
+        foreach (var (address, shown) in ((string, string)[])[("/topology", "class=\"map\""), ("/topology?view=nonsense", "class=\"map\""), ("/topology?view=9", "class=\"map\""), ("/topology?view=tree", "class=\"topology\""), ("/topology?view=table", "<th>How it is known</th>"), ("/topology?view=unplaced", "lost-1</a>")])
+        {
+            var page = await browser.GetStringAsync(address, Ct);
+            foreach (var part in (string[])["class=\"map\"", "class=\"topology\"", "<th>How it is known</th>", "lost-1</a>"])
+                Assert.Equal((address, part, part == shown), (address, part, page.Contains(part)));
+        }
         var backbone = await browser.GetStringAsync("/topology?backbone=true", Ct);
         Assert.Contains("Plugged in: 1<", backbone);
         Assert.DoesNotContain("aria-label=\"nas-1,", backbone);
