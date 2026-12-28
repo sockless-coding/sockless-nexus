@@ -228,6 +228,10 @@ public sealed class InventoryTests(PostgresFixture postgres) : IAsyncDisposable
         Assert.Matches("sw-desk</a></td>\\s*<td>Port 7</td>", await browser.GetStringAsync($"/devices/{nas.Id}", Ct));
         Assert.Contains("aria-label=\"Port 7, state not known, nas-1\"", await browser.GetStringAsync($"/devices/{sw.Id}", Ct));
         Assert.Contains("on Port 7, entered", await browser.GetStringAsync("/topology", Ct));
+        Assert.Contains("aria-label=\"nas-1, other, on Port 7, entered\"", await browser.GetStringAsync("/topology", Ct));
+        var backbone = await browser.GetStringAsync("/topology?backbone=true", Ct);
+        Assert.Contains("Plugged in: 1<", backbone);
+        Assert.DoesNotContain("aria-label=\"nas-1,", backbone);
 
         // Operators see what is protected, Admins decide.
         var admin = await _app.SignedInAsync(Role.Admin);

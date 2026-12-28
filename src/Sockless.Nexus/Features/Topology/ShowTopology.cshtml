@@ -13,6 +13,7 @@
 }
 else
 {
+    <partial name="/Features/Topology/_Map.cshtml" model="Model" />
     <section class="card">
         <h2>As a tree</h2>
         @foreach (var tree in Model.Trees) { <ul class="topology"><partial name="/Features/Topology/_Node.cshtml" model="tree" /></ul> }
