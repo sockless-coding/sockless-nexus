@@ -25,7 +25,8 @@ Last updated: 2026-12-28. Read this first when picking the work up again, and up
 - Phase 14: networks and VLANs filled in by the sources, address plans, reserved addresses, and DHCP pools of pfSense
 - Added to phase 4 after the first trial: the devices behind the ports of a Juniper switch
 - Release 2026.12.4, the first with a signed agent. It has updates of agents, SNMP for UniFi and other switches, TP-Link Easy Smart, address plans, exposures and the devices behind Juniper ports in it
-- Phase 15: software on machines with an agent: inventory, install, update, remove, updates of Windows, rules that update at night, and known vulnerabilities. Not released yet
+- Release 2026.12.5, with all of phase 15 so far. It is the first one that agents can update themselves to
+- Phase 15: software on machines with an agent: inventory, install, update, remove, updates of Windows, rules that update at night, and known vulnerabilities
 - Added to phase 15: severities from NVD, scans of container images from Sockless Port, and advisories of CERT-EU and CERT-SE
 - Phase 13, except for the trial: the first release (2026.12.1), release workflow, backup and restore, README with setup per vendor, and a security review
 
@@ -35,8 +36,8 @@ The security review looked at role checks, secrets, certificates and host keys, 
 
 1. The trial against the real lab, by its owner: read only at first. Started, with a Juniper switch
 2. OPNsense, and the template for Nexus in Port. Later perhaps the port forwards of pfSense under Exposures
-3. Update Gate (2026.12.6), Port (2026.12.4) and Nexus (2026.12.4) where they run, and add Gate and Port as sources. That also tries Exposures for the first time
-4. The release after 2026.12.4 is the first one that agents can update themselves to. Watch one agent do it
+3. Update Gate (2026.12.6), Port (2026.12.5) and Nexus (2026.12.5) where they run, and add Gate and Port as sources. That also tries Exposures and the scans of container images for the first time
+4. Watch one agent of 2026.12.4 update itself to 2026.12.5
 5. Software on a throwaway Windows machine, before allowing changes on a real one. Then a Debian VM with a snapshot
 
 ## Not proven yet
@@ -60,7 +61,7 @@ The security review looked at role checks, secrets, certificates and host keys, 
 - Software on Windows: reading updates and the list of winget was tried. Installing an update, winget as SYSTEM, and restarting were not. The CI only checks that the worker runs and asks
 - Update rules: only in the tests, not through a night on a machine
 - Vulnerabilities: the real lists were read, and Debian was compared with a real machine. Ubuntu and Windows only in the tests
-- Scans of images from Port: only from a fake, and Port needs a version with `/api/inventory/images`. That is a branch there, `feature/inventory-image-scans`
+- Scans of images from Port: only from a fake. Port gives them since 2026.12.5
 - OPNsense: the path for Kea leases, and whether its API can undo a change by itself
 
 ## Things that are easy to get wrong
