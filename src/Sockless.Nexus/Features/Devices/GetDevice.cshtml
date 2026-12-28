@@ -61,6 +61,24 @@
         }
     </section>
 }
+@if (Model.Exposed.Count > 0)
+{
+    <section class="card">
+        <div class="card-header"><h2>Exposed</h2><a href="/exposures">All exposures</a></div>
+        <table>
+            <thead><tr><th>Address</th><th>Who gets in</th><th>What answers</th></tr></thead>
+            <tbody>@foreach (var entry in Model.Exposed) { <tr><td><a href="/exposures/@entry.Site.Id">@entry.Site.Facts.Address</a>@entry.Path</td><td><partial name="/Features/Exposures/_Access.cshtml" model="entry" /></td><td>@(entry.Destination!.Container?.Name ?? "")<div class="mono secondary">@entry.Destination.Url</div></td></tr> }</tbody>
+        </table>
+        @if (Model.IsExposedByAddress) { <p class="secondary">Some of this is only known by an address, which can be out of date.</p> }
+    </section>
+}
+@foreach (var host in Model.ContainerHosts.Where(h => h.Facts.Containers.Count > 0))
+{
+    <section class="card">
+        <div class="card-header"><h2>Containers</h2><a href="/exposures/hosts/@host.Id">@host.Facts.Name</a></div>
+        <partial name="/Features/Exposures/_Containers.cshtml" model="(host.Facts.Containers, Model.ContainerSites)" />
+    </section>
+}
 @if (Model.ShowsPorts) { <partial name="/Features/Devices/_Ports.cshtml" model="Model" /> }
 <section class="card">
     <div class="card-header"><h2>@(Model.ShowsPorts ? "Other interfaces" : "Interfaces")</h2><div class="actions">@if (Model.CanReserve) { <a class="btn" href="/devices/@device.Id/reservation">Fixed address and name</a> }@if (canEdit) { <a class="btn" href="/devices/@device.Id/interfaces/new"><svg class="icon" aria-hidden="true"><use href="/icons.svg#plus"/></svg>Add interface</a> }</div></div>

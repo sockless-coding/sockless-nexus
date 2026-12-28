@@ -25,6 +25,12 @@ public static class Lab
 
         Console.WriteLine("SNMP switch  docker build -t fake-snmp-switch -f dev/fake-unifi-switch/Dockerfile.other dev/fake-unifi-switch, then docker run -p 127.0.0.1:18161:161/udp fake-snmp-switch   user nexus, password made-up-password");
 
+        var (gate, port) = (new FakeGate(), new FakePort());
+        await gate.StartAsync(18444);
+        await port.StartAsync(18445);
+        Console.WriteLine($"Gate         {gate.Address}   token {FakeGate.Token}");
+        Console.WriteLine($"Port         {port.Address}   token {FakePort.Token}");
+
         await Task.Delay(Timeout.Infinite);
     }
 }

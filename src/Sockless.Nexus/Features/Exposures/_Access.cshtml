@@ -1,0 +1,5 @@
+@model ExposureReader.Entry
+@{ var facts = Model.Site.Facts; var isOpen = facts.IsEnabled && Model.Access.IsOpen; }
+<span class="badge @(!isOpen ? "" : Model.Access.Kind is SiteAccess.Public or SiteAccess.Unknown ? "warning" : "info")" title="@Model.Access.Summary">@(Model.Access.Name.OrNull() ?? "Not known")</span>
+@if (facts.InMaintenance) { <span class="badge">Maintenance</span> }
+<div class="secondary small">@(Model.SignIn is { } service ? $"Sign-in with {service}" : "No sign-in in front"), @(facts.Firewall is { } level ? $"firewall: {level.ToLowerInvariant()}" : "no firewall")</div>

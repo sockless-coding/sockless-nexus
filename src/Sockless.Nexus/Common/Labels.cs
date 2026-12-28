@@ -6,6 +6,8 @@ namespace Sockless.Nexus.Common;
 
 public static partial class Labels
 {
+    public static string Sentence(string text) => text == "" ? "" : char.ToUpperInvariant(text[0]) + text[1..];
+
     /// <summary>"AccessPoint" becomes "Access point".</summary>
     public static string Label(this Enum value) => value.ToString() switch
     {

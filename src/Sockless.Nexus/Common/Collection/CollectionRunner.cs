@@ -128,7 +128,7 @@ public sealed class CollectionRunner(IServiceScopeFactory scopes, DatabaseStartu
         source.NextRunAt = now + source.Wait();
         db.Runs.Add(new()
         {
-            SourceId = source.Id, StartedAt = started, EndedAt = now, Devices = snapshot?.Devices.Count ?? 0,
+            SourceId = source.Id, StartedAt = started, EndedAt = now, Devices = snapshot?.Count ?? 0,
             Outcome = snapshot is null ? RunOutcome.Failed : snapshot.IsComplete ? RunOutcome.Complete : RunOutcome.Partial,
             Message = problem ?? (snapshot!.Problems.Count + snapshot.Notes.Count == 0 ? null : string.Join("\n", [.. snapshot.Problems, .. snapshot.Notes])),
         });
