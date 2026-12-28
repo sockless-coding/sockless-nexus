@@ -1,0 +1,31 @@
+@page "/exposures/hosts/{id:guid}"
+@model ShowContainerHostModel
+@using Sockless.Nexus.Features.Exposures
+@{ var host = Model.Host; ViewData["Title"] = host.Facts.Name; ViewData["Section"] = "Exposures"; }
+<p class="breadcrumbs"><a href="/exposures">Exposures</a> / @host.Facts.Name</p>
+<div class="page-header"><div><h1>@host.Facts.Name</h1><p>@(host.Facts.Engine ?? "Container host"), read from @Model.Source.Name</p></div></div>
+@if (host.MissingSince is { } missing) { <p class="callout warning">@Model.Source.Name has not listed it since @Labels.Time(missing). Sites are not followed to it any more.</p> }
+else if (host.Problem is { } problem) { <p class="callout warning">It can't be read now. @problem @(host.LastSeenAt is { } at ? $"What is shown is from {Labels.Time(at)}." : "")</p> }
+<section class="card">
+    <h2>Device</h2>
+    <p>@if (Model.Device is { } found) { <a href="/devices/@found.Device.Id">@found.Device.Name</a>@(found.IsByAddress ? $", the only device with the address {host.Facts.Address}. Choose it below if that is right, so that it stays when the address changes." : "") } else { <text>Not known yet. @(host.Facts.Address is null ? "Port doesn't know an address for it." : $"Port reaches it at {host.Facts.Address}.")</text> }</p>
+    @if (User.Can(Capabilities.EditInventory))
+    {
+        <form method="post" class="form">
+            <div class="field">
+                <label asp-for="DeviceId">Runs on</label>
+                <select asp-for="DeviceId">
+                    <option value="">Not chosen</option>
+                    @foreach (var device in Model.Choices) { <option value="@device.Id" selected="@(Model.DeviceId == device.Id)">@device.Name (@device.Kind.Label().ToLowerInvariant())</option> }
+                </select>
+                <field-error for="DeviceId" />
+            </div>
+            <div class="actions"><button class="btn primary" type="submit">Save device</button></div>
+        </form>
+    }
+</section>
+<section class="card">
+    <h2>Containers</h2>
+    @if (host.Facts.Containers.Count == 0) { <p class="secondary">None.</p> }
+    else { <partial name="/Features/Exposures/_Containers.cshtml" model="(host.Facts.Containers, Model.Sites)" /> }
+</section>

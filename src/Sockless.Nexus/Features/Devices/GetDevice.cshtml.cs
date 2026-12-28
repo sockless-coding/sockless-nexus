@@ -11,7 +11,7 @@ namespace Sockless.Nexus.Features.Devices;
 
 /// <summary>One device. Everyone may look; the handlers that change something check for more.</summary>
 [Authorize(Capabilities.View)]
-public sealed partial class GetDeviceModel(NexusDbContext db, TopologyReader topology, DeviceChanger changer) : PageModel
+public sealed partial class GetDeviceModel(NexusDbContext db, TopologyReader topology, ExposureReader exposures, DeviceChanger changer) : PageModel
 {
     [BindProperty(SupportsGet = true)] public Guid Id { get; set; }
 
@@ -52,6 +52,14 @@ public sealed partial class GetDeviceModel(NexusDbContext db, TopologyReader top
     [GeneratedRegex(@"[\d/]+$")]
     private static partial Regex Numbers();
 
+    /// <summary>The container engines on it, and the sites that lead to their containers.</summary>
+    public List<ContainerHost> ContainerHosts { get; private set; } = [];
+    public ILookup<string, Site> ContainerSites { get; private set; } = null!;
+
+    /// <summary>What can be reached here through a reverse proxy.</summary>
+    public List<ExposureReader.Entry> Exposed { get; private set; } = [];
+    public bool IsExposedByAddress => Exposed.Exists(e => e.Destination!.IsByAddress);
+
     public Cabling Cabling { get; private set; } = null!;
     public (Rack Rack, RackItem Item)? RackPlace { get; private set; }
 
@@ -86,6 +94,10 @@ public sealed partial class GetDeviceModel(NexusDbContext db, TopologyReader top
         // A virtual machine is where its host is, and says so under "Runs on".
         Connections = [.. Topology.Topology.Of(Id)];
         Contradiction = Topology.Topology.Contradiction(Id);
+        var read = await exposures.ReadAsync(Topology.Devices.Values, ct);
+        ContainerHosts = [.. read.Hosts.Where(h => h.MissingSince is null && read.Exposures.DeviceOf(h)?.Device.Id == Id)];
+        Exposed = [.. read.Sites.SelectMany(read.Entries).Where(e => e.Destination?.Device?.Id == Id)];
+        ContainerSites = Exposed.Where(e => e.Destination!.Container is not null).ToLookup(e => e.Destination!.Container!.Name, e => e.Site);
         Cabling = new(Topology.Devices, await db.Cables.AsNoTracking().ToListAsync(ct));
         if (await db.Racks.AsNoTracking().Include(r => r.Items).FirstOrDefaultAsync(r => r.Items.Any(i => i.DeviceId == Id), ct) is { } rack)
             RackPlace = (rack, rack.Items.First(i => i.DeviceId == Id));

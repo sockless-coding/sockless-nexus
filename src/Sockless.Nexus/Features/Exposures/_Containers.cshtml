@@ -1,0 +1,15 @@
+@model (List<ContainerFact> Containers, ILookup<string, Site> Sites)
+<table>
+    <thead><tr><th>Container</th><th>Image</th><th>Ports</th><th>Exposed as</th></tr></thead>
+    <tbody>
+    @foreach (var container in Model.Containers.OrderBy(c => c.Stack is null).ThenBy(c => c.Stack, StringComparer.OrdinalIgnoreCase).ThenBy(c => c.Name, StringComparer.OrdinalIgnoreCase))
+    {
+        <tr>
+            <td>@container.Name <partial name="/Features/Exposures/_Container.cshtml" model="container" /><div class="secondary small">@container.Stack</div></td>
+            <td class="mono">@container.Image</td>
+            <td class="mono">@foreach (var port in container.Ports) { <div>@(port.Ip is null ? "" : $"{port.Ip}:")@port.Public → @port.Private/@port.Protocol</div> }@(container.NetworkMode == "host" ? "Uses the network of its host" : "")</td>
+            <td>@foreach (var site in Model.Sites[container.Name].DistinctBy(s => s.Id)) { <div><a href="/exposures/@site.Id">@site.Facts.Address</a></div> }</td>
+        </tr>
+    }
+    </tbody>
+</table>

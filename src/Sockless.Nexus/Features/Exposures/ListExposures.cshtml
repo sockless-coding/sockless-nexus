@@ -1,0 +1,66 @@
+@page "/exposures"
+@model ListExposuresModel
+@using Sockless.Nexus.Features.Exposures
+@{ ViewData["Title"] = "Exposures"; ViewData["Section"] = "Exposures"; }
+<div class="page-header"><div><h1>Exposures</h1><p>What Sockless Gate publishes, who gets in, and what answers. Ports that your router forwards by itself are not in here.</p></div></div>
+@if (Model.Late.Count > 0)
+{
+    <p class="callout warning">Not up to date: @string.Join(", ", Model.Late.Select(s => s.Name + (s.Enabled ? " can't be read" : " is turned off"))). What is shown of it is from the last time that it was read.</p>
+}
+@if (Model.Groups.Count == 0)
+{
+    <section class="card empty">
+        <svg class="icon" aria-hidden="true"><use href="/icons.svg#globe-alt"/></svg>
+        <p>@(Model.HasGate ? "Nothing is published" : "No sites yet")</p>
+        <p>@(Model.HasGate ? "Sites appear here after Gate was read." : "They come from Sockless Gate. Add it as a source, and Sockless Port too, to see which containers answer.")</p>
+    </section>
+}
+@foreach (var group in Model.Groups)
+{
+    <section class="card">
+        <h2>@group.Title</h2>
+        <table>
+            <thead><tr><th>Address</th><th>Who gets in</th><th>Goes to</th><th>What answers</th></tr></thead>
+            <tbody>
+            @foreach (var entry in group.Entries)
+            {
+                var facts = entry.Site.Facts;
+                <tr>
+                    @if (entry.Path is null)
+                    {
+                        <td><a href="/exposures/@entry.Site.Id">@facts.Address</a>@foreach (var other in facts.Hostnames.Skip(1)) { <div class="secondary small">@other</div> }</td>
+                    }
+                    else { <td><span class="secondary">@facts.Address</span>@entry.Path</td> }
+                    <td><partial name="/Features/Exposures/_Access.cshtml" model="entry" /></td>
+                    @if (entry.Destination is { } destination)
+                    {
+                        <td class="mono">@destination.Url</td>
+                        <td><partial name="/Features/Exposures/_RunsOn.cshtml" model="destination" /></td>
+                    }
+                    else { <td class="mono">@facts.RedirectsTo</td><td class="secondary">Sends visitors on</td> }
+                </tr>
+            }
+            </tbody>
+        </table>
+    </section>
+}
+@if (Model.Hosts.Count > 0)
+{
+    <section class="card">
+        <h2>Container hosts</h2>
+        <table>
+            <thead><tr><th>Name</th><th>Device</th><th>Containers</th><th>Last read</th></tr></thead>
+            <tbody>
+            @foreach (var host in Model.Hosts)
+            {
+                <tr>
+                    <td><a href="/exposures/hosts/@host.Id">@host.Facts.Name</a><div class="secondary small">@host.Facts.Engine</div></td>
+                    <td>@if (Model.Exposures.DeviceOf(host) is { } found) { <a href="/devices/@found.Device.Id">@found.Device.Name</a>@(found.IsByAddress ? ", by its address" : "") } else { <span class="badge">Not known</span> }</td>
+                    <td class="mono">@host.Facts.Containers.Count(c => c.IsRunning) of @host.Facts.Containers.Count running</td>
+                    <td><span class="mono">@(host.LastSeenAt is { } at ? Labels.Time(at) : "Never")</span> @if (host.MissingSince is not null) { <span class="badge warning">No longer listed</span> } else if (host.Problem is not null) { <span class="badge warning">Can't be read</span> }</td>
+                </tr>
+            }
+            </tbody>
+        </table>
+    </section>
+}

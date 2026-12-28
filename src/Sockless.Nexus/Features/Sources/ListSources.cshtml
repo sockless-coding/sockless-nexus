@@ -3,13 +3,13 @@
 @using Sockless.Nexus.Features.Sources
 @{ ViewData["Title"] = "Sources"; ViewData["Section"] = "Sources"; }
 <div class="page-header">
-    <div><h1>Sources</h1><p>The systems that Nexus reads to find devices. Reading changes nothing on them.</p></div>
+    <div><h1>Sources</h1><p>The systems that Nexus reads to find devices, and what is exposed. Reading changes nothing on them.</p></div>
 </div>
 @if (Model.Rows.Count > 0)
 {
     <div class="table-card">
         <table>
-            <thead><tr><th>Name</th><th>Kind</th><th>Status</th><th>Last run</th><th>Devices</th></tr></thead>
+            <thead><tr><th>Name</th><th>Kind</th><th>Status</th><th>Last run</th><th>Found</th></tr></thead>
             <tbody>
             @foreach (var row in Model.Rows)
             {

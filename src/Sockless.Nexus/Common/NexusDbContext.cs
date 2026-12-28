@@ -23,6 +23,8 @@ public sealed class NexusDbContext(DbContextOptions<NexusDbContext> options) : I
     public DbSet<Agent> Agents => Set<Agent>();
     public DbSet<AgentInvitation> Invitations => Set<AgentInvitation>();
     public DbSet<SourceRecord> Records => Set<SourceRecord>();
+    public DbSet<Site> Sites => Set<Site>();
+    public DbSet<ContainerHost> ContainerHosts => Set<ContainerHost>();
     public DbSet<CollectionRun> Runs => Set<CollectionRun>();
     public DbSet<Link> Links => Set<Link>();
     public DbSet<Protection> Protections => Set<Protection>();
@@ -104,12 +106,24 @@ public sealed class NexusDbContext(DbContextOptions<NexusDbContext> options) : I
         {
             e.Property(r => r.Id).ValueGeneratedNever();
             e.HasIndex(r => new { r.SourceId, r.Key }).IsUnique();
-            // Compared as JSON: the lists in it make two equal facts look different.
-            e.Property(r => r.Facts).HasColumnType("jsonb").HasConversion(
-                f => JsonSerializer.Serialize(f, NetworkJson.Options), f => JsonSerializer.Deserialize<DeviceFact>(f, NetworkJson.Options)!,
-                new ValueComparer<DeviceFact>((a, b) => JsonSerializer.Serialize(a, NetworkJson.Options) == JsonSerializer.Serialize(b, NetworkJson.Options), f => f.Key.GetHashCode(), f => f));
+            Facts(e.Property(r => r.Facts));
             e.HasOne<Source>().WithMany().HasForeignKey(r => r.SourceId).OnDelete(DeleteBehavior.Cascade);
             e.HasOne<Device>().WithMany().HasForeignKey(r => r.DeviceId).OnDelete(DeleteBehavior.SetNull);
+        });
+        builder.Entity<Site>(e =>
+        {
+            e.Property(s => s.Id).ValueGeneratedNever();
+            e.HasIndex(s => new { s.SourceId, s.Key }).IsUnique();
+            Facts(e.Property(s => s.Facts));
+            e.HasOne<Source>().WithMany().HasForeignKey(s => s.SourceId).OnDelete(DeleteBehavior.Cascade);
+        });
+        builder.Entity<ContainerHost>(e =>
+        {
+            e.Property(h => h.Id).ValueGeneratedNever();
+            e.HasIndex(h => new { h.SourceId, h.Key }).IsUnique();
+            Facts(e.Property(h => h.Facts));
+            e.HasOne<Source>().WithMany().HasForeignKey(h => h.SourceId).OnDelete(DeleteBehavior.Cascade);
+            e.HasOne<Device>().WithMany().HasForeignKey(h => h.DeviceId).OnDelete(DeleteBehavior.SetNull);
         });
         builder.Entity<CollectionRun>(e =>
         {
@@ -227,6 +241,11 @@ public sealed class NexusDbContext(DbContextOptions<NexusDbContext> options) : I
             e.HasOne<Location>().WithMany().HasForeignKey(l => l.ParentId).OnDelete(DeleteBehavior.Restrict);
         });
     }
+
+    /// <summary>What a source said. Compared as JSON: the lists in it make two equal facts look different.</summary>
+    private static void Facts<T>(PropertyBuilder<T> property) => property.HasColumnType("jsonb").HasConversion(
+        f => JsonSerializer.Serialize(f, NetworkJson.Options), f => JsonSerializer.Deserialize<T>(f, NetworkJson.Options)!,
+        new ValueComparer<T>((a, b) => JsonSerializer.Serialize(a, NetworkJson.Options) == JsonSerializer.Serialize(b, NetworkJson.Options), f => 0, f => f));
 
     /// <summary>Stored once and never edited.</summary>
     private static void Json<T>(PropertyBuilder<T> property) => property.HasColumnType("jsonb").HasConversion(

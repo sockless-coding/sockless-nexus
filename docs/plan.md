@@ -234,7 +234,8 @@ Checked on 2026-12-27 as far as noted. Check endpoint, command and field names a
 | **Proxmox VE** | REST API with an API token | Nodes, VMs, containers, their MACs and bridges; IPs through the guest agent | Start, stop, name, tags | IPs need the guest agent in the VM and more than `PVEAuditor` (`VM.GuestAgent.Audit` on PVE 9) |
 | **UniFi switches** | SNMPv3, as a part of the UniFi source | LLDP neighbours, forwarding table, VLANs of ports | Never | Optional. Small models have fewer tables, or no SNMP at all |
 | **Agent** | HTTPS to Nexus | Hardware, serial numbers, disks, OS, interfaces; scan of its own network | Never. It takes no commands | See the agent phase |
-| **Port, Gate** | API | Container hosts and containers; which device serves which site | No | Neither has a suitable API yet, see Phase 12 |
+| **Sockless Gate** | Its API, `/api/v1/hosts`, with a token | Sites, who gets in, and the backend of each | No | No devices. Only what Gate publishes, not what the router forwards |
+| **Sockless Port** | Its API, `/api/inventory`, with a token | Container hosts and their containers, with ports and networks | No | No devices. Only over HTTPS. An endpoint that is offline makes the run partial |
 
 ### pfSense over SSH
 
@@ -544,15 +545,24 @@ Best done right after Phase 7, while the firewall parts are fresh. It can wait o
 
 ### Phase 12: Suite
 
-- [ ] Port: container hosts and their containers. **Needs a read-only inventory API in Port**: its current tokens cover a single stack
-- [ ] Gate: which device serves which site. **Needs a read-only hosts API in Gate**, which has none
+- [x] Port: container hosts and their containers, from a read-only inventory API in Port
+- [x] Gate: which device serves which site, from a read-only hosts API in Gate
+- [x] Exposures: every site with who gets in, the container that answers, and the way to the device and its switch port
 - [x] Nexus API with read-only tokens, so Gate and Port can show a device's name for an address
 - [x] OpenID Connect sign-in
 - [ ] Template for Nexus in Port, as for Gate
 
 Each API is work in its own repository, following that repository's rules.
 
-**Status: what belongs in this repository is built.** The rest starts in Port and Gate. Notes:
+**Status: built, except the template in Port.** Not tried against a real Gate or Port yet. Notes:
+
+- **Containers are not devices.** They are made again with every update, so they would flood the inventory, the history and the alerts. `ContainerHost` and `Site` are tables of their own, filled by `Reconciler`.
+- **An address or name proves nothing**, so `Domain/Exposure.cs` works out where a site leads each time a page is shown, and stores nothing. It follows an address to a published port, a container's own address or a device, and a name to a container or service. When more than one fits, it says so and picks none. It never looks up names.
+- **Which device a container host is**, a person says. Until then the page says "by its address". Merging devices moves that along, and an endpoint that disappears keeps it.
+- **An endpoint that Port can't read** keeps the containers known before, and says from when they are.
+- **An access policy of a kind that Nexus doesn't know** counts as open to the internet.
+- **History:** a site that is new, gone, open or closed, or that leads somewhere else. Not for the first run.
+- **Not built:** ports that the firewall forwards by itself, ports that swarm services publish on every node, and an alert for something newly exposed.
 
 - The API has one address, `/api/v1/devices`, with a filter for an IP or MAC address. A token only opens that, and only a hash of it is stored.
 - OpenID Connect works as in Gate: the provider decides the role at each sign-in, and an account there never opens a local one with the same name.

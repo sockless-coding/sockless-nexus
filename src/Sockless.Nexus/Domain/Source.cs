@@ -1,6 +1,6 @@
 namespace Sockless.Nexus.Domain;
 
-public enum SourceKind { Proxmox, PfSense, UniFi, Juniper, Agent, Snmp, TpLink }
+public enum SourceKind { Proxmox, PfSense, UniFi, Juniper, Agent, Snmp, TpLink, Gate, Port }
 
 /// <summary>A system that Nexus reads, or an agent that reports by itself.</summary>
 public sealed class Source
@@ -61,6 +61,8 @@ public sealed class CollectionRun
     public DateTimeOffset StartedAt { get; init; }
     public DateTimeOffset EndedAt { get; init; }
     public RunOutcome Outcome { get; init; }
+
+    /// <summary>How much it saw: devices, or for sources without any, sites and containers.</summary>
     public int Devices { get; init; }
     public string? Message { get; init; }
 }

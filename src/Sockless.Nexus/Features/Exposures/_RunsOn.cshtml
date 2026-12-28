@@ -1,0 +1,9 @@
+@model Destination
+@if (Model.Container is { } container)
+{
+    <div>@container.Name <partial name="/Features/Exposures/_Container.cshtml" model="container" /></div>
+    <div class="mono secondary">@container.Image</div>
+}
+@if (Model.Device is { } device) { <div>@(Model.Container is null ? "" : "on ")<a href="/devices/@device.Id">@device.Name</a>@(Model.IsByAddress ? ", by its address" : "")</div> }
+else if (Model.Host is { } host) { <div>on <a href="/exposures/hosts/@host.Id">@host.Facts.Name</a></div> }
+@if (!Model.IsKnown) { <span class="badge">Not known</span> <div class="secondary small">@Model.How</div> }

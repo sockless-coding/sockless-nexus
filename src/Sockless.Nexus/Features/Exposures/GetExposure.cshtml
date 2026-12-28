@@ -1,0 +1,47 @@
+@page "/exposures/{id:guid}"
+@model GetExposureModel
+@using Sockless.Nexus.Features.Exposures
+@{ var facts = Model.Site.Facts; ViewData["Title"] = facts.Address; ViewData["Section"] = "Exposures"; }
+<p class="breadcrumbs"><a href="/exposures">Exposures</a> / @facts.Address</p>
+<div class="page-header"><div><h1>@facts.Address</h1><p>@(!facts.IsEnabled ? "Turned off" : facts.IsOpen ? "Reachable from the internet" : "Only from the local network"), published by @Model.Source.Name</p></div></div>
+<section class="card">
+    <dl>
+        <dt>Name</dt><dd>@facts.Name</dd>
+        <dt>Addresses</dt><dd>@foreach (var name in facts.Hostnames) { <div class="mono">@name</div> }</dd>
+        <dt>Last read</dt><dd class="mono">@Labels.Time(Model.Site.LastSeenAt)</dd>
+        <dt>First seen</dt><dd class="mono">@Labels.Time(Model.Site.FirstSeenAt)</dd>
+    </dl>
+</section>
+@foreach (var entry in Model.Entries)
+{
+    <section class="card">
+        <h2>@(entry.Path is null ? (Model.Entries.Count > 1 ? "All other paths" : "The way in") : entry.Path)</h2>
+        <ol class="notes">
+            <li>Visitors come from @(!facts.IsEnabled ? "nowhere: the site is turned off" : entry.Access.IsOpen ? "the internet" : "the local network")@(entry.Access.Summary is { } summary ? $". {summary.TrimEnd('.')}" : "").</li>
+            <li>@Model.Source.Name lets them in: <partial name="/Features/Exposures/_Access.cshtml" model="entry" /></li>
+            @if (entry.Destination is { } way)
+            {
+                <li>It passes them on to <span class="mono">@way.Url</span>@(facts.InMaintenance ? ", except during maintenance, as now" : "").</li>
+                @if (way.Container is { } container)
+                {
+                    <li>There, the container @container.Name takes them <partial name="/Features/Exposures/_Container.cshtml" model="container" />@if (way.Copies > 1) { @($" with {way.Copies - 1} more of the same service") }
+                        <div class="mono">@container.Image</div>
+                        <div class="secondary small">@(container.Stack is { } stack ? $"Part of {stack}. " : "")@way.How</div></li>
+                    <li>It runs in <a href="/exposures/hosts/@way.Host!.Id">@way.Host.Facts.Name</a>@(way.Host.Facts.Engine is { } engine ? $", {engine}" : "").</li>
+                }
+                else { <li>@way.How</li> }
+                @if (way.Device is { } device)
+                {
+                    <li>@(way.Container is null ? "That is" : "That is on") <a href="/devices/@device.Id">@device.Name</a>, @device.Kind.Label().ToLowerInvariant()@(way.IsByAddress ? ". Only known by its address, so it can be out of date" : "").</li>
+                    @foreach (var host in Model.Below(device)) { <li>Which runs on <a href="/devices/@host.Id">@host.Name</a>.</li> }
+                    @if (Model.Cabling(device) is { } cabling)
+                    {
+                        <li>Which is plugged into @for (var i = 0; i < cabling.Count; i++) { @(i == 0 ? "" : ", then ")<a href="/devices/@cabling[i].Device.Id">@cabling[i].Device.Name</a>@(cabling[i].Port is { } port ? $" ({port})" : "") }.</li>
+                    }
+                }
+                else if (way.Host is { } host) { <li>Which device that is, is not known. @if (User.Can(Capabilities.EditInventory)) { <a href="/exposures/hosts/@host.Id">Choose it</a> }</li> }
+            }
+            else { <li>It sends them on to <span class="mono">@facts.RedirectsTo</span>.</li> }
+        </ol>
+    </section>
+}

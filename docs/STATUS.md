@@ -21,7 +21,7 @@ Last updated: 2026-12-28. Read this first when picking the work up again, and up
 - Phase 10: the agent for Linux, Windows and containers, with a scan of its own network
 - Added to phase 10 after the first release: agents update themselves to the version of Nexus, from GitHub or through Nexus
 - Phase 11: history, new devices to confirm, alerts by webhook and email, and an overview of what needs attention
-- Phase 12, the part in this repository: a read-only API for other programs, and OpenID Connect sign-in
+- Phase 12, except the template in Port: a read-only API for other programs, OpenID Connect sign-in, and sites from Sockless Gate and containers from Sockless Port, brought together under Exposures
 - Phase 14: networks and VLANs filled in by the sources, address plans, reserved addresses, and DHCP pools of pfSense
 - Added to phase 4 after the first trial: the devices behind the ports of a Juniper switch
 - Phase 13, except for the trial: the first release (2026.12.1), release workflow, backup and restore, README with setup per vendor, and a security review
@@ -31,9 +31,9 @@ The security review looked at role checks, secrets, certificates and host keys, 
 ## Next
 
 1. The trial against the real lab, by its owner: read only at first. Started, with a Juniper switch
-2. OPNsense, and the rest of phase 12, which needs APIs in Port and Gate first
+2. OPNsense, and the template for Nexus in Port. Later perhaps the port forwards of pfSense under Exposures
 3. The secret `AGENT_SIGNING_KEY`, before the next release: see [releasing.md](releasing.md). Without it, no release is made
-4. The next release, with updates of agents, SNMP for UniFi and other switches, TP-Link Easy Smart, address plans and the devices behind Juniper ports in it
+4. The next release, with updates of agents, SNMP for UniFi and other switches, TP-Link Easy Smart, address plans, exposures and the devices behind Juniper ports in it. Gate and Port need a release of their own with the list for programs
 
 ## Not proven yet
 
@@ -49,6 +49,7 @@ The security review looked at role checks, secrets, certificates and host keys, 
 - Juniper: reading ports, VLANs, the forwarding table and LLDP works on a real switch. Which VLAN its own address is in was only read from the fake. Open too: that older EX switches announce confirmed commits over NETCONF
 - TP-Link Easy Smart: only read from a fake, written from what other programs expect. Open: whether the pages of the real one look like that, with its newest software too
 - Switches over SNMP: only read from net-snmp with made-up tables, not from a real switch
+- Gate and Port: read from fakes, and once from answers that the real code of both wrote in its tests. Not from a running one
 - Agent: it never ran on a physical server. The Windows service is only installed in the CI, against a stand-in for Nexus
 - Updates of agents: tried on systemd in a container with made-up releases, not yet with a real one. On Windows only the CI does it. Agents of 2026.12.1 need one last update by hand
 - OPNsense: the path for Kea leases, and whether its API can undo a change by itself
@@ -59,6 +60,7 @@ The security review looked at role checks, secrets, certificates and host keys, 
 - What an agent reports is input from a stranger. Clean it in `ReportFromAgent.Understand`, and keep it out of anything that decides about protected paths.
 - The web page of a TP-Link answers 200 to everything, also when signed out. Whether a page is the right one only shows from the values in it.
 - An optional secret of a source is dropped when all optional fields are left empty on editing. Give it an optional field next to it that isn't secret, or make it required.
+- `FakeGate` and `FakePort` have to follow `ListHostsForPrograms` in Gate and `InventoryApi` in Port. Nothing checks that by itself.
 - `DeviceFact.Key` has to mean the same device forever. Ids that are given out again, such as VM numbers, need something added.
 - Code that uses `Reconciler` needs a transaction with `NexusLock.Inventory`, and saves by itself.
 - A new page needs a line in `Roles_limit_pages_and_posts` and `Signed_out_visitors_are_sent_to_sign_in` in `AppTests`. An anonymous endpoint fails `Only_the_listed_endpoints_are_anonymous` until it is listed there on purpose.

@@ -11,6 +11,8 @@ public sealed class Snapshot
 {
     public List<DeviceFact> Devices { get; } = [];
     public List<NetworkFact> Networks { get; } = [];
+    public List<SiteFact> Sites { get; } = [];
+    public List<ContainerHostFact> ContainerHosts { get; } = [];
 
     /// <summary>What could not be read, for people. Anything in here makes the snapshot partial.</summary>
     public List<string> Problems { get; } = [];
@@ -18,6 +20,10 @@ public sealed class Snapshot
     /// <summary>What is worth knowing, but leaves nothing out.</summary>
     public List<string> Notes { get; } = [];
     public bool IsComplete => Problems.Count == 0;
+    public int Count => Devices.Count + Sites.Count + ContainerHosts.Sum(h => h.Containers.Count);
+
+    /// <summary>What is in it, for people.</summary>
+    public string Summary => Sites.Count > 0 ? $"{Sites.Count} sites" : ContainerHosts.Count > 0 ? $"{Count} containers on {ContainerHosts.Count} hosts" : $"{Devices.Count} devices{(Networks.Count > 0 ? $" and {Networks.Count} networks" : "")}";
 }
 
 /// <param name="Key">The source's own id for this device. The same key has to mean the same device forever.</param>

@@ -6,6 +6,7 @@ A self-hosted inventory of every device in a home lab: what it is, what it is co
 - **One device, not five:** what several sources say about the same device is put together. When that isn't certain, it asks you.
 - **Networks:** VLANs and ranges from your sources, with an address plan: used, reserved, DHCP, free, and conflicts.
 - **Topology:** what is plugged in where, down to the port, with VLANs and power.
+- **Exposures:** what Sockless Gate publishes on the web, who gets in, and which container and device answers.
 - **Racks and floor maps:** draw where everything is, and print labels with a QR code.
 - **Changes on devices**, such as a DHCP reservation or a VLAN on a port: with a preview, a password, a check afterwards and a way back. Off until you allow it.
 - **History and alerts** by webhook or email, for example for a device that nobody knows.
@@ -85,6 +86,21 @@ These switches have no SNMP, so Nexus reads their web page. That shows ports, VL
 1. Give the switch a password that you use nowhere else, and keep it in a network that only Nexus and admins reach.
 2. Add the source and tick **Send the password without encryption**. Until then, nothing is sent.
 3. Set it to collect every 60 minutes or so. The switch lets in one person at a time, so a run may sign you out of its page.
+
+### Sockless Gate and Sockless Port
+
+Together they fill **Exposures**: every site that Gate publishes, who gets in, which container answers, and which device that is on. Both need a version with a list for programs, and both tokens can only read.
+
+**Gate**
+1. In Gate, an Admin adds a program under **Users > Programs**, and copies the token.
+2. Add the source with the address of Gate's admin page, such as `gate.example.com`. Compare the fingerprint of its certificate before you accept it.
+
+**Port**
+1. Port has to answer over HTTPS, through a reverse proxy or with its own `Port__Https__Port`. Nexus doesn't send a token without it.
+2. In Port, an administrator makes a token under **Settings > Programs**.
+3. Add the source. Then open each container host under **Exposures** and choose which device it is. Until then, Nexus goes by its address, and for the engine next to Port itself it has none.
+
+Containers don't become devices, because they are made again with every update. They are on the page of the device they run on. Nexus only follows what Gate publishes: ports that your router forwards by itself are not in the list.
 
 ### Other switches, over SNMP
 

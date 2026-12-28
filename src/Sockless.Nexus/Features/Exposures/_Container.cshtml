@@ -1,0 +1,4 @@
+@model ContainerFact
+@if (!Model.IsRunning) { <span class="badge danger">@(Model.State is { } state ? Labels.Sentence(state) : "Not running")</span> }
+else if (Model.IsUnhealthy) { <span class="badge warning">Unhealthy</span> }
+else { <span class="badge success">Running</span> }

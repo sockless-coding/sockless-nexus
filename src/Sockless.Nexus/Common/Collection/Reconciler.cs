@@ -49,10 +49,12 @@ public sealed class Reconciler(NexusDbContext db)
         Absorb(own.Values.Where(r => r is { Facts.IsWhole: true, MissingSince: null, DeviceId: not null }).Select(r => r.DeviceId!.Value).Distinct());
         Rebuild(own.Values.Select(r => r.DeviceId), now);
         await ApplyNetworksAsync(source, snapshot, ct);
+        await ApplySitesAsync(source, snapshot, now, ct);
+        await ApplyContainerHostsAsync(source, snapshot, now, ct);
         if (source.IsSettled(now))
             Remember(own.Values.Select(r => r.DeviceId).Distinct(), before, source, now);
         else if (source.SettledAt is null && snapshot.IsComplete)
-            db.Events.Add(new() { At = now, Kind = EventKind.Found, Subject = source.Name, Text = $"Read completely for the first time, with {snapshot.Devices.Count} devices" });
+            db.Events.Add(new() { At = now, Kind = EventKind.Found, Subject = source.Name, Text = $"Read completely for the first time, with {snapshot.Summary}" });
     }
 
     /// <summary>Puts what is different now in the history. The first time a source is read, everything would be.</summary>
@@ -162,6 +164,8 @@ public sealed class Reconciler(NexusDbContext db)
             change.DeviceId = to.Id;
         foreach (var past in db.Events.Where(e => e.DeviceId == from.Id))
             past.DeviceId = to.Id;
+        foreach (var host in db.ContainerHosts.Where(h => h.DeviceId == from.Id))
+            host.DeviceId = to.Id;
         MoveAlerts(from.Id, to.Id);
         MovePlaces(from.Id, to.Id);
         _devices.Remove(from);
@@ -222,6 +226,57 @@ public sealed class Reconciler(NexusDbContext db)
         foreach (var id in devices.Distinct())
             if (id is not null && _devices.Find(d => d.Id == id) is { } device)
                 Projection.Apply(device, records[id].Select(r => new Projection.Origin(r, _kinds[r.SourceId])), (source, key) => keys.GetValueOrDefault((source, key)), now);
+    }
+
+    /// <summary>Nobody enters anything about a site, so one that a complete snapshot is without can go. The history keeps it.</summary>
+    private async Task ApplySitesAsync(Source source, Snapshot snapshot, DateTimeOffset now, CancellationToken ct)
+    {
+        var known = await db.Sites.Where(s => s.SourceId == source.Id).ToDictionaryAsync(s => s.Key, ct);
+        var seen = new HashSet<string>();
+        foreach (var fact in snapshot.Sites.Where(f => seen.Add(f.Key)))
+        {
+            if (known.TryGetValue(fact.Key, out var site))
+                foreach (var text in Site.Compare(site.Facts, fact))
+                    Tell(EventKind.Changed, fact, text);
+            else
+            {
+                db.Sites.Add(site = new() { SourceId = source.Id, Key = fact.Key, FirstSeenAt = now });
+                Tell(EventKind.Found, fact, $"Published by {source.Name}, {(fact.IsOpen ? "and can be reached from the internet" : "not reachable from the internet")}");
+            }
+            (site.Facts, site.LastSeenAt) = (fact, now);
+        }
+        if (snapshot.IsComplete)
+            foreach (var gone in known.Values.Where(s => !seen.Contains(s.Key)))
+            {
+                db.Sites.Remove(gone);
+                Tell(EventKind.Changed, gone.Facts, $"Not published by {source.Name} any more");
+            }
+
+        void Tell(EventKind kind, SiteFact site, string text)
+        {
+            if (source.IsSettled(now))
+                db.Events.Add(new() { At = now, Kind = kind, Subject = site.Address, Text = text });
+        }
+    }
+
+    /// <summary>One that can't be read keeps what was known of it, and one that is gone keeps the device that a person chose.</summary>
+    private async Task ApplyContainerHostsAsync(Source source, Snapshot snapshot, DateTimeOffset now, CancellationToken ct)
+    {
+        var known = await db.ContainerHosts.Where(h => h.SourceId == source.Id).ToDictionaryAsync(h => h.Key, ct);
+        var seen = new HashSet<string>();
+        foreach (var fact in snapshot.ContainerHosts.Where(f => seen.Add(f.Key)))
+        {
+            if (!known.TryGetValue(fact.Key, out var host))
+                db.ContainerHosts.Add(host = new() { SourceId = source.Id, Key = fact.Key, FirstSeenAt = now });
+            (host.Problem, host.MissingSince) = (fact.Problem, null);
+            if (fact.Problem is null)
+                (host.Facts, host.LastSeenAt) = (fact, now);
+            else
+                host.Facts = host.Facts with { Key = fact.Key, Name = fact.Name, Address = fact.Address };
+        }
+        if (snapshot.IsComplete)
+            foreach (var host in known.Values.Where(h => !seen.Contains(h.Key)))
+                host.MissingSince ??= now;
     }
 
     /// <summary>
