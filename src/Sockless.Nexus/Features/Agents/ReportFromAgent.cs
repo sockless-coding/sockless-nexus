@@ -19,9 +19,8 @@ public static class ReportFromAgent
         if (!database.IsReady)
             return Results.StatusCode(StatusCodes.Status503ServiceUnavailable);
         // Before the body is read.
-        if (context.Request.Headers.Authorization.ToString() is not ['B', 'e', 'a', 'r', 'e', 'r', ' ', .. { Length: > 0 and <= 200 } credential])
+        if (AgentRequest.CredentialHash(context) is not { } hash)
             return Results.Unauthorized();
-        var hash = AgentSecret.Hash(credential);
         if (await db.Agents.AsNoTracking().FirstOrDefaultAsync(a => a.CredentialHash == hash, ct) is not { } known)
             return Results.Unauthorized();
         var started = DateTimeOffset.UtcNow;

@@ -8,6 +8,11 @@ internal static class Installer
 {
     private const string Name = "sockless-nexus-agent", WindowsService = "SocklessNexusAgent";
     private const string LinuxProgram = "/usr/local/bin/" + Name, Unit = "/etc/systemd/system/" + Name + ".service";
+    private const string Updater = Name + "-update", UpdateUnit = "/etc/systemd/system/" + Updater + ".service", UpdateTimer = "/etc/systemd/system/" + Updater + ".timer";
+    private const string WindowsTask = "Sockless Nexus agent update";
+
+    /// <summary>Where the installed program is.</summary>
+    public static string InstalledProgram => OperatingSystem.IsWindows() ? Path.Combine(AgentConfig.ProgramFolder, Name + ".exe") : LinuxProgram;
 
     public static void CheckRights()
     {
@@ -29,16 +34,72 @@ internal static class Installer
     {
         if (OperatingSystem.IsWindows())
         {
+            Run("schtasks.exe", "/delete", "/f", "/tn", WindowsTask);
             Run("sc.exe", "stop", WindowsService);
             Run("sc.exe", "delete", WindowsService);
         }
         else
         {
+            Run("systemctl", "disable", "--now", Updater + ".timer");
             Run("systemctl", "disable", "--now", Name);
-            File.Delete(Unit);
+            foreach (var file in (string[])[Unit, UpdateUnit, UpdateTimer])
+                File.Delete(file);
             Run("systemctl", "daemon-reload");
         }
         File.Delete(Path.Combine(AgentConfig.Folder, AgentConfig.FileName));
+        FailedUpdate.Forget();
+    }
+
+    /// <summary>
+    /// Puts another program in the place of the installed one, and lets that install itself, because it knows best what its service
+    /// needs. When it doesn't keep running, the old one comes back, and the answer is false.
+    /// </summary>
+    public static async Task<bool> ReplaceAsync(string program)
+    {
+        var (installed, old) = (InstalledProgram, InstalledProgram + ".old");
+        if (OperatingSystem.IsWindows())
+            File.Move(installed, old, overwrite: true); // a running program can be renamed there, but not written to
+        else
+            File.Copy(installed, old, overwrite: true); // so that there is a program at every moment
+        try
+        {
+            File.Move(program, installed, overwrite: true);
+            // From here on it is finished or taken back, also when this is told to stop.
+            if (Run(installed, "install") == 0 && await KeepsRunningAsync())
+                return true;
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or System.ComponentModel.Win32Exception)
+        {
+            Console.Error.WriteLine(e.Message);
+        }
+        if (OperatingSystem.IsWindows())
+        {
+            Run("sc.exe", "stop", WindowsService);
+            await Task.Delay(TimeSpan.FromSeconds(2), CancellationToken.None);
+        }
+        File.Move(old, installed, overwrite: true);
+        Must(installed, "install");
+        return false;
+    }
+
+    /// <summary>One that crashes at the start is waiting to be started again at one of these moments.</summary>
+    private static async Task<bool> KeepsRunningAsync()
+    {
+        for (var i = 0; i < 4; i++)
+        {
+            await Task.Delay(TimeSpan.FromSeconds(5), CancellationToken.None);
+            if (!IsRunning())
+                return false;
+        }
+        return true;
+    }
+
+    private static bool IsRunning()
+    {
+        if (!OperatingSystem.IsWindows())
+            return Run("systemctl", "is-active", "--quiet", Name) == 0;
+        using var service = new System.ServiceProcess.ServiceController(WindowsService);
+        return service.Status == System.ServiceProcess.ServiceControllerStatus.Running;
     }
 
     /// <summary>
@@ -87,6 +148,39 @@ internal static class Installer
 
         """;
 
+    /// <summary>
+    /// The agent can't replace itself, and shouldn't be able to: it runs without rights. This runs as root, asks Nexus which version
+    /// to have, and only installs what the release workflow signed.
+    /// </summary>
+    private const string UpdateUnitFile = $"""
+        [Unit]
+        Description=Sockless Nexus agent update
+        Documentation=https://github.com/sockless-coding/sockless-nexus
+        Wants=network-online.target
+        After=network-online.target
+
+        [Service]
+        Type=oneshot
+        ExecStart={LinuxProgram} update
+        TimeoutStartSec=30min
+        PrivateTmp=yes
+        ProtectHome=yes
+
+        """;
+
+    private const string UpdateTimerFile = """
+        [Unit]
+        Description=Sockless Nexus agent update, every hour
+
+        [Timer]
+        OnCalendar=hourly
+        RandomizedDelaySec=30min
+
+        [Install]
+        WantedBy=timers.target
+
+        """;
+
     [UnsupportedOSPlatform("windows")]
     private static void InstallOnLinux(AgentConfig config)
     {
@@ -101,9 +195,12 @@ internal static class Installer
         var groups = File.ReadLines("/etc/group").Select(l => l.Split(':')[0]).ToHashSet();
         // On Debian and Ubuntu, only the group adm may start lldpcli. It may read logs too, which the service file rules out.
         File.WriteAllText(Unit, UnitFile(groups.Contains("_lldpd") ? "_lldpd adm" : groups.Contains("lldpd") ? "lldpd" : null));
+        File.WriteAllText(UpdateUnit, UpdateUnitFile);
+        File.WriteAllText(UpdateTimer, UpdateTimerFile);
         Must("systemctl", "daemon-reload");
         Must("systemctl", "enable", Name);
         Must("systemctl", "restart", Name);
+        Must("systemctl", "enable", "--now", Updater + ".timer");
     }
 
     [SupportedOSPlatform("windows")]
@@ -111,7 +208,7 @@ internal static class Installer
     {
         // Its own account, which has no password and no rights.
         const string Account = @"NT SERVICE\" + WindowsService;
-        var program = Path.Combine(AgentConfig.ProgramFolder, Name + ".exe");
+        var program = InstalledProgram;
         Run("sc.exe", "stop", WindowsService);
         Thread.Sleep(2000);
         Directory.CreateDirectory(AgentConfig.ProgramFolder);
@@ -124,6 +221,8 @@ internal static class Installer
         Must("icacls.exe", AgentConfig.Folder, "/inheritance:r", "/grant:r", "*S-1-5-32-544:(OI)(CI)F", "*S-1-5-18:(OI)(CI)F", Account + ":(OI)(CI)R");
         config.Save();
         Must("sc.exe", "start", WindowsService);
+        // Not by the service, for it has no rights. Windows starts this every hour, with all of them.
+        Must("schtasks.exe", "/create", "/f", "/tn", WindowsTask, "/tr", $"\"{program}\" update", "/sc", "hourly", "/ru", "SYSTEM");
     }
 
     private static void Must(string program, params string[] arguments)

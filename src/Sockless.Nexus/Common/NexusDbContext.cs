@@ -96,6 +96,7 @@ public sealed class NexusDbContext(DbContextOptions<NexusDbContext> options) : I
         {
             e.HasKey(a => a.SourceId);
             e.HasIndex(a => a.CredentialHash).IsUnique();
+            e.Property(a => a.AutoUpdate).HasDefaultValue(true).HasSentinel(true);
             e.HasOne<Source>().WithOne().HasForeignKey<Agent>(a => a.SourceId).OnDelete(DeleteBehavior.Cascade);
         });
         builder.Entity<AgentInvitation>(e => e.HasKey(i => i.TokenHash));

@@ -9,7 +9,7 @@ namespace Sockless.Nexus.Features.Agents;
 
 /// <summary>All agents. An Admin gets the commands for a new one here.</summary>
 [Authorize(Capabilities.RunCollections)]
-public sealed class ListAgentsModel(NexusDbContext db) : PageModel
+public sealed class ListAgentsModel(NexusDbContext db, NexusVersion nexus) : PageModel
 {
     private const string Repository = "https://github.com/sockless-coding/sockless-nexus/releases/download";
 
@@ -19,11 +19,11 @@ public sealed class ListAgentsModel(NexusDbContext db) : PageModel
     public string? Token { get; private set; }
     public string Server => $"{Request.Scheme}://{Request.Host}";
     public bool IsReachable => Request.IsHttps || Request.Host.Host is "localhost" or "127.0.0.1";
-    public bool IsReleased => !AgentState.Version.EndsWith("-dev", StringComparison.Ordinal);
+    public bool IsReleased => !nexus.Text.EndsWith("-dev", StringComparison.Ordinal);
 
-    public string Linux => $"curl -fsSLo sockless-nexus-agent {Repository}/{AgentState.Version}/sockless-nexus-agent-linux-$(uname -m | sed 's/x86_64/x64/;s/aarch64/arm64/')\nchmod +x sockless-nexus-agent\nsudo ./sockless-nexus-agent install --server {Server} --token {Token}";
-    public string Windows => $"Invoke-WebRequest {Repository}/{AgentState.Version}/sockless-nexus-agent-win-x64.exe -OutFile sockless-nexus-agent.exe\n.\\sockless-nexus-agent.exe install --server {Server} --token {Token}";
-    public string Container => $"docker run -d --name sockless-nexus-agent --network host --restart unless-stopped \\\n  -v sockless-nexus-agent:/data -e NEXUS_SERVER={Server} -e NEXUS_TOKEN={Token} \\\n  ghcr.io/sockless-coding/sockless-nexus-agent:{AgentState.Version}";
+    public string Linux => $"curl -fsSLo sockless-nexus-agent {Repository}/{nexus.Text}/sockless-nexus-agent-linux-$(uname -m | sed 's/x86_64/x64/;s/aarch64/arm64/')\nchmod +x sockless-nexus-agent\nsudo ./sockless-nexus-agent install --server {Server} --token {Token}";
+    public string Windows => $"Invoke-WebRequest {Repository}/{nexus.Text}/sockless-nexus-agent-win-x64.exe -OutFile sockless-nexus-agent.exe\n.\\sockless-nexus-agent.exe install --server {Server} --token {Token}";
+    public string Container => $"docker run -d --name sockless-nexus-agent --network host --restart unless-stopped \\\n  -v sockless-nexus-agent:/data -e NEXUS_SERVER={Server} -e NEXUS_TOKEN={Token} \\\n  ghcr.io/sockless-coding/sockless-nexus-agent:{nexus.Text}";
 
     public Task OnGetAsync(CancellationToken ct) => LoadAsync(ct);
 
@@ -43,6 +43,6 @@ public sealed class ListAgentsModel(NexusDbContext db) : PageModel
     private async Task LoadAsync(CancellationToken ct)
     {
         foreach (var (agent, source) in (await db.Agents.AsNoTracking().Join(db.Sources.AsNoTracking(), a => a.SourceId, s => s.Id, (a, s) => new { a, s }).OrderBy(x => x.s.Name).ToListAsync(ct)).Select(x => (x.a, x.s)))
-            Rows.Add(new(agent, source, await db.Runs.AsNoTracking().Where(r => r.SourceId == source.Id).OrderByDescending(r => r.StartedAt).FirstOrDefaultAsync(ct)));
+            Rows.Add(new(agent, source, await db.Runs.AsNoTracking().Where(r => r.SourceId == source.Id).OrderByDescending(r => r.StartedAt).FirstOrDefaultAsync(ct), nexus));
     }
 }

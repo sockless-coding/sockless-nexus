@@ -11,7 +11,9 @@
         <dt>Last contact</dt><dd class="mono">@Labels.Time(agent.LastContactAt)</dd>
         <dt>Enrolled</dt><dd class="mono">@Labels.Time(agent.EnrolledAt)</dd>
         <dt>System</dt><dd class="mono">@agent.System</dd>
-        <dt>Version</dt><dd class="mono">@agent.Version @if (Model.State.IsOld) { <span class="badge warning">Nexus is @AgentState.Version</span> }</dd>
+        <dt>Version</dt><dd class="mono">@agent.Version @if (Model.State.IsOld) { <span class="badge warning">Nexus is @Model.State.Nexus.Text</span> }</dd>
+        <dt>Updates</dt><dd>@if (agent.UpdateAskedAt is { } asked) { @(agent.AutoUpdate ? "By itself, to the version of Nexus. Last asked " : "Off. Last asked ")<span class="mono">@Labels.Time(asked)</span> } else { @("By hand: it has no updater that asked yet") }</dd>
+        @if (Model.State.IsOld && agent.UpdateProblem is { } problem) { <dt>Last update</dt><dd><span class="badge danger">Failed</span> @problem</dd> }
     </dl>
 </section>
 @if (User.Can(Capabilities.ManageSources))
@@ -25,6 +27,7 @@
             @if (!Model.Networks.Any()) { <p class="secondary">It is in no network that is small enough: 1024 addresses at most.</p> }
         </fieldset>
         <p class="secondary small">It asks for the MAC address of every address in the network, and tries no ports. Turn it on where Nexus has no other source, such as in a VLAN of its own. Only scan networks that are yours.</p>
+        <div class="check"><input id="auto-update" type="checkbox" name="autoUpdate" value="true" checked="@agent.AutoUpdate"><label for="auto-update">Update it by itself when Nexus is updated</label></div>
         <button class="btn" type="submit" asp-page-handler="Save">Save</button>
     </form>
     <partial name="/Common/Layout/_Delete.cshtml" model="source.Name" />

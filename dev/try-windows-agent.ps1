@@ -1,6 +1,6 @@
 # Installs the agent as a real Windows service, against a stand-in for Nexus, then updates and removes it.
-# Only for a machine that is thrown away afterwards, such as the one of the CI: .\dev\try-windows-agent.ps1 out\sockless-nexus-agent.exe
-param([Parameter(Mandatory)][string] $Agent)
+# Only for a machine that is thrown away afterwards, such as the one of the CI: .\dev\try-windows-agent.ps1 <agent> <folder with a signed version 9999.1.1>
+param([Parameter(Mandatory)][string] $Agent, [Parameter(Mandatory)][string] $Release)
 $ErrorActionPreference = 'Stop'
 if ($env:CI -ne 'true') { throw 'This installs a service, so it only runs in the CI.' }
 
@@ -52,10 +52,36 @@ $null = Receive-Request /api/agents/report made-up-credential $settings
 Wait-Agent $update
 Assert ((Get-Service $service).Status -eq 'Running') 'it runs again after an update'
 
+# Its scheduled task updates it. GitHub doesn't have this version, so it comes through Nexus.
+function Send-File($name) {
+    $waiting = $nexus.GetContextAsync()
+    if (-not $waiting.Wait(90000)) { throw "Nobody asked for $name" }
+    $context = $waiting.Result
+    Assert ($context.Request.Url.AbsolutePath -eq "/api/agents/update/$name") "a request for $name"
+    $bytes = [IO.File]::ReadAllBytes((Join-Path (Resolve-Path $Release) $name))
+    $context.Response.ContentLength64 = $bytes.Length
+    $context.Response.OutputStream.Write($bytes, 0, $bytes.Length)
+    $context.Response.Close()
+}
+$task = 'Sockless Nexus agent update'
+Assert ((Get-ScheduledTask $task).Principal.UserId -eq 'SYSTEM') 'the update runs as SYSTEM'
+Start-ScheduledTask $task
+$ask = Receive-Request /api/agents/update made-up-credential '{"version":"9999.1.1"}'
+Assert ($ask.version -eq '2026.1.1') 'it says which version it is'
+Send-File sockless-nexus-agent.sha256
+Send-File sockless-nexus-agent.sha256.sig
+Send-File sockless-nexus-agent-win-x64.exe
+$report = Receive-Request /api/agents/report made-up-credential $settings
+Assert ($report.version -eq '9999.1.1') 'the new version reports'
+for ($i = 0; $i -lt 60 -and (Get-ScheduledTask $task).State -eq 'Running'; $i++) { Start-Sleep 1 }
+Assert ((Get-ScheduledTaskInfo $task).LastTaskResult -eq 0) 'the update ended well'
+Assert ((& "$env:ProgramFiles\Sockless Nexus Agent\sockless-nexus-agent.exe" version) -eq '9999.1.1') 'the new version stays'
+
 $remove = Start-Agent uninstall
 $null = $remove.Handle
 Wait-Agent $remove
 Assert (-not (Test-Path "$data\agent.json")) 'the credential is gone'
 for ($i = 0; $i -lt 20 -and (Get-Service $service -ErrorAction Ignore); $i++) { Start-Sleep 1 }
 Assert (-not (Get-Service $service -ErrorAction Ignore)) 'the service is gone'
+Assert (-not (Get-ScheduledTask $task -ErrorAction Ignore)) 'the scheduled task is gone'
 $nexus.Stop()

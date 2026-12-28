@@ -8,7 +8,8 @@ COPY src/Sockless.Nexus.Protocol/ src/Sockless.Nexus.Protocol/
 COPY src/Sockless.Nexus.Agent/ src/Sockless.Nexus.Agent/
 # Set by the release workflow.
 ARG VERSION=0.0.0-dev
-RUN dotnet publish src/Sockless.Nexus.Agent -c Release -o /app -p:Version=$VERSION && rm -f /app/*.dbg /app/*.pdb && mkdir /data
+ARG UPDATE_KEY=
+RUN dotnet publish src/Sockless.Nexus.Agent -c Release -o /app -p:Version=$VERSION -p:UpdateKey=$UPDATE_KEY && rm -f /app/*.dbg /app/*.pdb && mkdir /data
 
 FROM scratch AS binary
 COPY --from=build /app/sockless-nexus-agent /

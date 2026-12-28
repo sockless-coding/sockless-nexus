@@ -11,13 +11,15 @@ internal static class Program
     private static async Task<int> Main(string[] args)
     {
         const string Usage = """
-            sockless-nexus-agent: tells Sockless Nexus what this machine is. It takes no commands from it.
+            sockless-nexus-agent: tells Sockless Nexus what this machine is. It takes no commands from it,
+            except which version of itself to install.
 
               install --server <https://…> --token <token> [--pin <fingerprint>]   enrol, and run as a service
               install                                                          the same for one that is enrolled: an update
               uninstall                                                            stop, and remove the service
               show                                                                 print what would be reported, and send nothing
               run                                                                  report until stopped (this is what the service does)
+              update                                                           install the version that Nexus asks for (done every hour)
               version
             """;
 
@@ -63,6 +65,10 @@ internal static class Program
                         ServiceBase.Run(new AgentService(config));
                     else
                         await AgentLoop.RunAsync(config, stop.Token);
+                    return 0;
+                case ["update"]:
+                    Installer.CheckRights();
+                    Console.WriteLine(await Updater.RunAsync(stop.Token));
                     return 0;
                 case ["version"]:
                     Console.WriteLine(HostReader.Version);

@@ -18,6 +18,7 @@ Last updated: 2026-12-28. Read this first when picking the work up again, and up
 - Phase 8: racks with a drawing to drag in, patch panels, cables, power, and labels with QR codes
 - Phase 9: floor maps with pins for devices, racks and outlets, layers, and a list of what has no place yet
 - Phase 10: the agent for Linux, Windows and containers, with a scan of its own network
+- Added to phase 10 after the first release: agents update themselves to the version of Nexus, from GitHub or through Nexus
 - Phase 11: history, new devices to confirm, alerts by webhook and email, and an overview of what needs attention
 - Phase 12, the part in this repository: a read-only API for other programs, and OpenID Connect sign-in
 - Phase 14: networks and VLANs filled in by the sources, address plans, reserved addresses, and DHCP pools of pfSense
@@ -30,7 +31,8 @@ The security review looked at role checks, secrets, certificates and host keys, 
 
 1. The trial against the real lab, by its owner: read only at first. Started, with a Juniper switch
 2. OPNsense, and the rest of phase 12, which needs APIs in Port and Gate first
-3. The next release, with SNMP for UniFi and other switches, TP-Link Easy Smart, address plans and the devices behind Juniper ports in it
+3. The secret `AGENT_SIGNING_KEY`, before the next release: see [releasing.md](releasing.md). Without it, no release is made
+4. The next release, with updates of agents, SNMP for UniFi and other switches, TP-Link Easy Smart, address plans and the devices behind Juniper ports in it
 
 ## Not proven yet
 
@@ -47,6 +49,7 @@ The security review looked at role checks, secrets, certificates and host keys, 
 - TP-Link Easy Smart: only read from a fake, written from what other programs expect. Open: whether the pages of the real one look like that, with its newest software too
 - Switches over SNMP: only read from net-snmp with made-up tables, not from a real switch
 - Agent: it never ran on a physical server. The Windows service is only installed in the CI, against a stand-in for Nexus
+- Updates of agents: tried on systemd in a container with made-up releases, not yet with a real one. On Windows only the CI does it. Agents of 2026.12.1 need one last update by hand
 - OPNsense: the path for Kea leases, and whether its API can undo a change by itself
 
 ## Things that are easy to get wrong
@@ -63,6 +66,7 @@ The security review looked at role checks, secrets, certificates and host keys, 
 - An `IChanger` throws `ChangeRefusedException` only when nothing was changed for certain. Any other exception counts as "outcome unknown".
 - Properties of JSON columns come back sorted differently from PostgreSQL. `NetworkJson.Options` allows for that in types with a `$type`.
 - A release is made with Actions > Release > Run workflow, on `main`. When a registry refuses an image once, run the failed jobs again: nothing is public until all of them pass.
+- An update runs `install` of the new version, started by the old one. So `install` has to keep working without questions, and must not wait for its own updater.
 - `.gitignore` leaves out every folder named `bin` or `obj`. Something that a test needs must not be in one: it works on your machine and fails in CI.
 - After a change that makes a source bring more than before, such as another network to scan, set `Source.SettledAt` to later. Otherwise everything it adds counts as a new device, and gives an alert.
 - A `<form>` with its own `action` has no antiforgery token unless it says `asp-antiforgery="true"`. `SubmitAsync` in the tests checks for that.

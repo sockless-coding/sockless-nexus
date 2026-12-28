@@ -1,6 +1,7 @@
 using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
+using System.Security.Cryptography;
 using System.Text;
 using System.Text.RegularExpressions;
 using Microsoft.EntityFrameworkCore;
@@ -103,6 +104,147 @@ public sealed class AgentTests(PostgresFixture postgres) : IAsyncDisposable
         Assert.Equal((3, 0), (report.Problems.Count, report.Seen.Count));
         Assert.Equal(["https://nexus.example.com", "http://localhost:5090", null, null, null],
             new[] { "https://nexus.example.com/agents", "http://localhost:5090", "http://nexus.example.com", "https://user@nexus.example.com", "nexus" }.Select(AgentConfig.ParseServer));
+    }
+
+    // ---- Updates ----
+
+    private const string NewVersion = "2026.12.10", System = "linux-x64", Program = "sockless-nexus-agent-linux-x64";
+    private static readonly ECDsa Key = ECDsa.Create(ECCurve.NamedCurves.nistP256);
+    private static string PublicKey => Convert.ToBase64String(Key.ExportSubjectPublicKeyInfo());
+
+    /// <summary>A release as the workflow makes it.</summary>
+    private static Dictionary<string, byte[]> Release(string version = NewVersion, ECDsa? key = null)
+    {
+        byte[] program = [.. Enumerable.Range(0, 200_000).Select(i => (byte)i)];
+        var sums = Encoding.UTF8.GetBytes($"sockless-nexus-agent {version}\n{Convert.ToHexStringLower(SHA256.HashData(program))}  {Program}\n");
+        return new() { [Program] = program, [AgentRelease.Sums] = sums, [AgentRelease.Signature] = (key ?? Key).SignData(sums, HashAlgorithmName.SHA256, DSASignatureFormat.Rfc3279DerSequence) };
+    }
+
+    private static (string, Func<string, CancellationToken, Task<Stream>>) Place(string name, Dictionary<string, byte[]>? files) =>
+        (name, (file, _) => files is null ? throw new HttpRequestException("No route to host") : Task.FromResult<Stream>(new MemoryStream(files[file])));
+
+    [Fact]
+    public async Task An_update_comes_from_github_or_else_through_nexus()
+    {
+        var path = Path.Combine(_root, "new");
+        foreach (var github in new[] { Release(), null, Release(key: ECDsa.Create(ECCurve.NamedCurves.nistP256)) })
+        {
+            await Updater.FetchAsync([Place("GitHub", github), Place("Nexus", Release())], NewVersion, "2026.12.9", System, PublicKey, path, Ct);
+            Assert.Equal(Release()[Program], await File.ReadAllBytesAsync(path, Ct));
+        }
+    }
+
+    [Fact]
+    public async Task Only_a_newer_program_that_was_signed_for_that_version_is_accepted()
+    {
+        var path = Path.Combine(_root, "new");
+        Task<AgentException> Refused(Dictionary<string, byte[]> files, string version = NewVersion, string current = "2026.12.9", string? key = null) =>
+            Assert.ThrowsAsync<AgentException>(() => Updater.FetchAsync([Place("Nexus", files)], version, current, System, key ?? PublicKey, path, Ct));
+
+        var changed = Release();
+        changed[Program][5]++;
+        Assert.Contains("not the one that was signed", (await Refused(changed)).Message);
+        Assert.Contains("signature is not right", (await Refused(Release(key: ECDsa.Create(ECCurve.NamedCurves.nistP256)))).Message);
+        Assert.Contains("another version", (await Refused(Release("2026.11.1"))).Message); // an old one, passed off as new
+        var nonsense = Release();
+        nonsense[AgentRelease.Signature] = [1, 2, 3];
+        await Refused(nonsense);
+        Assert.Contains("not newer", (await Refused(Release(), current: NewVersion)).Message);
+        Assert.Contains("not newer", (await Refused(Release(), current: "2027.1.1")).Message);
+        Assert.Contains("not made by a release", (await Refused(Release(), key: "")).Message);
+        Assert.False(File.Exists(path));
+    }
+
+    [Fact]
+    public void Versions_are_compared_as_numbers()
+    {
+        Assert.True(AgentRelease.IsNewer("2026.12.10", "2026.12.9") && AgentRelease.IsNewer("2027.1.1", "2026.12.9"));
+        foreach (var odd in new[] { "0.0.0-dev", "0.0.0", "", "2026.12", "2026.12.1.1", "2026.12.01", "2026.12.1/..", "-1.0.0" })
+            Assert.False(AgentRelease.IsNewer(odd, "2026.12.9") || AgentRelease.IsNewer("2026.12.9", odd), odd);
+    }
+
+    private sealed class FakeGitHub(Dictionary<string, byte[]> files) : HttpMessageHandler
+    {
+        public List<string> Asked { get; } = [];
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
+        {
+            Asked.Add(request.RequestUri!.ToString());
+            Assert.Null(request.Headers.Authorization); // the credential is only for Nexus
+            return Task.FromResult(files.TryGetValue(request.RequestUri.Segments[^1], out var file) ? new HttpResponseMessage { Content = new ByteArrayContent(file) } : new(HttpStatusCode.NotFound));
+        }
+    }
+
+    [Fact]
+    public async Task Nexus_decides_the_version_and_passes_its_files_on()
+    {
+        var files = Release();
+        files.Remove(AgentRelease.Signature);
+        var github = new FakeGitHub(files);
+        await using var app = new NexusApp(postgres.NewDatabase(), services: s =>
+        {
+            s.AddSingleton(new NexusVersion(NewVersion));
+            s.AddHttpClient<AgentDownloads>().ConfigurePrimaryHttpMessageHandler(() => github);
+        });
+        await app.ReadyAsync();
+        var (credential, source) = (AgentSecret.Create(), new Source { Name = "server-1", Kind = SourceKind.Agent, Enabled = true });
+        async Task<Domain.Agent> AgentAsync()
+        {
+            await using var scope = app.Services.CreateAsyncScope();
+            var db = scope.ServiceProvider.GetRequiredService<NexusDbContext>();
+            return await db.Agents.SingleAsync(Ct);
+        }
+        await using (var scope = app.Services.CreateAsyncScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<NexusDbContext>();
+            db.Sources.Add(source);
+            db.Agents.Add(new() { SourceId = source.Id, CredentialHash = AgentSecret.Hash(credential), Version = "2026.12.9", System = System, LastContactAt = DateTimeOffset.UtcNow });
+            await db.SaveChangesAsync(Ct);
+        }
+
+        var browser = app.Browser();
+        async Task<HttpResponseMessage> Ask(string? with, string version, string system = System, string? problem = null)
+        {
+            using var request = new HttpRequestMessage(HttpMethod.Post, AgentProtocol.UpdatePath) { Content = JsonContent.Create(new(version, system, problem), ProtocolJson.Default.UpdateRequest) };
+            request.Headers.Authorization = with is null ? null : new("Bearer", with);
+            return await browser.SendAsync(request, Ct);
+        }
+        async Task<string?> Wanted(string version, string system = System, string? problem = null) =>
+            (await (await Ask(credential, version, system, problem)).Content.ReadFromJsonAsync(ProtocolJson.Default.UpdateResponse, Ct))!.Version;
+        async Task<HttpResponseMessage> Get(string? with, string file)
+        {
+            using var request = new HttpRequestMessage(HttpMethod.Get, $"{AgentProtocol.UpdatePath}/{file}");
+            request.Headers.Authorization = with is null ? null : new("Bearer", with);
+            return await browser.SendAsync(request, Ct);
+        }
+
+        var admin = await app.SignedInAsync(Role.Admin);
+        Assert.Contains("Update by hand", await admin.GetStringAsync("/agents", Ct)); // its updater never asked
+        Assert.Equal(NewVersion, await Wanted("2026.12.9"));
+        Assert.Contains("Updates within two hours", await admin.GetStringAsync("/agents", Ct));
+        Assert.Null(await Wanted(NewVersion));
+        Assert.Null(await Wanted("2027.1.1")); // Nexus wasn't updated yet, or an old backup was put back
+        Assert.Null(await Wanted("0.0.0-dev"));
+        Assert.Null(await Wanted("2026.12.9", "win-arm64"));
+
+        Assert.Equal(files[Program], await (await Get(credential, Program)).Content.ReadAsByteArrayAsync(Ct));
+        Assert.Equal([AgentRelease.Address(NewVersion, Program).ToString()], github.Asked);
+        Assert.Equal(HttpStatusCode.BadGateway, (await Get(credential, AgentRelease.Signature)).StatusCode);
+        foreach (var other in new[] { "sockless-nexus-agent", "..%2F..%2Fother", "x" })
+            Assert.Equal(HttpStatusCode.NotFound, (await Get(credential, other)).StatusCode);
+        Assert.Equal(2, github.Asked.Count);
+        foreach (var wrong in new[] { null, "guess" })
+            Assert.Equal((HttpStatusCode.Unauthorized, HttpStatusCode.Unauthorized), ((await Ask(wrong, "2026.12.9")).StatusCode, (await Get(wrong, Program)).StatusCode));
+
+        await Wanted("2026.12.9", problem: "It <b>broke</b>\n");
+        Assert.Contains("It &lt;b&gt;broke&lt;/b&gt;", await admin.GetStringAsync($"/agents/{source.Id}", Ct));
+
+        // Turned off by an Admin, on its page.
+        await admin.SubmitAsync($"/agents/{source.Id}", new() { ["interval"] = "15", ["autoUpdate"] = "false" }, "?handler=Save");
+        Assert.False((await AgentAsync()).AutoUpdate);
+        Assert.Null(await Wanted("2026.12.9"));
+        Assert.Equal(HttpStatusCode.Unauthorized, (await Get(credential, Program)).StatusCode);
+        await admin.SubmitAsync($"/agents/{source.Id}", new() { ["interval"] = "15", ["autoUpdate"] = "true" }, "?handler=Save");
+        Assert.Equal(NewVersion, await Wanted("2026.12.9"));
     }
 
     // ---- Nexus ----

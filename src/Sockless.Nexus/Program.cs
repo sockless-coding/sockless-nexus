@@ -55,6 +55,8 @@ services.AddSingleton<CollectionRunner>().AddHostedService(provider => provider.
 
 services.AddScoped<FindProblems>();
 services.AddHttpClient<Notifier>(http => http.Timeout = TimeSpan.FromSeconds(10)).ConfigurePrimaryHttpMessageHandler(() => new SocketsHttpHandler { AllowAutoRedirect = false }).RemoveAllLoggers();
+services.AddHttpClient<AgentDownloads>(http => http.Timeout = TimeSpan.FromSeconds(30)).RemoveAllLoggers();
+services.AddSingleton(NexusVersion.OfThisBuild);
 services.AddSingleton<WatchForProblems>().AddHostedService(provider => provider.GetRequiredService<WatchForProblems>());
 
 services.AddDataProtection().SetApplicationName("sockless-nexus");
@@ -178,6 +180,7 @@ app.MapStaticAssets().AllowAnonymous().ShortCircuit();
 app.MapGet("/health", (DatabaseStartup database) => database.IsReady ? Results.Text("ok") : Results.Text("starting", statusCode: StatusCodes.Status503ServiceUnavailable)).AllowAnonymous();
 EnrolAgent.Map(app);
 ReportFromAgent.Map(app);
+UpdateAgent.Map(app);
 FindDevices.Map(app);
 app.MapRazorPages().WithStaticAssets();
 

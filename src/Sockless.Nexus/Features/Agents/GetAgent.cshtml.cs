@@ -9,7 +9,7 @@ namespace Sockless.Nexus.Features.Agents;
 
 /// <summary>One agent. Operators may look; the handlers are for Admins.</summary>
 [Authorize(Capabilities.RunCollections)]
-public sealed class GetAgentModel(NexusDbContext db) : PageModel
+public sealed class GetAgentModel(NexusDbContext db, NexusVersion nexus) : PageModel
 {
     [BindProperty(SupportsGet = true)] public Guid Id { get; set; }
     public AgentState State { get; private set; } = null!;
@@ -21,7 +21,7 @@ public sealed class GetAgentModel(NexusDbContext db) : PageModel
 
     public async Task<IActionResult> OnGetAsync(CancellationToken ct) => await LoadAsync(ct) ? Page() : NotFound();
 
-    public async Task<IActionResult> OnPostSaveAsync(List<string> networks, int interval, CancellationToken ct)
+    public async Task<IActionResult> OnPostSaveAsync(List<string> networks, int interval, bool autoUpdate, CancellationToken ct)
     {
         if (!User.Can(Capabilities.ManageSources))
             return Forbid();
@@ -37,7 +37,7 @@ public sealed class GetAgentModel(NexusDbContext db) : PageModel
             return Page();
 
         var (agent, source) = (State.Agent, State.Source);
-        object Now() => new { agent.ScanNetworks, source.IntervalMinutes };
+        object Now() => new { agent.ScanNetworks, source.IntervalMinutes, agent.AutoUpdate };
         var before = Now();
         // What it found there is no longer looked for. Left alone, all of it would count as gone.
         if (agent.ScanNetworks.Except(networks).Any())
@@ -45,7 +45,7 @@ public sealed class GetAgentModel(NexusDbContext db) : PageModel
         // It hears about another network with its next report, and brings what is there with the one after that.
         if (networks.Except(agent.ScanNetworks).Any())
             source.SettledAt = DateTimeOffset.UtcNow.AddMinutes(3 * interval);
-        (agent.ScanNetworks, source.IntervalMinutes) = ([.. networks.Distinct().Order(StringComparer.Ordinal)], interval);
+        (agent.ScanNetworks, source.IntervalMinutes, agent.AutoUpdate) = ([.. networks.Distinct().Order(StringComparer.Ordinal)], interval, autoUpdate);
         db.Record(User, "agent.updated", source.Name, before, Now());
         await db.SaveChangesAsync(ct);
         await transaction.CommitAsync(ct);
@@ -71,7 +71,7 @@ public sealed class GetAgentModel(NexusDbContext db) : PageModel
         if (await db.Agents.FirstOrDefaultAsync(a => a.SourceId == Id, ct) is not { } agent || await db.Sources.FirstOrDefaultAsync(s => s.Id == Id, ct) is not { } source)
             return false;
         Runs = await db.Runs.AsNoTracking().Where(r => r.SourceId == Id).OrderByDescending(r => r.StartedAt).Take(20).ToListAsync(ct);
-        State = new(agent, source, Runs.FirstOrDefault());
+        State = new(agent, source, Runs.FirstOrDefault(), nexus);
         Device = await db.Records.Where(r => r.SourceId == Id && r.Key == "host").Join(db.Devices, r => r.DeviceId, d => (Guid?)d.Id, (r, d) => d).AsNoTracking().FirstOrDefaultAsync(ct);
         return true;
     }

@@ -70,9 +70,11 @@ One source is enough for a whole cluster.
 
 ### Servers and computers
 
-Under **Agents**, press **Add agent**. It shows one command each for Linux, Windows and a container. The agent reports serial numbers, disks, addresses and, with `lldpd` on Linux, the switch port. It takes no commands. It can also scan its own network, after you choose that on its page.
+Under **Agents**, press **Add agent**. It shows one command each for Linux, Windows and a container. The agent reports serial numbers, disks, addresses and, with `lldpd` on Linux, the switch port. It takes no commands, except which version of itself to install. It can also scan its own network, after you choose that on its page.
 
-To update an agent, download the new version to the machine and run it with `install` and nothing behind it.
+Agents update themselves to the version of Nexus, within two hours after you update Nexus. They never run ahead of it. Each one gets the new version from GitHub, or through Nexus when it can't reach GitHub, and only installs it when its signature is right. If the new version doesn't keep running, the old one comes back, and the page of the agent says why. You can turn updates off there, per agent.
+
+Two kinds need you: a container, where you use the new image, and an agent from before this was possible (2026.12.1). For that one, download the new version to the machine and run it with `install` and nothing behind it, once.
 
 ### TP-Link Easy Smart
 
