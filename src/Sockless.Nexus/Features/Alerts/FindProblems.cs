@@ -66,7 +66,7 @@ public sealed class FindProblems(NexusDbContext db)
     }
 
     private async Task<List<Problem>> MissingDevicesAsync(CancellationToken ct) =>
-        [.. (await db.Devices.Where(d => d.Status == DeviceStatus.Missing && !d.IsTransient).ToListAsync(ct))
+        [.. (await db.Devices.Include(d => d.Interfaces).Where(d => d.Status == DeviceStatus.Missing && !d.IsTransient).ToListAsync(ct))
             .Select(d => new Problem(AlertKind.MissingDevice, d.Id, d.Id, $"{Name(d.Name)} is missing", "No source sees it any more. Retire it if that is right."))];
 
     private async Task<List<Problem>> SourcesAsync(Dictionary<Guid, Source> sources, CancellationToken ct)
@@ -94,7 +94,7 @@ public sealed class FindProblems(NexusDbContext db)
     private async Task<List<Problem>> ConflictsAsync(Dictionary<Guid, Source> sources, DateTimeOffset now, CancellationToken ct)
     {
         var devices = await db.Devices.Where(d => d.Status != DeviceStatus.Retired).ToDictionaryAsync(d => d.Id, ct);
-        var networks = await db.Networks.Select(n => n.Prefix).ToListAsync(ct); // elsewhere, such as inside container hosts, everyone uses the same ones
+        var networks = await db.Networks.Where(n => n.Prefix != null).ToListAsync(ct); // elsewhere, such as inside container hosts, everyone uses the same ones
         var used = new Dictionary<IPAddress, HashSet<Guid>>();
         foreach (var record in await db.Records.Where(r => r.MissingSince == null && r.DeviceId != null).ToListAsync(ct))
         {

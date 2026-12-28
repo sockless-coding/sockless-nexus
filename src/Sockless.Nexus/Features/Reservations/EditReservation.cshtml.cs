@@ -38,7 +38,7 @@ public sealed partial class EditReservationModel(NexusDbContext db, DeviceChange
             return NotFound();
         var address = Reserved ?? Own.SelectMany(i => i.Addresses).FirstOrDefault(IsV4);
         var on = Own.FirstOrDefault(i => address is not null && i.Addresses.Contains(address)) ?? Own.First();
-        Input = new() { Source = Sources[0].Id, Mac = MacAddress.Format(on.Mac!), Ip = address?.Ip.ToString(), HostName = NotInNames().Replace(Device.Name.ToLowerInvariant(), "-").Trim('-') };
+        Input = new() { Source = Sources[0].Id, Mac = MacAddress.Format(on.Mac!), Ip = address?.Ip.ToString(), HostName = NotInNames().Replace((Device.Entered.Name ?? Device.Discovered.Name ?? "").ToLowerInvariant(), "-").Trim('-') };
         return Page();
     }
 

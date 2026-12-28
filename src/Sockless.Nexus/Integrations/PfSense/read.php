@@ -26,11 +26,19 @@ foreach (get_configured_interface_list() as $id) {
 	$settings = config_get_path("interfaces/{$id}", []);
 	$real = get_real_interface($id);
 	$now = $real ? (get_interface_addresses($real) ?: []) : [];
+	$pools = [];
+	if (config_path_enabled("dhcpd/{$id}")) {
+		foreach (array_merge([config_get_path("dhcpd/{$id}", [])], (array)config_get_path("dhcpd/{$id}/pool", [])) as $pool) {
+			if (is_array($pool) && !empty($pool['range']['from']) && !empty($pool['range']['to'])) {
+				$pools[] = ['from' => $pool['range']['from'], 'to' => $pool['range']['to']];
+			}
+		}
+	}
 	$interfaces[] = [
 		'id' => $id, 'name' => ($settings['descr'] ?? '') ?: strtoupper($id), 'device' => $real, 'vlan' => $vlans[$real] ?? null,
 		'mac' => $now['macaddr'] ?? null, 'ip' => $now['ipaddr'] ?? null, 'bits' => $now['subnetbits'] ?? null,
 		'ip6' => $now['ipaddr6'] ?? null, 'bits6' => $now['subnetbits6'] ?? null,
-		'upstream' => !empty($settings['gateway']) || !is_ipaddrv4($settings['ipaddr'] ?? ''),
+		'upstream' => !empty($settings['gateway']) || !is_ipaddrv4($settings['ipaddr'] ?? ''), 'pools' => $pools,
 	];
 	foreach ((array)config_get_path("dhcpd/{$id}/staticmap", []) as $map) {
 		if (!empty($map['mac'])) {

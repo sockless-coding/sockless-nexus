@@ -19,7 +19,7 @@ partial class NexusDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261227112843_ApiTokens";
+    public override string LastMigrationId => "20261228102518_AddressPlans";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -92,6 +92,44 @@ partial class NexusDbContextModelSnapshot : ModelSnapshot
                 b.HasKey("UserId", "LoginProvider", "Name");
 
                 b.ToTable("AspNetUserTokens");
+            });
+
+        modelBuilder.Entity("Sockless.Nexus.Domain.AddressRange", b =>
+            {
+                b.Property<Guid>("Id")
+                    .HasColumnType("uuid");
+
+                b.Property<IPAddress>("First")
+                    .IsRequired()
+                    .HasColumnType("inet");
+
+                b.Property<string>("Kind")
+                    .IsRequired()
+                    .HasColumnType("text");
+
+                b.Property<IPAddress>("Last")
+                    .IsRequired()
+                    .HasColumnType("inet");
+
+                b.Property<string>("Name")
+                    .HasColumnType("text");
+
+                b.Property<Guid>("NetworkId")
+                    .HasColumnType("uuid");
+
+                b.Property<string>("Notes")
+                    .HasColumnType("text");
+
+                b.Property<Guid?>("SourceId")
+                    .HasColumnType("uuid");
+
+                b.HasKey("Id");
+
+                b.HasIndex("NetworkId");
+
+                b.HasIndex("SourceId");
+
+                b.ToTable("Ranges");
             });
 
         modelBuilder.Entity("Sockless.Nexus.Domain.Agent", b =>
@@ -787,7 +825,7 @@ partial class NexusDbContextModelSnapshot : ModelSnapshot
                 b.Property<string>("Notes")
                     .HasColumnType("text");
 
-                b.Property<IPNetwork>("Prefix")
+                b.Property<IPNetwork?>("Prefix")
                     .HasColumnType("cidr");
 
                 b.Property<Guid?>("SourceId")
@@ -1135,6 +1173,20 @@ partial class NexusDbContextModelSnapshot : ModelSnapshot
                     .HasForeignKey("UserId")
                     .OnDelete(DeleteBehavior.Cascade)
                     .IsRequired();
+            });
+
+        modelBuilder.Entity("Sockless.Nexus.Domain.AddressRange", b =>
+            {
+                b.HasOne("Sockless.Nexus.Domain.Network", null)
+                    .WithMany()
+                    .HasForeignKey("NetworkId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
+
+                b.HasOne("Sockless.Nexus.Domain.Source", null)
+                    .WithMany()
+                    .HasForeignKey("SourceId")
+                    .OnDelete(DeleteBehavior.Cascade);
             });
 
         modelBuilder.Entity("Sockless.Nexus.Domain.Agent", b =>

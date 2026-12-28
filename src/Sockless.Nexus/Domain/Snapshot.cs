@@ -103,4 +103,9 @@ public sealed record NetworkFact(IPNetwork Prefix, string Name)
 {
     public int? VlanId { get; init; }
     public IPAddress? Gateway { get; init; }
+
+    /// <summary>What its DHCP server gives out. Null when the source doesn't know, empty when there is none.</summary>
+    public List<PoolFact>? Pools { get; init; }
 }
+
+public sealed record PoolFact(IPAddress First, IPAddress Last);

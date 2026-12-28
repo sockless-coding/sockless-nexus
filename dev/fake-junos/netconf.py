@@ -37,6 +37,8 @@ def answer(operation):
     except config.Refused as refused:
         return error(str(refused))
     path = f"/fake/replies/{name}.xml"
+    if any(child.tag.endswith("extensive") for child in operation):
+        path = f"/fake/replies/{name}-extensive.xml"
     if os.path.exists(path):
         with open(path, encoding="utf-8") as file:
             return file.read()

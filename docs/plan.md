@@ -1,6 +1,6 @@
 # Sockless Nexus: plan
 
-Status: 2026-12-27. Phases 0 to 3 are built.
+Status: 2026-12-28. What is built is in [STATUS.md](STATUS.md).
 
 Read [STATUS.md](STATUS.md) first when picking the work up. This file holds the design and the phases.
 
@@ -146,7 +146,8 @@ This is the hardest part of the project, so it is built and tested before the se
 | `Device` | Name, kind (router, switch, access point, server, VM, container host, client, UPS, patch panel, other), status, entered fields (owner, purchase, warranty, notes, tags), optional parent (a VM on its host) |
 | `Interface` | On a device: name, MAC, speed, type (physical, virtual, radio, management) |
 | `Address` | IP on an interface or MAC, with network, how it was assigned (lease, reservation, static) and when last seen |
-| `Network` | Prefix, VLAN id, name, gateway |
+| `Network` | Prefix, VLAN id, name, gateway. The prefix is empty for a VLAN whose range nobody knows |
+| `AddressRange` | Addresses in a network that are set apart: reserved by a person, or a DHCP pool. Often only one |
 | `Link` | Interface to interface, with origin (LLDP, forwarding table, controller, entered) and confidence |
 | `Source` | A configured connection: kind, address, encrypted secret, pinned certificate, interval |
 | `SourceRecord` | What a source last said about one object: its id there, the normalised facts, first and last seen, the matched device |
@@ -224,10 +225,10 @@ Checked on 2026-12-27 as far as noted. Check endpoint, command and field names a
 
 | Source | How | Gives | Can be changed | Watch out for |
 |---|---|---|---|---|
-| **pfSense** | SSH, with scripts of our own sent over the connection | Interfaces, VLANs, gateways, DHCP leases and reservations, ARP table | Reservations, DNS names | No stable interface: files and PHP functions can change with a version. Needs root |
+| **pfSense** | SSH, with scripts of our own sent over the connection | Interfaces, VLANs, gateways, DHCP pools, leases and reservations, ARP table | Reservations, DNS names | No stable interface: files and PHP functions can change with a version. Needs root |
 | **OPNsense** | Its [official API](https://docs.opnsense.org/development/api.html), key and secret | The same | The same | Nothing to install. The path for Kea leases still has to be found |
 | **UniFi** | Official local API, `/proxy/network/integration/v1`, header `X-API-KEY` | Sites, devices, ports, networks, clients | Port and device actions, networks | Names the **switch or access point** a client is on, **not the port** |
-| **Juniper EX** (older generation) | NETCONF over SSH | Ports, VLANs, forwarding table, LLDP, serial number | Port description, on or off, VLANs | Older models get no more fixes, and only know old SSH algorithms |
+| **Juniper EX** (older generation) | NETCONF over SSH | Ports, VLANs, the devices behind its ports, LLDP, serial number | Port description, on or off, VLANs | Older models get no more fixes, and only know old SSH algorithms |
 | **TP-Link Easy Smart** | None. Entered by hand, with help from the switch it hangs off | That it is there, and which devices are behind it | No | No known interface for other programs |
 | **Proxmox VE** | REST API with an API token | Nodes, VMs, containers, their MACs and bridges; IPs through the guest agent | Start, stop, name, tags | IPs need the guest agent in the VM and more than `PVEAuditor` (`VM.GuestAgent.Audit` on PVE 9) |
 | **UniFi switches** | SNMPv3, as a part of the UniFi source | LLDP neighbours, forwarding table, VLANs of ports | Never | Optional. Small models have fewer tables, or no SNMP at all |
@@ -374,7 +375,7 @@ The facts are described for "a firewall", not for pfSense, so OPNsense fits in l
 - Which tables there are comes from recordings of real switches at the LibreNMS project, of three families. They name ports in three ways, but number them all like UniFi does. The recordings themselves hold real addresses and have another licence, so `dev/fake-unifi-switch` has made-up rows in the same form, behind the SNMP server of net-snmp.
 - Juniper: the element names come from programs that read the same answers (Juniper's `py-junos-eznc` and `junoscriptorium`, and NAV). `dev/fake-junos` answers in that form, behind an SSH server that only knows old encryption. No session of a real switch was recorded yet.
 - A switch with the newer VLAN syntax is recognised. Its ports are then shown without VLANs, and the run counts as partial.
-- Addresses in the forwarding table never become devices. They only say what is behind a port, for the next phase. Otherwise every address that an access point makes up would fill the inventory.
+- Addresses in the forwarding table of a Juniper switch become devices, since the first trial: without another source, the switch was the only device. They are only sightings, so a source that knows one better takes it over, and made-up addresses are listed apart. Those of UniFi switches don't, because UniFi lists its clients itself.
 - The switch is known by its serial number, so another one on the same address is another device.
 - UniFi has no VLANs of ports in its API, only the VLANs that exist. The port table shows what is known.
 - When two sources see a client, a name from the firewall wins over one from UniFi: a reservation has a name that a person chose.
@@ -545,6 +546,26 @@ Each API is work in its own repository, following that repository's rules.
 - [ ] A trial against the real lab. Changes stay off until reading has run for a while
 
 Something installable is useful much earlier: the release workflow can be moved to right after Phase 3.
+
+### Phase 14: Address management (IPAM)
+
+- [x] Every VLAN that a source knows is a network, also without a range
+- [x] Address plan of a network: used, reserved, DHCP, gateway and free, with the first free address
+- [x] Reserving addresses and ranges, by hand
+- [x] DHCP pools from pfSense
+- [ ] DHCP pools from UniFi, when it is the router. Its schema has to be checked for them first
+- [ ] Networks and free addresses in the API for other programs
+
+**Done when:** all networks and VLANs of the lab are listed without typing them in, and a free address can be found and kept.
+
+**Status: built, except for what is open above.** Notes:
+
+- Two sources mean the same network when the range is the same, or when one only knows the VLAN and the other a range with that VLAN. So VLAN numbers are taken to be unique in the whole lab.
+- The first source that knows the range names it. Others only fill in a VLAN or gateway that this one doesn't give. A network that a person saved is left alone, except that a VLAN entered without a range gets the range.
+- A firewall often doesn't know the VLAN of an untagged interface. Then its network and the VLAN of the switch are two, unless the switch has an address in that range. A person puts them together by entering the VLAN at the network.
+- On a Juniper switch, `vlan.1` need not be VLAN 1. Which one it is comes from the extensive form of `get-vlan-information`.
+- Networks that an agent reports are not used: they would decide about protected paths, and an agent can say anything.
+- Reserving only writes it down in Nexus. A reservation in the DHCP server is still a change on the firewall, from the page of a device.
 
 ## Design guideline work
 
