@@ -66,7 +66,9 @@ jobs:
           fi
           public="$(printf '%s\n' "$AGENT_SIGNING_KEY" | openssl pkey -pubout -outform DER | base64 -w0)"
           test -n "$public"
-          echo "public=$public" >> "$GITHUB_OUTPUT"
+          # The end of it is also the last line of the secret, and GitHub drops an output with a line of a secret in it. Dots
+          # in between prevent that. The other jobs take them out again.
+          echo "public=$(printf '%s' "$public" | fold -w 8 | paste -sd .)" >> "$GITHUB_OUTPUT"
       - name: Choose the version
         id: version
         run: |
@@ -112,6 +114,8 @@ jobs:
           persist-credentials: false
       - name: Build
         run: |
+          UPDATE_KEY="${UPDATE_KEY//./}"
+          test -n "$UPDATE_KEY" # without it, the agent could never update itself
           build() {
             docker build --build-arg VERSION="$VERSION" \
               --label org.opencontainers.image.version="$VERSION" \
@@ -153,6 +157,8 @@ jobs:
           global-json-file: global.json
       - name: Build
         run: |
+          UPDATE_KEY="${UPDATE_KEY//./}"
+          test -n "$UPDATE_KEY" # without it, the agent could never update itself
           dotnet publish src/Sockless.Nexus.Agent -c Release -r win-x64 -o out -p:Version="$VERSION" -p:UpdateKey="$UPDATE_KEY"
           mv out/sockless-nexus-agent.exe sockless-nexus-agent-win-x64.exe
           ./sockless-nexus-agent-win-x64.exe show
@@ -176,6 +182,8 @@ jobs:
           AGENT_SIGNING_KEY: ${{ secrets.AGENT_SIGNING_KEY }}
           UPDATE_KEY: ${{ needs.prepare.outputs.update-key }}
         run: |
+          UPDATE_KEY="${UPDATE_KEY//./}"
+          test -n "$UPDATE_KEY"
           mkdir "$RUNNER_TEMP/agent" && cd "$RUNNER_TEMP/agent"
           gh release download "$VERSION" --pattern 'sockless-nexus-agent-*'
           test "$(ls | wc -l)" = 3
