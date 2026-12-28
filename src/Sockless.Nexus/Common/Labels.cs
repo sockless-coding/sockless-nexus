@@ -39,6 +39,8 @@ public static partial class Labels
         AlertKind.AddressConflict => "Two devices with the same address",
         AlertKind.Identity => "Another certificate or host key than the accepted one",
         AlertKind.Change => "Changes that were undone, or whose outcome nobody knows",
+        AlertKind.Software => "Updates of software that went wrong",
+        AlertKind.Vulnerability => "Known vulnerabilities that are being used in attacks, with an update for them",
         _ => "Warranties that end",
     };
 

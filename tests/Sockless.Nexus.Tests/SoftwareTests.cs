@@ -1,0 +1,587 @@
+using System.Net;
+using System.Net.Http.Json;
+using System.Reflection;
+using System.Text;
+using DotNet.Testcontainers.Builders;
+using ICSharpCode.SharpZipLib.BZip2;
+using Microsoft.AspNetCore.Mvc.RazorPages;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
+using Sockless.Nexus.Agent;
+using Sockless.Nexus.Common;
+using Sockless.Nexus.Common.DeviceChange;
+using Sockless.Nexus.Domain;
+using Sockless.Nexus.Features.Alerts;
+using Sockless.Nexus.Features.Software;
+using Sockless.Nexus.Integrations.Vulnerabilities;
+using Sockless.Nexus.Protocol;
+
+namespace Sockless.Nexus.Tests;
+
+/// <summary>What the agent makes of package managers, and how its worker takes orders.</summary>
+public sealed class SoftwareAgentTests
+{
+    private static CancellationToken Ct => TestContext.Current.CancellationToken;
+
+    [Fact]
+    public void Versions_are_compared_as_debian_does()
+    {
+        string[] order = ["1.0~rc1-1", "1.0-1", "1.0-1+deb12u1", "1.0-1+deb12u10", "1.0.1-1", "1.0a-1", "1.0+b-1", "1.9-1", "1.10-1", "1:0.1-1"];
+        string[] sorted = ["1.0~rc1-1", "1.0-1", "1.0-1+deb12u1", "1.0-1+deb12u10", "1.0a-1", "1.0+b-1", "1.0.1-1", "1.9-1", "1.10-1", "1:0.1-1"];
+        Assert.Equal(sorted, order.Order(DebianVersion.Order));
+        Assert.Equal(0, DebianVersion.Order.Compare("0:1.0-1", "1.00-1"));
+        Assert.True(DebianVersion.Order.Compare("20261228123456789012345678901-1", "20261228123456789012345678902-1") < 0);
+    }
+
+    [Fact]
+    public void The_simulation_of_apt_is_understood()
+    {
+        var changes = Apt.ParseSimulation("""
+            Reading package lists...
+            Remv old [1.0-1]
+            Inst libssl3 [3.0.1-1] (3.0.2-1 Debian-Security:12/oldstable-security [amd64]) []
+            Inst new-one (2.0-1 Debian:12.15/oldstable [all])
+            Inst lib:i386 [1-1] (2-1 Debian:12.15/oldstable [i386])
+            Conf libssl3 (3.0.2-1 Debian-Security:12/oldstable-security [amd64])
+            """.ReplaceLineEndings("\n"));
+        Assert.Equal([("lib:i386", "1-1", "2-1", false), ("libssl3", "3.0.1-1", "3.0.2-1", true), ("new-one", null, "2.0-1", false), ("old", "1.0-1", null, false)], changes.Select(c => (c.Id, c.From, c.To, c.IsSecurity)));
+        Assert.Equal(["linux", "linux", "linux-hwe-6.8", "openssl"], new[] { "linux-signed-amd64", "linux-signed", "linux-signed-hwe-6.8", "openssl" }.Select(Apt.SourceOf));
+    }
+
+    [Fact]
+    public void The_tables_of_winget_are_understood()
+    {
+        var packages = WindowsSoftware.ParseWinget("""
+               - 
+            Name                      Id                Version         Available
+            ----------------------------------------------------------------------
+            7-Zip 26.02 (x64)         7zip.7zip         26.02           26.06
+            Example.js Tool 2         Example.Tool      1.0
+            Odd                       Example.Odd       < 7.2.5 (517)   7.3.0 (556)
+            No version                Example.None      Unknown         1.1
+            4 upgrades available.
+            2 package(s) have version numbers that cannot be determined. Use --include-unknown to see all results.
+            """);
+        Assert.Equal([new("7zip.7zip", "7-Zip 26.02 (x64)", "26.02", "26.06"), new("Example.Tool", "Example.js Tool 2", "1.0", null), new("Example.Odd", "Odd", "< 7.2.5 (517)", "7.3.0 (556)"), new("Example.None", "No version", "Unknown", "1.1")], packages);
+        Assert.Equal(("Example Tool", "1.2.3"), WindowsSoftware.ParseShow("  \\ \r\r\nGefunden Example Tool [Example.Tool]\r\nVersion: 1.2.3\r\nHerausgeber: Example\r\n", "Example.Tool"));
+        Assert.Null(WindowsSoftware.ParseShow("No package found matching input criteria.", "Example.Tool"));
+    }
+
+    private sealed class FakeManager : ISoftwareManager
+    {
+        public List<PlannedChange> Planned { get; set; } = [new("a", "a", SoftwareForm.Package, "1", "2"), new("b", "b", SoftwareForm.Package, null, "1")];
+        public List<string> Log { get; } = [];
+        public string? Trouble { get; set; }
+        public HashSet<string> NotDone { get; } = [];
+        public SoftwareReport Read(List<string> notes) => new();
+        public void Refresh() => Log.Add("refresh");
+        public List<PlannedChange> Plan(WorkOrder order) => Planned;
+        public string? Apply(WorkOrder order, List<PlannedChange> changes)
+        {
+            Log.Add("apply");
+            return Trouble;
+        }
+        public bool IsDone(PlannedChange change) => !NotDone.Contains(change.Id);
+        public bool RestartNeeded() => true;
+        public void Restart() => Log.Add("restart");
+    }
+
+    [Fact]
+    public void The_worker_only_does_what_was_previewed()
+    {
+        var manager = new FakeManager();
+        List<WorkResult> remembered = [];
+        WorkResult Do(WorkOrder order) => Worker.Do(manager, order, r => { manager.Log.Add("remember"); remembered.Add(r); });
+        var order = new WorkOrder(Guid.NewGuid(), WorkStep.Plan, WorkAction.UpdateAll);
+
+        var plan = Do(order);
+        Assert.Equal((WorkOutcome.Planned, 2), (plan.Outcome, plan.Changes.Count));
+        Assert.Equal(["refresh"], manager.Log);
+
+        var apply = order with { Step = WorkStep.Apply, Expected = plan.Changes };
+        foreach (var other in new[] { plan.Changes[..1], [.. plan.Changes, new("c", "c", SoftwareForm.Package, "1", null)], [plan.Changes[0] with { To = "3" }, plan.Changes[1]] })
+        {
+            manager.Planned = other;
+            Assert.Equal(WorkOutcome.Refused, Do(apply).Outcome);
+        }
+        manager.Planned = plan.Changes;
+        Assert.Equal(WorkOutcome.Refused, Do(apply with { Until = DateTimeOffset.UtcNow.AddMinutes(-1) }).Outcome);
+        Assert.Equal(["refresh"], manager.Log); // nothing was applied, or looked up again
+
+        var done = Do(apply);
+        Assert.Equal((WorkOutcome.Applied, false), (done.Outcome, done.Restarting)); // nobody allowed a restart
+        Assert.Equal(["refresh", "remember", "apply"], manager.Log); // what a power cut would leave is written down first
+        Assert.Equal(WorkOutcome.Unknown, remembered.Single().Outcome);
+        Assert.True(Do(apply with { MayRestart = true }).Restarting);
+
+        manager.NotDone.Add("b");
+        var part = Do(apply with { MayRestart = true });
+        Assert.Equal((WorkOutcome.Partial, "a", false), (part.Outcome, part.Changes.Single().Id, part.Restarting));
+    }
+
+    [Fact]
+    public void Without_a_person_nothing_is_removed()
+    {
+        var manager = new FakeManager { Planned = [new("a", "a", SoftwareForm.Package, "1", null), new("b", "b", SoftwareForm.Package, "1", "2")] };
+        var result = Worker.Do(manager, new(Guid.NewGuid(), WorkStep.Apply, WorkAction.UpdateAll), _ => { });
+        Assert.Equal(WorkOutcome.Refused, result.Outcome);
+        Assert.Contains("remove a", result.Message);
+        Assert.Equal(["refresh"], manager.Log);
+    }
+
+    /// <summary>An older image, so that there is something to update. Everything happens inside a container that is thrown away.</summary>
+    [Fact]
+    public async Task Apt_does_what_it_said_on_a_real_debian()
+    {
+        await using var debian = new ContainerBuilder("debian:12.5").WithEntrypoint("sleep", "infinity").Build();
+        await debian.StartAsync(Ct);
+        var root = Directory.CreateTempSubdirectory("nexus-apt-").FullName;
+        Directory.CreateDirectory(Path.Combine(root, "etc"));
+        await File.WriteAllTextAsync(Path.Combine(root, "etc/os-release"), "ID=debian\nVERSION_CODENAME=bookworm\n", Ct);
+        var apt = new Apt((program, arguments) =>
+        {
+            var result = debian.ExecAsync(["env", "LC_ALL=C.UTF-8", "DEBIAN_FRONTEND=noninteractive", program, .. arguments], Ct).GetAwaiter().GetResult();
+            return new((int)(result.ExitCode ?? -1), result.Stdout, result.Stderr);
+        }, root);
+        WorkResult Do(WorkAction action, string? name = null, List<PlannedChange>? expected = null, bool securityOnly = false) => Worker.Do(apt, new(Guid.NewGuid(), expected is null ? WorkStep.Plan : WorkStep.Apply, action)
+        {
+            Targets = name is null ? [] : [new(name, SoftwareForm.Package)], Expected = expected, SecurityOnly = securityOnly,
+        }, _ => { });
+
+        var plan = Do(WorkAction.Install, "hello");
+        Assert.True(plan.Outcome == WorkOutcome.Planned, plan.Message);
+        Assert.Equal(("hello", null), (plan.Changes.Single().Id, plan.Changes.Single().From));
+        List<string> notes = [];
+        var software = apt.Read(notes);
+        Assert.Empty(notes);
+        Assert.Equal(("debian", "bookworm"), (software.System, software.Release));
+        Assert.True(software.Items.Count > 50);
+        Assert.Contains(software.Items, i => i is { IsSecurity: true, Available: not null });
+        Assert.Equal("glibc", software.Items.Single(i => i.Id == "libc6").Source);
+        Assert.DoesNotContain(software.Items, i => i.Id == "hello"); // a preview changes nothing
+
+        var installed = Do(WorkAction.Install, "hello", plan.Changes);
+        Assert.True(installed.Outcome == WorkOutcome.Applied, installed.Message);
+        Assert.Contains(apt.Read([]).Items, i => i.Id == "hello");
+        Assert.Equal(WorkOutcome.Refused, Do(WorkAction.Install, "hello", plan.Changes).Outcome); // it is there already, so the preview is wrong
+
+        var removal = Do(WorkAction.Remove, "hello");
+        Assert.Null(removal.Changes.Single().To);
+        Assert.Equal(WorkOutcome.Applied, Do(WorkAction.Remove, "hello", removal.Changes).Outcome);
+        Assert.DoesNotContain(apt.Read([]).Items, i => i.Id == "hello");
+
+        // Names that would be patterns, options or something else for apt.
+        foreach (var odd in new[] { "hell.", "-y", "hello-", "hello=1", "h*", "hello;id", "../x", "no-such-package-here" })
+            Assert.Equal((odd, WorkOutcome.Refused), (odd, Do(WorkAction.Install, odd).Outcome));
+        Assert.Equal(WorkOutcome.Refused, Do(WorkAction.Remove, "hello").Outcome);
+
+        var (all, security) = (Do(WorkAction.UpdateAll).Changes, Do(WorkAction.UpdateAll, securityOnly: true).Changes);
+        Assert.InRange(security.Count, 1, all.Count);
+        var one = security.First(c => c.IsSecurity).Id;
+        var update = Do(WorkAction.Update, one);
+        Assert.Equal(WorkOutcome.Applied, Do(WorkAction.Update, one, update.Changes).Outcome);
+        Assert.Null(apt.Read([]).Items.Single(i => i.Id == one).Available);
+        Directory.Delete(root, recursive: true);
+    }
+}
+
+/// <summary>The lists of vulnerabilities, and what is compared with them. All of them are made up, in the form of the real ones.</summary>
+public sealed class VulnerabilityTests
+{
+    private static CancellationToken Ct => TestContext.Current.CancellationToken;
+    private static MemoryStream Text(string text) => new(Encoding.UTF8.GetBytes(text));
+
+    /// <summary>Gives a few bytes at a time, as a network does.</summary>
+    private sealed class Slow(byte[] all) : MemoryStream(all)
+    {
+        public override ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken ct = default) => base.ReadAsync(buffer[..Math.Min(7, buffer.Length)], ct);
+    }
+
+    [Fact]
+    public async Task The_list_of_debian_is_read()
+    {
+        const string json = """
+            {"openssl":{
+              "CVE-2026-0001":{"description":"Solved \u00e9","debianbug":1,"scope":"local","releases":{"bookworm":{"status":"resolved","repositories":{"bookworm":"3.0.1-1"},"fixed_version":"3.0.2-1","urgency":"high"},"trixie":{"status":"open","urgency":"low"}}},
+              "CVE-2026-0002":{"releases":{"bookworm":{"status":"open","repositories":{},"urgency":"not yet assigned","nodsa":"Minor","nodsa_reason":""}}},
+              "CVE-2026-0003":{"releases":{"bookworm":{"status":"resolved","fixed_version":"0","urgency":"low"}}},
+              "CVE-2026-0004":{"releases":{"bookworm":{"status":"open","urgency":"unimportant"}}},
+              "CVE-2026-0005":{"releases":{"trixie":{"status":"open","urgency":"low"}}},
+              "TEMP-0000000-ABCDEF":{"releases":{"bookworm":{"status":"open","urgency":"low"}}}},
+             "other":{"CVE-2026-0006":{"releases":{"bookworm":{"status":"open","urgency":"low"}}}}}
+            """;
+        var found = await VulnerabilityLists.ReadDebianAsync(new Slow(Encoding.UTF8.GetBytes(json)), "debian:bookworm", "bookworm", new HashSet<string> { "openssl" }, Ct);
+        Assert.Equal([("CVE-2026-0001", "3.0.2-1", Severity.High, "Solved é"), ("CVE-2026-0002", null, Severity.Unknown, "")], found.Select(v => (v.Cve, v.Fixed, v.Severity, v.Summary)));
+    }
+
+    [Fact]
+    public void The_list_of_ubuntu_is_read()
+    {
+        const string xml = """
+            <oval_definitions xmlns="http://oval.mitre.org/XMLSchema/oval-definitions-5"><definitions>
+              <definition id="def:1" class="patch"><metadata><title>USN-1-1 -- OpenSSL vulnerability</title><advisory><cve priority="medium" href="x">CVE-2026-0001</cve><cve priority="high">CVE-2026-0002</cve></advisory></metadata>
+                <criteria><criterion test_ref="tst:1" comment="openssl source package in noble, is affected and has been fixed (note: '3.0.13-0ubuntu3.1')." /></criteria></definition>
+              <definition id="def:2" class="patch"><metadata><title>USN-2-1 -- Linux kernel vulnerabilities</title><advisory><cve priority="low">CVE-2026-0003</cve></advisory></metadata>
+                <criteria><criterion test_ref="tst:2" comment="Is kernel 'linux' running?" /><criterion test_ref="tst:3" comment="'linux' kernel in noble was vulnerable but has been fixed (note: '6.8.0-35.35')." /></criteria></definition>
+            </definitions><tests><d:dpkginfo_test xmlns:d="l" id="tst:1"><d:object object_ref="obj:1" /><d:state state_ref="ste:1" /></d:dpkginfo_test></tests>
+            <objects><d:dpkginfo_object xmlns:d="l" id="obj:1"><d:name var_ref="var:1" var_check="at least one" /></d:dpkginfo_object></objects>
+            <variables><constant_variable id="var:1"><value>libssl3t64</value><value>openssl</value></constant_variable></variables></oval_definitions>
+            """;
+        using var packed = new MemoryStream();
+        using (var writer = new BZip2OutputStream(packed) { IsStreamOwner = false })
+            writer.Write(Encoding.UTF8.GetBytes(xml));
+        packed.Position = 0;
+        var found = VulnerabilityLists.ReadUbuntu(new BZip2InputStream(packed), "ubuntu:noble", new HashSet<string> { "libssl3t64", "source:linux" });
+        Assert.Equal([("CVE-2026-0001", "libssl3t64", "3.0.13-0ubuntu3.1", Severity.Medium), ("CVE-2026-0002", "libssl3t64", "3.0.13-0ubuntu3.1", Severity.High), ("CVE-2026-0003", "source:linux", "6.8.0-35.35", Severity.Low)],
+            found.Select(v => (v.Cve, v.Package, v.Fixed, v.Severity)).Order());
+    }
+
+    [Fact]
+    public async Task The_list_of_microsoft_is_read_by_build()
+    {
+        const string json = """
+            {"ProductTree":{"FullProductName":[{"ProductID":"1","Value":"Windows 11 Version 24H2 for x64-based Systems"},{"ProductID":"2","Value":"Windows Server 2025"},{"ProductID":"3","Value":"Microsoft .NET Framework 3.5 on Windows 11"}]},
+             "Vulnerability":[{"CVE":"CVE-2026-0001","Title":{"Value":"Example"},"CVSSScoreSets":[{"BaseScore":8.2}],"Remediations":[
+               {"FixedBuild":"10.0.26100.4000","ProductID":["1"]},{"FixedBuild":"10.0.26100.33000","ProductID":["2"]},{"FixedBuild":"10.0.26100.1","ProductID":["3"]},{"FixedBuild":"4.8.1","ProductID":["1"]},{"ProductID":["1"]}]}]}
+            """;
+        var packages = new HashSet<string> { "client:26100", "server:26100" };
+        var found = await VulnerabilityLists.ReadMonthAsync(Text(json), "windows", packages, Ct);
+        Assert.Equal([("client:26100", "4000", Severity.High), ("server:26100", "33000", Severity.High)], found.Select(v => (v.Package, v.Fixed, v.Severity)));
+
+        List<Finding> Match(string release, bool isServer = false)
+        {
+            var machine = new MachineSoftware { System = "windows", Release = release, IsServer = isServer };
+            return Vulnerabilities.Match(machine, Vulnerabilities.Installed(machine, []), found, new HashSet<string> { "CVE-2026-0001" });
+        }
+        Assert.True(Assert.Single(Match("26100.3999")).IsExploited);
+        Assert.Empty(Match("26100.4000"));
+        Assert.Single(Match("26100.4000", isServer: true));
+        Assert.Empty(Match("22631.1"));
+    }
+
+    [Fact]
+    public void Kernels_and_foreign_packages_are_told_apart()
+    {
+        static SoftwareItem Item(string id, string version, string source, string? sourceVersion = null) => new() { ItemId = id, Name = id, Version = version, Source = source, SourceVersion = sourceVersion ?? version };
+        var machine = new MachineSoftware { System = "debian", Release = "bookworm" };
+        List<SoftwareItem> container = [Item("linux-libc-dev", "6.1.1-1", "linux"), Item("libssl3", "3.0.1-1", "openssl"), Item("openssl", "3.0.2-1", "openssl"), Item("gcc", "4:12.2.0-3", "gcc-defaults", "1.203"), Item("lxc", "6.0-1+pve1", "lxc")];
+        Assert.Equal(new Dictionary<string, string> { ["openssl"] = "3.0.1-1", ["gcc-defaults"] = "1.203" }, Vulnerabilities.Installed(machine, container)); // no kernel in there
+        List<SoftwareItem> host = [.. container, Item("linux-image-6.1.0-1-amd64", "6.1.1-1", "linux"), Item("linux-image-6.1.0-2-amd64", "6.1.2-1", "linux")];
+        Assert.Equal("6.1.2-1", Vulnerabilities.Installed(machine, host)["linux"]);
+        Assert.Equal("6.1.2-1", Vulnerabilities.Installed(new() { System = "ubuntu", Release = "noble" }, host)["source:linux"]);
+        Assert.Equal(["debian:bookworm", null, null], new MachineSoftware[] { machine, new() { System = "debian", Release = "../x" }, new() { System = "arch" } }.Select(Vulnerabilities.FeedOf));
+    }
+}
+
+/// <summary>The path from a page to a changed machine, and everything that can stop it.</summary>
+public sealed class SoftwareTests(PostgresFixture postgres) : IAsyncDisposable
+{
+    private readonly NexusApp _app = new(postgres.NewDatabase());
+    private readonly string _credential = AgentSecret.Create();
+    private readonly Source _source = new() { Name = "server-1", Kind = SourceKind.Agent, Enabled = true };
+    private readonly Device _device = new();
+    private static readonly PlannedChange Update = new("openssl", "openssl", SoftwareForm.Package, "3.0.1-1", "3.0.2-1") { IsSecurity = true };
+    private static CancellationToken Ct => TestContext.Current.CancellationToken;
+    private string Page => $"/software/machines/{_source.Id}";
+
+    public ValueTask DisposeAsync() => _app.DisposeAsync();
+
+    private async Task<T> QueryAsync<T>(Func<NexusDbContext, Task<T>> query)
+    {
+        await using var scope = _app.Services.CreateAsyncScope();
+        return await query(scope.ServiceProvider.GetRequiredService<NexusDbContext>());
+    }
+
+    private static SoftwareReport Software(string version = "3.0.1-1") => new()
+    {
+        System = "debian", Release = "bookworm", CheckedAt = DateTimeOffset.Now, RestartNeeded = true,
+        Items = [new("openssl", "openssl", SoftwareForm.Package) { Version = version, Source = "openssl", SourceVersion = version, Available = version == "3.0.2-1" ? null : "3.0.2-1", IsSecurity = true, IsManaged = true },
+            new("bash", "ba<b>sh\0", SoftwareForm.Package) { Version = "5.2-1", Source = "bash", SourceVersion = "5.2-1", IsManaged = true }],
+    };
+
+    private async Task SetUpAsync(bool allowed = true, bool runsNexus = false)
+    {
+        await _app.ReadyAsync();
+        _device.Entered.Name = "server-1";
+        _source.ChangesEnabled = allowed;
+        var elsewhere = new Device();
+        elsewhere.Entered.Name = "nexus-host";
+        await QueryAsync(async db =>
+        {
+            db.Sources.Add(_source);
+            db.Agents.Add(new() { SourceId = _source.Id, CredentialHash = AgentSecret.Hash(_credential), Version = "1.0", System = "linux-x64", LastContactAt = DateTimeOffset.UtcNow });
+            db.Devices.AddRange(_device, elsewhere);
+            db.Records.Add(new() { SourceId = _source.Id, Key = "host", DeviceId = _device.Id, Facts = new("host") { IsWhole = true } });
+            db.Protections.Add(new() { DeviceId = runsNexus ? _device.Id : elsewhere.Id, IsNexus = true });
+            return await db.SaveChangesAsync(Ct);
+        });
+        await AskAsync(software: Software());
+    }
+
+    private async Task<HttpResponseMessage> SendAsync(string? credential, WorkRequest request)
+    {
+        using var message = new HttpRequestMessage(HttpMethod.Post, AgentProtocol.WorkPath) { Content = JsonContent.Create(request, ProtocolJson.Default.WorkRequest) };
+        message.Headers.Authorization = credential is null ? null : new("Bearer", credential);
+        return await _app.Browser().SendAsync(message, Ct);
+    }
+
+    /// <summary>What the worker does.</summary>
+    private async Task<WorkResponse> AskAsync(WorkResult? result = null, SoftwareReport? software = null, DateTimeOffset? at = null)
+    {
+        var response = await SendAsync(_credential, new("1.0", at ?? DateTimeOffset.Now, result) { Software = software, SoftwareHash = software is null ? null : SoftwareReader.Hash(software) });
+        Assert.True(response.IsSuccessStatusCode, response.StatusCode.ToString());
+        return (await response.Content.ReadFromJsonAsync(ProtocolJson.Default.WorkResponse, Ct))!;
+    }
+
+    private async Task<HttpClient> AdminAsync(string? name = null)
+    {
+        var admin = await _app.SignedInAsync(Role.Admin, name);
+        await TwoFactorTests.TurnOnAsync(admin);
+        return admin;
+    }
+
+    private Task<SoftwareJob> LastAsync() => QueryAsync(db => db.SoftwareJobs.AsNoTracking().OrderByDescending(j => j.AskedAt).FirstAsync(Ct));
+
+    private static async Task<string> StartAsync(HttpClient browser, string page, string handler, Dictionary<string, string>? fields = null)
+    {
+        var response = await browser.SubmitAsync(page, fields ?? [], $"?handler={handler}");
+        var address = response.Headers.Location?.ToString();
+        Assert.True(address?.StartsWith("/software/jobs/"), address ?? await response.TextAsync());
+        return address!;
+    }
+
+    private static Task<HttpResponseMessage> ConfirmAsync(HttpClient browser, string job, string password = NexusApp.Password) => browser.SubmitAsync(job, new() { ["password"] = password }, "?handler=Confirm");
+
+    [Fact]
+    public async Task An_update_is_previewed_by_the_machine_and_confirmed_by_a_person()
+    {
+        await SetUpAsync();
+        var admin = await AdminAsync();
+        var html = await admin.GetStringAsync(Page, Ct);
+        Assert.Contains("ba&lt;b&gt;sh", html);
+        Assert.Contains("3.0.2-1", html);
+        Assert.Null((await AskAsync()).Order);
+
+        var url = await StartAsync(admin, Page, "Update", new() { ["targets"] = "Package|openssl" });
+        var plan = (await AskAsync()).Order!;
+        Assert.Equal((WorkStep.Plan, WorkAction.Update, "openssl", null), (plan.Step, plan.Action, plan.Targets.Single().Id, plan.Expected));
+        Assert.Equal(plan.Id, (await AskAsync()).Order!.Id); // the answer got lost: planning again does no harm
+
+        var waiting = await AskAsync(new(plan.Id, WorkOutcome.Planned) { Changes = [Update] });
+        Assert.Equal((null, 3), (waiting.Order, waiting.WaitSeconds)); // it stays near while a person looks
+        Assert.Contains("What will change", await admin.GetStringAsync(url, Ct));
+        Assert.Contains("password is wrong", await (await ConfirmAsync(admin, url, "guess")).TextAsync());
+        Assert.Null((await AskAsync()).Order);
+
+        Assert.Equal(url, (await ConfirmAsync(admin, url)).Headers.Location?.ToString());
+        var apply = (await AskAsync()).Order!;
+        Assert.Equal((WorkStep.Apply, plan.Id, Update, false), (apply.Step, apply.Id, apply.Expected!.Single(), apply.MayRestart));
+        Assert.Equal(JobState.Running, (await LastAsync()).State);
+
+        var result = new WorkResult(apply.Id, WorkOutcome.Applied) { Changes = [Update] };
+        Assert.Null((await AskAsync(result, Software("3.0.2-1"))).Order);
+        Assert.Null((await AskAsync(result)).Order); // told twice
+        Assert.Equal(JobState.Applied, (await LastAsync()).State);
+        Assert.Contains("It was done", await admin.GetStringAsync(url, Ct));
+        Assert.Contains("None that the machine knows of", await admin.GetStringAsync(Page, Ct));
+        Assert.Equal(["software.confirmed", "software.applied"], await QueryAsync(db => db.Audit.Where(a => a.Action.StartsWith("software.")).OrderBy(a => a.Id).Select(a => a.Action).ToListAsync(Ct)));
+        Assert.Equal(["Updated: openssl to 3.0.2-1"], await QueryAsync(db => db.Events.Where(e => e.Kind == EventKind.Software).Select(e => e.Text).ToListAsync(Ct)));
+    }
+
+    [Fact]
+    public async Task Only_an_admin_with_two_factor_can_allow_and_change()
+    {
+        await SetUpAsync(allowed: false);
+        var admin = await AdminAsync();
+        foreach (var url in new[] { "/software", Page, "/software/vulnerabilities" })
+            Assert.Equal("/access-denied", (await (await _app.SignedInAsync(Role.Viewer)).GetAsync(url, Ct)).Headers.Location?.AbsolutePath);
+
+        // Not allowed for the machine: no buttons, and no way around them.
+        Assert.DoesNotContain("handler=UpdateAll", await admin.GetStringAsync(Page, Ct));
+        Assert.Contains("not turned on", await (await admin.SubmitAsync(Page, [], "?handler=UpdateAll")).TextAsync());
+        var password = new Dictionary<string, string> { ["password"] = NexusApp.Password };
+        Assert.Contains("two-factor", await (await (await _app.SignedInAsync(Role.Admin)).SubmitAsync(Page, password, "?handler=AllowChanges")).TextAsync());
+        Assert.Contains("password is wrong", await (await admin.SubmitAsync(Page, new() { ["password"] = "guess" }, "?handler=AllowChanges")).TextAsync());
+        var @operator = await _app.SignedInAsync(Role.Operator);
+        foreach (var handler in new[] { "AllowChanges", "StopChanges", "Update", "UpdateAll", "UpdateSecurity", "Install", "Remove", "Restart" })
+            Assert.Equal((handler, "/access-denied"), (handler, (await @operator.SubmitAsync(Page, password, $"?handler={handler}")).Headers.Location?.AbsolutePath));
+        Assert.False(await QueryAsync(db => db.Sources.AnyAsync(s => s.ChangesEnabled, Ct)));
+        await admin.SubmitAsync(Page, password, "?handler=AllowChanges");
+
+        Assert.Contains("two-factor", await (await (await _app.SignedInAsync(Role.Admin)).SubmitAsync(Page, [], "?handler=UpdateAll")).TextAsync());
+        var job = await StartAsync(admin, Page, "UpdateAll");
+        await AskAsync(new((await AskAsync()).Order!.Id, WorkOutcome.Planned) { Changes = [Update] });
+        Assert.Equal("/access-denied", (await ConfirmAsync(@operator, job)).Headers.Location?.AbsolutePath);
+        Assert.Contains("made this preview", await (await ConfirmAsync(await AdminAsync(), job)).TextAsync());
+
+        // Turned off after it was confirmed: the machine gets nothing.
+        await ConfirmAsync(admin, job);
+        await admin.SubmitAsync(Page, [], "?handler=StopChanges");
+        Assert.Null((await AskAsync()).Order);
+        foreach (var wrong in new[] { null, "guess" })
+            Assert.Equal(HttpStatusCode.Unauthorized, (await SendAsync(wrong, new("1.0", DateTimeOffset.Now, null))).StatusCode);
+    }
+
+    [Fact]
+    public async Task What_is_asked_for_is_checked_and_what_goes_wrong_is_said()
+    {
+        await SetUpAsync();
+        var admin = await AdminAsync();
+        foreach (var name in new[] { "-y", "a b", "$(id)", "x;id", "openssl" })
+            Assert.Null((await admin.SubmitAsync(Page, new() { ["name"] = name }, "?handler=Install")).Headers.Location);
+        Assert.Null((await admin.SubmitAsync(Page, new() { ["targets"] = "Package|unknown" }, "?handler=Remove")).Headers.Location);
+        Assert.Contains("Choose something", await (await admin.SubmitAsync(Page, [], "?handler=Update")).TextAsync());
+
+        // The machine refuses.
+        var url = await StartAsync(admin, Page, "Install", new() { ["name"] = "htop" });
+        await AskAsync(new((await AskAsync()).Order!.Id, WorkOutcome.Refused) { Message = "No source of this machine has htop." });
+        Assert.Contains("No source of this machine has htop", await admin.GetStringAsync(url, Ct));
+
+        // It never got the order, and says so by asking for the next one.
+        async Task<WorkOrder> RunningAsync()
+        {
+            url = await StartAsync(admin, Page, "UpdateAll");
+            await AskAsync(new((await AskAsync()).Order!.Id, WorkOutcome.Planned) { Changes = [Update] });
+            await ConfirmAsync(admin, url);
+            return (await AskAsync()).Order!;
+        }
+        await RunningAsync();
+        Assert.Contains("going on there already", await (await admin.SubmitAsync(Page, [], "?handler=UpdateAll")).TextAsync());
+        Assert.Null((await AskAsync()).Order);
+        Assert.Equal((JobState.Failed, true), ((await LastAsync()).State, (await LastAsync()).Message!.Contains("never arrived")));
+
+        // A power cut halfway. Nobody knows, and it is not repeated.
+        await AskAsync(new((await RunningAsync()).Id, WorkOutcome.Unknown) { Message = "The machine stopped halfway." });
+        Assert.Equal(JobState.Unknown, (await LastAsync()).State);
+        Assert.Null((await AskAsync()).Order);
+        await using var scope = _app.Services.CreateAsyncScope();
+        Assert.Contains(await scope.ServiceProvider.GetRequiredService<FindProblems>().LookAsync(DateTimeOffset.UtcNow, Ct), p => p.Kind == AlertKind.Software);
+
+        // Confirmed, but the machine came too late.
+        url = await StartAsync(admin, Page, "UpdateAll");
+        await AskAsync(new((await AskAsync()).Order!.Id, WorkOutcome.Planned) { Changes = [Update] });
+        await ConfirmAsync(admin, url);
+        await QueryAsync(db => db.SoftwareJobs.Where(j => j.State == JobState.Confirmed).ExecuteUpdateAsync(j => j.SetProperty(x => x.Until, DateTimeOffset.UtcNow.AddMinutes(-1)), Ct));
+        Assert.Null((await AskAsync()).Order);
+        Assert.Equal(JobState.Failed, (await LastAsync()).State);
+    }
+
+    [Fact]
+    public async Task What_nexus_runs_on_is_never_restarted()
+    {
+        await SetUpAsync(runsNexus: true);
+        var admin = await AdminAsync();
+        Assert.Contains("is protected", await (await admin.SubmitAsync(Page, [], "?handler=Restart")).TextAsync());
+        Assert.Contains("is protected", await (await admin.SubmitAsync(Page, new() { ["mayRestart"] = "true" }, "?handler=UpdateAll")).TextAsync());
+        Assert.Equal(0, await QueryAsync(db => db.SoftwareJobs.CountAsync(Ct)));
+        var url = await StartAsync(admin, Page, "UpdateAll");
+        Assert.Contains("Nexus runs there", await admin.GetStringAsync(url, Ct));
+
+        // Not by a rule either.
+        await QueryAsync(db => db.SoftwareJobs.ExecuteDeleteAsync(Ct));
+        await QueryAsync(db => { db.UpdateRules.Add(new() { Name = "always", Machines = [_source.Id], Days = [.. EditRuleModel.Week], StartsAt = new(0, 0), Hours = 12, MayRestart = true, ConfirmedBy = "me", ConfirmedAt = DateTimeOffset.UtcNow }); return db.SaveChangesAsync(Ct); });
+        var order = (await AskAsync(at: At(1))).Order!;
+        Assert.False(order.MayRestart);
+        Assert.Contains("doesn't restart by itself", string.Join(" ", (await LastAsync()).Notes));
+    }
+
+    /// <summary>This very moment, with an offset that puts it in this hour of the day, so that tests don't depend on the time of day.</summary>
+    private static DateTimeOffset At(int hour)
+    {
+        var now = DateTimeOffset.UtcNow;
+        var offset = hour - now.Hour;
+        return now.ToOffset(TimeSpan.FromHours(offset < -12 ? offset + 24 : offset > 12 ? offset - 24 : offset));
+    }
+
+    [Fact]
+    public async Task A_rule_works_once_in_its_window_after_it_was_confirmed()
+    {
+        await SetUpAsync();
+        var admin = await AdminAsync("rules");
+        var response = await admin.SubmitAsync("/software/rules/new", new()
+        {
+            ["Input.Name"] = "At night", ["Input.SecurityOnly"] = "true", ["Input.StartsAt"] = "00:30", ["Input.Hours"] = "2", ["Input.MayRestart"] = "true", ["Input.Machines"] = _source.Id.ToString(),
+            ["Input.Days[0]"] = "Monday", ["Input.Days[1]"] = "Tuesday", ["Input.Days[2]"] = "Wednesday", ["Input.Days[3]"] = "Thursday", ["Input.Days[4]"] = "Friday", ["Input.Days[5]"] = "Saturday", ["Input.Days[6]"] = "Sunday",
+        });
+        var url = response.Headers.Location?.ToString();
+        Assert.True(url is not null, await response.TextAsync());
+        Assert.Null((await AskAsync(at: At(1))).Order); // saved is not confirmed
+
+        var password = new Dictionary<string, string> { ["password"] = NexusApp.Password };
+        Assert.Equal("/access-denied", (await (await _app.SignedInAsync(Role.Operator)).SubmitAsync(url!, password, "?handler=TurnOn")).Headers.Location?.AbsolutePath);
+        Assert.Contains("two-factor", await (await (await _app.SignedInAsync(Role.Admin)).SubmitAsync(url!, password, "?handler=TurnOn")).TextAsync());
+        Assert.Contains("password is wrong", await (await admin.SubmitAsync(url!, new() { ["password"] = "guess" }, "?handler=TurnOn")).TextAsync());
+        await admin.SubmitAsync(url!, password, "?handler=TurnOn");
+
+        Assert.Null((await AskAsync(at: At(4))).Order); // outside of it
+        Assert.Null((await AskAsync(at: At(1).AddHours(3))).Order); // a clock that is wrong
+        var order = (await AskAsync(at: At(1))).Order!;
+        Assert.Equal((WorkStep.Apply, WorkAction.UpdateAll, true, true, null), (order.Step, order.Action, order.SecurityOnly, order.MayRestart, order.Expected));
+        Assert.InRange(order.Until!.Value - DateTimeOffset.UtcNow, TimeSpan.Zero, TimeSpan.FromHours(2));
+        Assert.Null((await AskAsync(new(order.Id, WorkOutcome.Refused) { Message = "It would remove x." }, at: At(1))).Order); // once
+        Assert.StartsWith("rules, with the rule At night", (await LastAsync()).By);
+        await using var scope = _app.Services.CreateAsyncScope();
+        Assert.Contains(await scope.ServiceProvider.GetRequiredService<FindProblems>().LookAsync(DateTimeOffset.UtcNow, Ct), p => p.Kind == AlertKind.Software);
+        Assert.Contains("At night", await admin.GetStringAsync("/software/rules", Ct));
+
+        // Any change to it turns it off.
+        await admin.SubmitAsync(url + "/edit", new() { ["Input.Name"] = "At night", ["Input.SecurityOnly"] = "false", ["Input.StartsAt"] = "00:30", ["Input.Hours"] = "2", ["Input.Machines"] = _source.Id.ToString(), ["Input.Days"] = "Monday" });
+        Assert.Null(await QueryAsync(db => db.UpdateRules.Select(r => r.ConfirmedAt).SingleAsync(Ct)));
+    }
+
+    [Fact]
+    public void A_window_can_go_past_midnight()
+    {
+        var rule = new UpdateRule { Days = [DayOfWeek.Friday], StartsAt = new(23, 0), Hours = 3 };
+        DateTimeOffset On(int day, int hour) => new(2026, 1, day, hour, 0, 0, TimeSpan.FromHours(1)); // the 2nd is a Friday
+        Assert.Equal(On(2, 23).ToUniversalTime(), rule.WindowAt(On(2, 23)));
+        Assert.Equal(On(2, 23).ToUniversalTime(), rule.WindowAt(On(3, 1)));
+        Assert.Null(rule.WindowAt(On(3, 2)));
+        Assert.Null(rule.WindowAt(On(3, 23)));
+        Assert.Null(rule.WindowAt(On(2, 1)));
+    }
+
+    [Fact]
+    public async Task Vulnerabilities_are_found_and_go_with_the_update()
+    {
+        await SetUpAsync();
+        await QueryAsync(db =>
+        {
+            db.VulnerabilityFeeds.AddRange(new VulnerabilityFeed { Name = VulnerabilityFeed.Exploited, Items = ["CVE-2026-0001"], ReadAt = DateTimeOffset.UtcNow }, new VulnerabilityFeed { Name = "debian:bookworm", ReadAt = DateTimeOffset.UtcNow });
+            db.KnownVulnerabilities.AddRange(new KnownVulnerability { Feed = "debian:bookworm", Package = "openssl", Cve = "CVE-2026-0001", Fixed = "3.0.2-1", Severity = Severity.High, Summary = "<i>bad</i>" },
+                new KnownVulnerability { Feed = "debian:bookworm", Package = "bash", Cve = "CVE-2026-0002" }, new KnownVulnerability { Feed = "debian:trixie", Package = "bash", Cve = "CVE-2026-0003" });
+            return db.SaveChangesAsync(Ct);
+        });
+        var before = Software();
+        before.Items.Add(new("new", "new", SoftwareForm.Package) { Version = "1" });
+        await AskAsync(software: before);
+        var browser = await _app.SignedInAsync(Role.Operator);
+        var html = await browser.GetStringAsync("/software/vulnerabilities", Ct);
+        Assert.Contains("CVE-2026-0001", html);
+        Assert.Contains("Used in attacks", html);
+        Assert.Contains("&lt;i&gt;bad", html);
+        Assert.DoesNotContain("CVE-2026-0002", html);
+        html = await browser.GetStringAsync($"/software/vulnerabilities?all=true&machine={_source.Id}", Ct);
+        Assert.Contains("CVE-2026-0002", html);
+        Assert.DoesNotContain("CVE-2026-0003", html);
+        Assert.Contains("1 used in attacks", await browser.GetStringAsync("/software?q=OPENSSL", Ct));
+        async Task<bool> AlertsAsync()
+        {
+            await using var scope = _app.Services.CreateAsyncScope();
+            return (await scope.ServiceProvider.GetRequiredService<FindProblems>().LookAsync(DateTimeOffset.UtcNow, Ct)).Exists(p => p.Kind == AlertKind.Vulnerability);
+        }
+        Assert.True(await AlertsAsync());
+        await AskAsync(software: Software("3.0.2-1"));
+        Assert.DoesNotContain("CVE-2026-0001", await browser.GetStringAsync("/software/vulnerabilities", Ct));
+        Assert.False(await AlertsAsync());
+    }
+
+    [Fact]
+    public void Only_pages_and_the_worker_reach_what_changes_software()
+    {
+        const BindingFlags all = BindingFlags.Instance | BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.DeclaredOnly;
+        var holders = typeof(SoftwareChanger).Assembly.GetTypes().Where(t => t != typeof(SoftwareChanger) && (t.GetConstructors(all).SelectMany(c => c.GetParameters()).Concat(t.GetMethods(all).SelectMany(m => m.GetParameters())).Any(p => p.ParameterType == typeof(SoftwareChanger))))
+            .Select(t => t.DeclaringType ?? t).Distinct();
+        Assert.All(holders, t => Assert.True(t.IsAssignableTo(typeof(PageModel)) || t == typeof(Features.Agents.WorkForAgent), t.Name));
+    }
+}

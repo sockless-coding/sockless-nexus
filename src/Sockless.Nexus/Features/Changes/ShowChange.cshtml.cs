@@ -12,7 +12,7 @@ namespace Sockless.Nexus.Features.Changes;
 
 /// <summary>A preview, or what became of it. Everyone may look; the handlers that change something check for more.</summary>
 [Authorize(Capabilities.View)]
-public sealed class ShowChangeModel(NexusDbContext db, DeviceChanger changer, UserManager<NexusUser> users, SignInManager<NexusUser> signIn) : PageModel
+public sealed class ShowChangeModel(NexusDbContext db, DeviceChanger changer, SignInManager<NexusUser> signIn) : PageModel
 {
     private static readonly TimeSpan Wait = TimeSpan.FromSeconds(10);
 
@@ -29,7 +29,7 @@ public sealed class ShowChangeModel(NexusDbContext db, DeviceChanger changer, Us
             return Forbid();
         if (!await LoadAsync(ct))
             return NotFound();
-        if (Change.Request.IsRisky && await WrongPasswordAsync(password) is { } wrong)
+        if (Change.Request.IsRisky && await this.WrongPasswordAsync(signIn, password) is { } wrong)
             return Problem(wrong);
         try
         {
@@ -67,15 +67,6 @@ public sealed class ShowChangeModel(NexusDbContext db, DeviceChanger changer, Us
     {
         ModelState.AddModelError("", message);
         return Page();
-    }
-
-    /// <summary>Counts like a failed sign-in, so this page can't be used to guess the password.</summary>
-    private async Task<string?> WrongPasswordAsync(string? password)
-    {
-        if (await users.GetUserAsync(User) is not { } user)
-            return "Sign in again.";
-        var result = await signIn.CheckPasswordSignInAsync(user, password ?? "", lockoutOnFailure: true);
-        return result.Succeeded ? null : result.IsLockedOut ? "Too many wrong passwords. Try again in 15 minutes." : "The password is wrong.";
     }
 
     private async Task<bool> LoadAsync(CancellationToken ct)

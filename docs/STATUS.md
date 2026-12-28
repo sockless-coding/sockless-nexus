@@ -25,6 +25,7 @@ Last updated: 2026-12-28. Read this first when picking the work up again, and up
 - Phase 14: networks and VLANs filled in by the sources, address plans, reserved addresses, and DHCP pools of pfSense
 - Added to phase 4 after the first trial: the devices behind the ports of a Juniper switch
 - Release 2026.12.4, the first with a signed agent. It has updates of agents, SNMP for UniFi and other switches, TP-Link Easy Smart, address plans, exposures and the devices behind Juniper ports in it
+- Phase 15: software on machines with an agent: inventory, install, update, remove, updates of Windows, rules that update at night, and known vulnerabilities. Not released yet
 - Phase 13, except for the trial: the first release (2026.12.1), release workflow, backup and restore, README with setup per vendor, and a security review
 
 The security review looked at role checks, secrets, certificates and host keys, commands and scripts, what agents and devices send, uploads, CSV, logs, the containers and known problems in packages. It found one thing: on Windows, any local user could prepare the folder for the agent's credential and read it later. It is in Program Files now.
@@ -35,6 +36,7 @@ The security review looked at role checks, secrets, certificates and host keys, 
 2. OPNsense, and the template for Nexus in Port. Later perhaps the port forwards of pfSense under Exposures
 3. Update Gate (2026.12.6), Port (2026.12.4) and Nexus (2026.12.4) where they run, and add Gate and Port as sources. That also tries Exposures for the first time
 4. The release after 2026.12.4 is the first one that agents can update themselves to. Watch one agent do it
+5. Software on a throwaway Windows machine, before allowing changes on a real one. Then a Debian VM with a snapshot
 
 ## Not proven yet
 
@@ -53,10 +55,16 @@ The security review looked at role checks, secrets, certificates and host keys, 
 - Gate and Port: read from fakes, and once from answers that the real code of both wrote in its tests. Not from a running one
 - Agent: it never ran on a physical server. The Windows service is only installed in the CI, against a stand-in for Nexus
 - Updates of agents: tried on systemd in a container with made-up releases, not yet with a real one. On Windows only the CI does it. Agents of 2026.12.3 and older need one last update by hand
+- Software on Linux: installing, removing and 35 updates at once worked on Debian 12 with systemd in a container, with the real agent. Never on Ubuntu, on Proxmox or on a real machine. Restarting was never tried
+- Software on Windows: reading updates and the list of winget was tried. Installing an update, winget as SYSTEM, and restarting were not. The CI only checks that the worker runs and asks
+- Update rules: only in the tests, not through a night on a machine
+- Vulnerabilities: the real lists were read, and Debian was compared with a real machine. Ubuntu and Windows only in the tests
 - OPNsense: the path for Kea leases, and whether its API can undo a change by itself
 
 ## Things that are easy to get wrong
 
+- The worker of the agent runs from the installed program. On Windows that file can then be renamed, but not written to.
+- Nexus gives an order to apply once. Anything that asks for work with the credential of an agent, such as a second worker, makes it look lost.
 - A collector has to put everything it could not read in `Snapshot.Problems`. Otherwise the run counts as complete, and what was not read looks deleted.
 - What an agent reports is input from a stranger. Clean it in `ReportFromAgent.Understand`, and keep it out of anything that decides about protected paths.
 - The web page of a TP-Link answers 200 to everything, also when signed out. Whether a page is the right one only shows from the values in it.

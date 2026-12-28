@@ -17,7 +17,7 @@
         <dt>Manufacturer</dt><dd>@(device.Manufacturer ?? "–")</dd>
         <dt>Model</dt><dd>@(device.Model ?? "–")</dd>
         <dt>Serial number</dt><dd class="mono">@(device.SerialNumber ?? "–")</dd>
-        <dt>Software</dt><dd>@(device.Software ?? "–")</dd>
+        <dt>Software</dt><dd>@(device.Software ?? "–") @if (Model.SoftwareOf is { } agent) { <a href="/software/machines/@agent">What is installed</a> }</dd>
         <dt>Location</dt><dd>@(Model.LocationPath ?? "–")</dd>
         @if (Model.Parent is { } parent) { <dt>Runs on</dt><dd><a href="/devices/@parent.Id">@parent.Name</a></dd> }
         @if (device.Owner is not null) { <dt>Owner</dt><dd>@device.Owner</dd> }

@@ -39,6 +39,7 @@
             <a href="/locations" aria-current="@Current("Locations")"><svg class="icon" aria-hidden="true"><use href="/icons.svg#map-pin"/></svg>Locations</a>
             @if (User.Can(Capabilities.RunCollections))
             {
+                <a href="/software" aria-current="@Current("Software")"><svg class="icon" aria-hidden="true"><use href="/icons.svg#archive-box"/></svg>Software</a>
                 <a href="/review" aria-current="@Current("Review")"><svg class="icon" aria-hidden="true"><use href="/icons.svg#question-mark-circle"/></svg>Review</a>
                 <a href="/sources" aria-current="@Current("Sources")"><svg class="icon" aria-hidden="true"><use href="/icons.svg#arrow-path"/></svg>Sources</a>
                 <a href="/agents" aria-current="@Current("Agents")"><svg class="icon" aria-hidden="true"><use href="/icons.svg#signal"/></svg>Agents</a>

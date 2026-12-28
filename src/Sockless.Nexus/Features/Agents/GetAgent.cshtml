@@ -13,6 +13,7 @@
         <dt>System</dt><dd class="mono">@agent.System</dd>
         <dt>Version</dt><dd class="mono">@agent.Version @if (Model.State.IsOld) { <span class="badge warning">Nexus is @Model.State.Nexus.Text</span> }</dd>
         <dt>Updates</dt><dd>@if (agent.UpdateAskedAt is { } asked) { @(agent.AutoUpdate ? "By itself, to the version of Nexus. Last asked " : "Off. Last asked ")<span class="mono">@Labels.Time(asked)</span> } else { @("By hand: it has no updater that asked yet") }</dd>
+        <dt>Software</dt><dd><a href="/software/machines/@source.Id">What is installed</a>@(source.ChangesEnabled ? ". Admins can change it from Nexus" : ". Nexus only reads it")</dd>
         @if (Model.State.IsOld && agent.UpdateProblem is { } problem) { <dt>Last update</dt><dd><span class="badge danger">Failed</span> @problem</dd> }
     </dl>
 </section>

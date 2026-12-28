@@ -62,4 +62,6 @@ internal sealed record Identity(string? SerialNumber, string? SystemId);
 [JsonSerializable(typeof(AgentConfig))]
 [JsonSerializable(typeof(Identity))]
 [JsonSerializable(typeof(FailedUpdate))]
+[JsonSerializable(typeof(FoundOnWindows))]
+[JsonSerializable(typeof(UpdateAnswer))]
 internal sealed partial class AgentJson : JsonSerializerContext;

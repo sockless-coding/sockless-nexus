@@ -1,0 +1,2 @@
+@model JobState
+<span class="badge @(Model switch { JobState.Applied => "success", JobState.Partial or JobState.Unknown => "warning", JobState.Failed => "danger", JobState.Asked or JobState.Confirmed or JobState.Running => "info", _ => "" })">@(Model switch { JobState.Asked => "Preparing", JobState.Planned => "Preview", JobState.Confirmed => "Waiting for the machine", JobState.Partial => "Partly done", JobState.Unknown => "Outcome unknown", _ => Model.Label() })</span>

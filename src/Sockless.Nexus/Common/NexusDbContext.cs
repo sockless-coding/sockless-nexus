@@ -40,6 +40,14 @@ public sealed class NexusDbContext(DbContextOptions<NexusDbContext> options) : I
     public DbSet<ApiToken> ApiTokens => Set<ApiToken>();
     public DbSet<Distinction> Distinctions => Set<Distinction>();
 
+    public DbSet<MachineSoftware> Machines => Set<MachineSoftware>();
+    public DbSet<SoftwareItem> Software => Set<SoftwareItem>();
+    public DbSet<SoftwareJob> SoftwareJobs => Set<SoftwareJob>();
+    public DbSet<UpdateRule> UpdateRules => Set<UpdateRule>();
+    public DbSet<VulnerabilityFeed> VulnerabilityFeeds => Set<VulnerabilityFeed>();
+    public DbSet<KnownVulnerability> KnownVulnerabilities => Set<KnownVulnerability>();
+    public DbSet<Finding> Findings => Set<Finding>();
+
     protected override void OnModelCreating(ModelBuilder builder)
     {
         base.OnModelCreating(builder);
@@ -233,6 +241,51 @@ public sealed class NexusDbContext(DbContextOptions<NexusDbContext> options) : I
             e.Property(s => s.WebhookFormat).HasConversion<string>();
             e.Property(s => s.MailSecurity).HasConversion<string>();
             e.PrimitiveCollection(s => s.Muted).ElementType().HasConversion<string>();
+        });
+        builder.Entity<MachineSoftware>(e =>
+        {
+            e.HasKey(m => m.SourceId);
+            e.HasOne<Source>().WithOne().HasForeignKey<MachineSoftware>(m => m.SourceId).OnDelete(DeleteBehavior.Cascade);
+        });
+        builder.Entity<SoftwareItem>(e =>
+        {
+            e.Property(i => i.Form).HasConversion<string>();
+            e.HasIndex(i => new { i.SourceId, i.Form, i.ItemId }).IsUnique();
+            e.HasOne<Source>().WithMany().HasForeignKey(i => i.SourceId).OnDelete(DeleteBehavior.Cascade);
+        });
+        builder.Entity<SoftwareJob>(e =>
+        {
+            e.Property(j => j.Id).ValueGeneratedNever();
+            e.Property(j => j.Action).HasConversion<string>();
+            e.Property(j => j.State).HasConversion<string>();
+            Json(e.Property(j => j.Targets));
+            Json(e.Property(j => j.Changes));
+            Json(e.Property(j => j.Notes));
+            e.HasIndex(j => new { j.SourceId, j.AskedAt });
+            e.HasIndex(j => j.State);
+            // A rule runs once in each window, whatever happens at the same moment.
+            e.HasIndex(j => new { j.SourceId, j.RuleId, j.WindowStart }).IsUnique();
+            // The history stays when the agent, device or rule is gone.
+            e.HasOne<Source>().WithMany().HasForeignKey(j => j.SourceId).OnDelete(DeleteBehavior.SetNull);
+            e.HasOne<Device>().WithMany().HasForeignKey(j => j.DeviceId).OnDelete(DeleteBehavior.SetNull);
+            e.HasOne<UpdateRule>().WithMany().HasForeignKey(j => j.RuleId).OnDelete(DeleteBehavior.SetNull);
+        });
+        builder.Entity<UpdateRule>(e =>
+        {
+            e.Property(r => r.Id).ValueGeneratedNever();
+            e.PrimitiveCollection(r => r.Days).ElementType().HasConversion<string>();
+        });
+        builder.Entity<VulnerabilityFeed>(e => e.HasKey(f => f.Name));
+        builder.Entity<KnownVulnerability>(e =>
+        {
+            e.Property(v => v.Severity).HasConversion<string>();
+            e.HasIndex(v => new { v.Feed, v.Package });
+        });
+        builder.Entity<Finding>(e =>
+        {
+            e.HasKey(f => new { f.SourceId, f.Cve, f.Package });
+            e.Property(f => f.Severity).HasConversion<string>();
+            e.HasOne<Source>().WithMany().HasForeignKey(f => f.SourceId).OnDelete(DeleteBehavior.Cascade);
         });
         builder.Entity<Location>(e =>
         {

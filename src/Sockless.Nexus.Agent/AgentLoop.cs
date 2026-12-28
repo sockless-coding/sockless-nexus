@@ -14,7 +14,7 @@ internal static class AgentLoop
             var wait = TimeSpan.FromMinutes(settings.IntervalMinutes);
             try
             {
-                var report = HostReader.Read();
+                var report = SoftwareReader.Add(HostReader.Read(), settings.SoftwareHash);
                 await Scanner.ScanAsync(settings.ScanNetworks, report, ct);
                 var before = settings;
                 var answer = await client.ReportAsync(report, config.Credential, ct);

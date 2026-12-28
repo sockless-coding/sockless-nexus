@@ -1,0 +1,103 @@
+@page "/software/machines/{id:guid}"
+@model GetMachineModel
+@using Sockless.Nexus.Features.Software
+@using Sockless.Nexus.Protocol
+@{ var (machine, source) = (Model.Machine, Model.Source); ViewData["Title"] = $"Software of {source.Name}"; ViewData["Section"] = "Software"; var canChange = Model.CanChange; var isWindows = machine?.System == "windows"; }
+<p class="breadcrumbs"><a href="/software">Software</a> / @source.Name</p>
+<div class="page-header"><div><h1>@source.Name</h1><p>@if (machine is not null) { <span class="mono">@machine.System @machine.Release</span> } @if (machine?.RestartNeeded == true) { <span class="badge warning">Restart needed</span> } <a href="/agents/@source.Id">Agent</a></p></div>
+    <div class="actions"><a class="btn" href="/software/vulnerabilities?machine=@source.Id">Vulnerabilities (@Model.Vulnerable)</a></div>
+</div>
+<partial name="/Common/Layout/_Errors.cshtml" />
+@if (Model.Open is { } open) { <p class="callout">@(open.State == JobState.Planned ? "A preview waits for a confirmation: " : "Going on now: ")<a href="/software/jobs/@open.Id">@open.Summary</a></p> }
+<section class="card">
+    <div class="card-header"><h2>Updates</h2><span class="secondary">@(machine?.CheckedAt is { } at ? "Looked for " + Labels.Time(at) : "Not known when it last looked")</span></div>
+    @if (Model.Updates.Count == 0) { <p class="secondary">None that the machine knows of.</p> }
+    @if (canChange)
+    {
+        <form method="post" class="spaced">
+            @if (Model.Updates.Count > 0)
+            {
+                <table>
+                    <thead><tr><th>Program</th><th>Now</th><th>Update</th></tr></thead>
+                    <tbody>
+                    @foreach (var (at2, item) in Model.Updates.Index())
+                    {
+                        <tr><td><div class="check"><input type="checkbox" id="update-@at2" name="targets" value="@GetMachineModel.ValueOf(item)"><label for="update-@at2">@item.Name @if (item.IsSecurity) { <span class="badge warning">Security</span> }</label></div></td><td class="mono">@(item.Version ?? "–")</td><td class="mono">@item.Available</td></tr>
+                    }
+                    </tbody>
+                </table>
+                <div class="check"><input type="checkbox" id="restart" name="mayRestart" value="true"><label for="restart">Restart when an update needs it</label></div>
+                <div class="actions">
+                    <button class="btn" type="submit" asp-page-handler="Update">Preview the chosen ones</button>
+                    <button class="btn" type="submit" asp-page-handler="UpdateSecurity">Preview security updates</button>
+                    <button class="btn" type="submit" asp-page-handler="UpdateAll">Preview all</button>
+                    <button class="btn danger" type="submit" asp-page-handler="Restart">Preview a restart</button>
+                </div>
+            }
+            else { <div class="actions"><button class="btn" type="submit" asp-page-handler="UpdateAll">Look for updates now</button><button class="btn danger" type="submit" asp-page-handler="Restart">Preview a restart</button></div> }
+        </form>
+    }
+    else if (Model.Updates.Count > 0)
+    {
+        <table>
+            <thead><tr><th>Program</th><th>Now</th><th>Update</th></tr></thead>
+            <tbody>@foreach (var item in Model.Updates) { <tr><td>@item.Name @if (item.IsSecurity) { <span class="badge warning">Security</span> }</td><td class="mono">@(item.Version ?? "–")</td><td class="mono">@item.Available</td></tr> }</tbody>
+        </table>
+    }
+</section>
+@if (canChange)
+{
+    <form method="post" class="card">
+        <h2>Install</h2>
+        <div class="field"><label for="name">@(isWindows ? "Id in winget" : "Name of the package")</label><input id="name" name="name" type="text" maxlength="128" autocomplete="off" spellcheck="false" placeholder="@(isWindows ? "Git.Git" : "htop")" required><p class="hint">@(isWindows ? "For everyone on the machine. Find the id with: winget search" : "Only from the package sources that the machine has already.")</p></div>
+        <button class="btn" type="submit" asp-page-handler="Install">Preview installing it</button>
+    </form>
+}
+<section class="card">
+    <div class="card-header"><h2>Installed</h2><span class="mono">@Model.Total</span></div>
+    <form method="get" class="filters">
+        <div class="field"><label for="q">Find</label><input id="q" name="q" type="search" value="@Model.Q" autocomplete="off" spellcheck="false" maxlength="100"></div>
+        <button class="btn" type="submit">Find</button>
+    </form>
+    <table>
+        <thead><tr><th>Program</th><th>Version</th>@if (canChange) { <th class="row-actions">Actions</th> }</tr></thead>
+        <tbody>
+        @foreach (var item in Model.Installed)
+        {
+            <tr><td>@item.Name</td><td class="mono">@item.Version</td>
+            @if (canChange) { <td class="row-actions">@if (item.IsManaged) { <form method="post" asp-page-handler="Remove"><input type="hidden" name="targets" value="@GetMachineModel.ValueOf(item)"><button class="btn danger" type="submit" aria-label="Preview removing @item.Name">Remove…</button></form> }</td> }</tr>
+        }
+        @if (Model.Installed.Count == 0) { <tr><td colspan="3">Nothing found.</td></tr> }
+        </tbody>
+    </table>
+    @if (Model.Found > Model.Installed.Count) { <p class="secondary">The first @Model.Installed.Count of @Model.Found. Search to see others.</p> }
+    @if (isWindows) { <p class="secondary">Without programs that are installed for one user only. Those without a button are not known to winget, so Nexus can't change them.</p> }
+</section>
+@if (Model.Jobs.Count > 0)
+{
+    <div class="table-card">
+        <table>
+            <thead><tr><th>Change</th><th>Result</th><th>By</th><th>When</th></tr></thead>
+            <tbody>@foreach (var job in Model.Jobs) { <tr><td><a href="/software/jobs/@job.Id">@job.Summary</a></td><td><partial name="/Features/Software/_State.cshtml" model="job.State" /></td><td>@job.By</td><td class="mono nowrap">@Labels.Time(job.AskedAt)</td></tr> }</tbody>
+        </table>
+    </div>
+}
+@if (User.Can(Capabilities.ManageSources))
+{
+    <form method="post" class="card">
+        <div class="card-header"><h2>Changes</h2><span class="badge @(source.ChangesEnabled ? "warning" : "")">@(source.ChangesEnabled ? "Allowed" : "Not allowed")</span></div>
+        @if (source.ChangesEnabled)
+        {
+            <p>Admins can install, update and remove software here, after they confirmed a preview. Update rules work here too.</p>
+            <button class="btn" type="submit" asp-page-handler="StopChanges">Stop allowing changes</button>
+        }
+        else if (!Model.HasWorker) { <p>Nexus only reads. The agent has no part that can change software: it is too old, runs in a container, or didn't ask yet. That takes a few minutes after installing.</p> }
+        else
+        {
+            <p>Nexus only reads. When you allow changes, Admins can have this machine install, update and remove software, and restart it.</p>
+            <p class="callout warning">From then on, whoever takes over Nexus can install software on this machine with all rights. It only comes from the sources that the machine has, but that is a lot. Allow it where that is worth it.</p>
+            <div class="field"><label for="password">Your password</label><input id="password" name="password" type="password" autocomplete="current-password" required></div>
+            <button class="btn" type="submit" asp-page-handler="AllowChanges">Allow changes</button>
+        }
+    </form>
+}

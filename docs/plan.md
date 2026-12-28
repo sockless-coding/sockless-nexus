@@ -79,8 +79,8 @@ These go in `AGENTS.md` too.
 7. **Secrets are encrypted, never shown again, never logged**, and only sent to the address they were entered for.
 8. **TLS verification is never switched off.** Home lab devices have self-signed certificates: show the fingerprint on first connection, let an Admin accept it, and pin it. The same goes for SSH host keys. A changed certificate or key stops all contact and raises an alert.
 9. **Every endpoint needs a signed-in user with a suitable role**, unless this document lists it as an exception. The server enforces it.
-10. **A device is only changed through `Common/DeviceChange`**, after a person has seen the preview and confirmed it. Never from a schedule, a collector, reconciliation or an agent.
-11. **Values never become part of a command.** They are checked, then passed as data (standard input, XML or JSON), not put into a shell line or script text.
+10. **A device is only changed through `Common/DeviceChange`**, after a person has seen the preview and confirmed it. Never from a schedule, a collector, reconciliation or an agent. The one exception is updates of software under a [rule that an Admin confirmed](#phase-15-software).
+11. **Values never become part of a command.** They are checked, then passed as data (standard input, XML or JSON), not put into a shell line or script text. The names of packages are checked too, and go to the package manager as arguments of their own, without a shell.
 12. **Never change what isn't understood.** An unknown firmware version, or a setting that is no longer what the preview showed, stops the change.
 
 ### Changing devices
@@ -119,9 +119,10 @@ Every change follows the same steps, whatever the vendor:
 | Power-cycle a PoE port, restart an access point | UniFi | Low to medium |
 | Start, stop, name and tag a VM | Proxmox | Medium |
 | Turn a port on or off, VLANs of a port | Juniper | High |
+| Install, update and remove software, install updates of the system, restart | Machines with an agent | High. No undo |
 | New VLAN across firewall and switches | All of them together | High. Several devices can't change as one, so this is a guided list of single changes. What has to be done by hand on the TP-Link is a step in it |
 
-**Left out for now:** firewall rules, NAT, VPN and routing, firmware updates, and passwords on devices. The firewall's own UI does these better, and a mistake there is the most expensive.
+**Left out for now:** firewall rules, NAT, VPN and routing, firmware updates of network devices, and passwords on devices. The firewall's own UI does these better, and a mistake there is the most expensive.
 
 ### Identity: which records are the same device
 
@@ -154,6 +155,10 @@ This is the hardest part of the project, so it is built and tested before the se
 | `CollectionRun` | Start, end, outcome (complete, partial, failed), counts, error |
 | `Event` | Something seen to happen to a device: appeared, missing, moved port, new address, new firmware |
 | `DeviceChange` | A change made by Nexus: who, what, preview, before and after, outcome (applied, undone, failed, unknown) |
+| `Machine`, `SoftwareItem` | The system of a machine with an agent, and what is installed on it, with the update that is waiting |
+| `SoftwareJob` | One change of software: what was asked, the preview by the machine, who confirmed, outcome |
+| `UpdateRule` | Which machines install updates by themselves, which updates and when |
+| `KnownVulnerability`, `Finding` | What the public lists say, and what of that is installed where |
 | `ProtectedPath` | An interface, port or VLAN that changes must not touch, worked out or entered |
 | `Location` | Tree: site → building → floor → room |
 | `Rack`, `RackItem` | Height in U, numbering direction; an item has start U, height, face, depth, and a device or a label ("shelf", "blank") |
@@ -199,6 +204,8 @@ dev/                     run script, fake vendor APIs, sample data
 | Run a collection now | no | yes | yes |
 | Set up sources and their secrets, enrol agents | no | no | yes |
 | Change settings on a device | no | no | yes |
+| See installed software and its vulnerabilities | no | yes | yes |
+| Install, update and remove software, confirm update rules | no | no | yes |
 | Turn changes on for a source, edit protected paths | no | no | yes |
 | Users, settings, alerts, audit log | no | no | yes |
 
@@ -215,7 +222,9 @@ Nexus holds credentials that can **change** the firewall, the switches and the h
 - SSH uses keys, not passwords, where the device supports it. Nexus makes the key pair and shows only the public half.
 - **pfSense is the exception to least access:** over SSH, reading the configuration and changing it most likely both need root, also with a dedicated account. See the notes under the sources.
 - Data Protection keys live in a volume of their own. Backups need both that and the database.
-- Agents: an enrolment token works once and for a short time. It is exchanged for a credential that is unique to the agent, stored hashed on the server, and can be revoked. An agent can only report; it takes no commands, except which version of itself to install. What it reports is untrusted input, with size limits.
+- Agents: an enrolment token works once and for a short time. It is exchanged for a credential that is unique to the agent, stored hashed on the server, and can be revoked. What it reports is untrusted input, with size limits. It takes no commands, except which version of itself to install, and the typed orders for software below.
+- **Software: whoever takes over Nexus can change software on every machine with an agent.** That was decided on purpose: an Admin allows it per machine in Nexus, not on the machine itself. So whoever controls Nexus or its database can allow it too. Only package sources that the machine already has can be used, but that is enough to do harm. The agent has no switch of its own against it yet.
+- The lists of vulnerabilities are downloaded and compared here. Their servers learn which distributions and releases are in use, but not which software.
 - Uploaded floor plans: PNG, JPEG and WebP only, decoded and written again on upload. No SVG, because it can carry script.
 - Strict CSP (`'self'` only), as in the siblings.
 
@@ -514,7 +523,7 @@ The agent runs with as little privilege as it can. Reading serial numbers on Lin
 - In a container, the kernel shows the serial number and disks of the machine below. The agent leaves them out there, or Nexus would take the container for its host.
 - The scan asks for the MAC address of each address, and tries no ports. The Admin picks from the networks the agent says it is in, and the agent refuses any other. At most 1024 addresses for each network.
 - **Updates:** Nexus decides the version, which is always its own, so agents wait until Nexus is updated. The agent has no rights to replace itself, so a timer (systemd) or scheduled task (Windows) runs `update` every hour as root or SYSTEM.
-- The files come from GitHub, or through Nexus when that fails. Nexus is not trusted with them: they are signed by the release workflow, together with the version, and the updater refuses anything else and anything older. So whoever takes over Nexus can't run code on the machines. The key is in [releasing.md](releasing.md).
+- The files come from GitHub, or through Nexus when that fails. Nexus is not trusted with them: they are signed by the release workflow, together with the version, and the updater refuses anything else and anything older. So whoever takes over Nexus can't put another program in the place of the agent. Since phase 15 it can order software, though: see [Security](#security). The key is in [releasing.md](releasing.md).
 - A version that doesn't run for 20 seconds is taken back, and not tried again for a day. Containers don't update themselves: that would need the Docker socket.
 - **Not tried:** installing the Windows service, and a physical Linux server. Reading on Windows was tried, and needs no admin rights.
 - There is nothing to download until the first release (phase 13). Until then, build it: `docker build -f deploy/Dockerfile.agent --target binary --output . .`
@@ -598,6 +607,31 @@ Something installable is useful much earlier: the release workflow can be moved 
 - Networks that an agent reports are not used: they would decide about protected paths, and an agent can say anything.
 - Reserving only writes it down in Nexus. A reservation in the DHCP server is still a change on the firewall, from the page of a device.
 
+### Phase 15: Software
+
+- [x] Inventory of installed software, with waiting updates: Debian, Ubuntu and Proxmox (apt), and Windows (Windows Update and winget)
+- [x] Install, update and remove a program, install all or only security updates, and restart, with a preview from the machine itself
+- [x] Rules: which machines install updates by themselves, which updates, on which days and hours, and whether they may restart
+- [x] Known vulnerabilities (CVE) of what is installed, with those used in attacks first, and alerts
+- [ ] A trial on a throwaway Windows machine: installing updates, and winget as SYSTEM
+- [ ] Other systems: dnf, and what else turns out to be needed
+
+**Done when:** a Debian and a Windows machine install their security updates at night by a rule, and the list of vulnerabilities gets shorter by it.
+
+**Status: built. Tried from start to end on Debian 12 with systemd in a container. On Windows, only reading was tried.** Notes:
+
+- **The agent that reports still has no rights.** Changing is done by a second part, `sockless-nexus-agent work`, as root or SYSTEM. A timer starts it every minute (every two on Windows). It asks `POST /api/agents/work` whether there is an order, and mostly ends at once.
+- **An order is typed**, never a command: plan or apply, one of a few actions, and names that both sides check.
+- **The machine makes the preview**, because only it knows what a package drags along. Before it applies, it works it out again, and stops when that differs from what was confirmed.
+- **An order is given once.** When it got lost, or the machine stopped halfway, Nexus says "failed" or "unknown" and never repeats it.
+- **There is no undo.** The pages say so.
+- **Rules:** an Admin confirms the rule with a password, and again after every change to it. It starts once per window, by the clock of the machine. An update that would remove something is refused, and gives an alert.
+- **Protected paths:** a machine that Nexus or an Admin needs is never restarted. Updating it is allowed, with a warning in the preview, for a machine that never gets updates is worse.
+- **Vulnerabilities** come from the security tracker of Debian, the OVAL files of Ubuntu, the monthly documents of Microsoft, and the list of CISA of what is used in attacks. Versions are compared by the rules of Debian, or by the build of Windows.
+- **Not covered:** applications on Windows, because no list names them the way winget does; packages from other sources, such as those of Proxmox itself; and what runs in containers. Ubuntu only lists what has an update, and Debian gives most no severity.
+- Not OSV: its files for each release of Debian and Ubuntu were out of date, and the complete ones are too large.
+- A container image of the agent only reports. It has no part that changes software.
+
 ## Design guideline work
 
 The guidelines cover the shell, tables, forms, badges and charts. They say nothing about **rack elevations, port layouts, topology drawings, floor map pins or change previews**. As the guideline asks, these are added there first instead of being invented here: a minor release of the theme, under `components.md` or as a sub-document. To settle:
@@ -624,6 +658,7 @@ The guidelines cover the shell, tables, forms, badges and charts. They say nothi
 | Vendor APIs change between versions | Each client on its own, fixtures per version, version shown at the source |
 | A change cuts off the network | Protected paths, undo by the device itself, risky changes last, firewall rules left out |
 | Nexus is taken over, and with it the network | See Security. Changes are off per source by default, and need two-factor sign-in |
+| An update breaks a machine | Preview, no removals by a rule, no restart unless allowed, never on the machine of Nexus. There is no undo, so have backups |
 | A pfSense update breaks the scripts | Tested versions only for changes, a check at every connection, clear alert |
 | Older switches get no fixes and only know old SSH algorithms | Separate management VLAN, old algorithms allowed for that source only |
 | Devices without any interface to read | Enter by hand; an inventory by hand comes first for that reason |
@@ -643,6 +678,10 @@ This repository is public. Answers that describe a real installation, such as mo
 
 On 2026-12-28:
 
+- Agents may install, update and remove software. An Admin allows it per machine in Nexus, not on the machine.
+- Updates may run on a schedule, when an Admin confirmed the rule once.
+- Vulnerabilities are compared in Nexus with downloaded lists. No service learns what is installed.
+- Software: Debian, Ubuntu, Proxmox and Windows first.
 - Agents update themselves. Nexus decides the version, never newer than itself, and passes the files on to agents that can't reach GitHub.
 
 On 2026-12-27:

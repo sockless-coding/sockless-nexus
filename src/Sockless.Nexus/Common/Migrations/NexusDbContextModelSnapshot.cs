@@ -19,7 +19,7 @@ partial class NexusDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261228140537_Exposures";
+    public override string LastMigrationId => "20261228184615_Software";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -176,6 +176,9 @@ partial class NexusDbContextModelSnapshot : ModelSnapshot
                 b.Property<string>("Version")
                     .IsRequired()
                     .HasColumnType("text");
+
+                b.Property<DateTimeOffset?>("WorkAskedAt")
+                    .HasColumnType("timestamp with time zone");
 
                 b.HasKey("SourceId");
 
@@ -666,6 +669,43 @@ partial class NexusDbContextModelSnapshot : ModelSnapshot
                 b.ToTable("Distinctions");
             });
 
+        modelBuilder.Entity("Sockless.Nexus.Domain.Finding", b =>
+            {
+                b.Property<Guid>("SourceId")
+                    .HasColumnType("uuid");
+
+                b.Property<string>("Cve")
+                    .HasColumnType("text");
+
+                b.Property<string>("Package")
+                    .HasColumnType("text");
+
+                b.Property<string>("Fixed")
+                    .HasColumnType("text");
+
+                b.Property<DateTimeOffset>("FoundAt")
+                    .HasColumnType("timestamp with time zone");
+
+                b.Property<string>("Installed")
+                    .IsRequired()
+                    .HasColumnType("text");
+
+                b.Property<bool>("IsExploited")
+                    .HasColumnType("boolean");
+
+                b.Property<string>("Severity")
+                    .IsRequired()
+                    .HasColumnType("text");
+
+                b.Property<string>("Summary")
+                    .IsRequired()
+                    .HasColumnType("text");
+
+                b.HasKey("SourceId", "Cve", "Package");
+
+                b.ToTable("Findings");
+            });
+
         modelBuilder.Entity("Sockless.Nexus.Domain.FloorImage", b =>
             {
                 b.Property<Guid>("MapId")
@@ -775,6 +815,44 @@ partial class NexusDbContextModelSnapshot : ModelSnapshot
                 b.ToTable("Addresses");
             });
 
+        modelBuilder.Entity("Sockless.Nexus.Domain.KnownVulnerability", b =>
+            {
+                var id = b.Property<long>("Id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("bigint");
+
+                NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(id);
+
+                b.Property<string>("Cve")
+                    .IsRequired()
+                    .HasColumnType("text");
+
+                b.Property<string>("Feed")
+                    .IsRequired()
+                    .HasColumnType("text");
+
+                b.Property<string>("Fixed")
+                    .HasColumnType("text");
+
+                b.Property<string>("Package")
+                    .IsRequired()
+                    .HasColumnType("text");
+
+                b.Property<string>("Severity")
+                    .IsRequired()
+                    .HasColumnType("text");
+
+                b.Property<string>("Summary")
+                    .IsRequired()
+                    .HasColumnType("text");
+
+                b.HasKey("Id");
+
+                b.HasIndex("Feed", "Package");
+
+                b.ToTable("KnownVulnerabilities");
+            });
+
         modelBuilder.Entity("Sockless.Nexus.Domain.Link", b =>
             {
                 b.Property<Guid>("Id")
@@ -827,6 +905,40 @@ partial class NexusDbContextModelSnapshot : ModelSnapshot
                 b.HasIndex("ParentId");
 
                 b.ToTable("Locations");
+            });
+
+        modelBuilder.Entity("Sockless.Nexus.Domain.MachineSoftware", b =>
+            {
+                b.Property<Guid>("SourceId")
+                    .HasColumnType("uuid");
+
+                b.Property<DateTimeOffset?>("CheckedAt")
+                    .HasColumnType("timestamp with time zone");
+
+                b.Property<string>("Hash")
+                    .IsRequired()
+                    .HasColumnType("text");
+
+                b.Property<bool>("IsServer")
+                    .HasColumnType("boolean");
+
+                b.Property<DateTimeOffset>("ReadAt")
+                    .HasColumnType("timestamp with time zone");
+
+                b.Property<string>("Release")
+                    .IsRequired()
+                    .HasColumnType("text");
+
+                b.Property<bool>("RestartNeeded")
+                    .HasColumnType("boolean");
+
+                b.Property<string>("System")
+                    .IsRequired()
+                    .HasColumnType("text");
+
+                b.HasKey("SourceId");
+
+                b.ToTable("Machines");
             });
 
         modelBuilder.Entity("Sockless.Nexus.Domain.MapPin", b =>
@@ -1139,6 +1251,146 @@ partial class NexusDbContextModelSnapshot : ModelSnapshot
                 b.ToTable("Sites");
             });
 
+        modelBuilder.Entity("Sockless.Nexus.Domain.SoftwareItem", b =>
+            {
+                var id = b.Property<long>("Id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("bigint");
+
+                NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(id);
+
+                b.Property<string>("Available")
+                    .HasColumnType("text");
+
+                b.Property<string>("Form")
+                    .IsRequired()
+                    .HasColumnType("text");
+
+                b.Property<bool>("IsManaged")
+                    .HasColumnType("boolean");
+
+                b.Property<bool>("IsSecurity")
+                    .HasColumnType("boolean");
+
+                b.Property<string>("ItemId")
+                    .IsRequired()
+                    .HasColumnType("text");
+
+                b.Property<string>("Name")
+                    .IsRequired()
+                    .HasColumnType("text");
+
+                b.Property<string>("Source")
+                    .HasColumnType("text");
+
+                b.Property<Guid>("SourceId")
+                    .HasColumnType("uuid");
+
+                b.Property<string>("SourceVersion")
+                    .HasColumnType("text");
+
+                b.Property<string>("Version")
+                    .HasColumnType("text");
+
+                b.HasKey("Id");
+
+                b.HasIndex("SourceId", "Form", "ItemId")
+                    .IsUnique();
+
+                b.ToTable("Software");
+            });
+
+        modelBuilder.Entity("Sockless.Nexus.Domain.SoftwareJob", b =>
+            {
+                b.Property<Guid>("Id")
+                    .HasColumnType("uuid");
+
+                b.Property<string>("Action")
+                    .IsRequired()
+                    .HasColumnType("text");
+
+                b.Property<DateTimeOffset>("AskedAt")
+                    .HasColumnType("timestamp with time zone");
+
+                b.Property<string>("By")
+                    .IsRequired()
+                    .HasColumnType("text");
+
+                b.Property<string>("Changes")
+                    .IsRequired()
+                    .HasColumnType("jsonb");
+
+                b.Property<DateTimeOffset?>("ConfirmedAt")
+                    .HasColumnType("timestamp with time zone");
+
+                b.Property<Guid?>("DeviceId")
+                    .HasColumnType("uuid");
+
+                b.Property<DateTimeOffset?>("EndedAt")
+                    .HasColumnType("timestamp with time zone");
+
+                b.Property<string>("Machine")
+                    .IsRequired()
+                    .HasColumnType("text");
+
+                b.Property<bool>("MayRestart")
+                    .HasColumnType("boolean");
+
+                b.Property<string>("Message")
+                    .HasColumnType("text");
+
+                b.Property<string>("Notes")
+                    .IsRequired()
+                    .HasColumnType("jsonb");
+
+                b.Property<DateTimeOffset?>("PlannedAt")
+                    .HasColumnType("timestamp with time zone");
+
+                b.Property<bool>("Restarted")
+                    .HasColumnType("boolean");
+
+                b.Property<Guid?>("RuleId")
+                    .HasColumnType("uuid");
+
+                b.Property<bool>("SecurityOnly")
+                    .HasColumnType("boolean");
+
+                b.Property<Guid?>("SourceId")
+                    .HasColumnType("uuid");
+
+                b.Property<DateTimeOffset?>("StartedAt")
+                    .HasColumnType("timestamp with time zone");
+
+                b.Property<string>("State")
+                    .IsRequired()
+                    .HasColumnType("text");
+
+                b.Property<string>("Targets")
+                    .IsRequired()
+                    .HasColumnType("jsonb");
+
+                b.Property<DateTimeOffset?>("Until")
+                    .HasColumnType("timestamp with time zone");
+
+                b.Property<DateTimeOffset?>("WindowStart")
+                    .HasColumnType("timestamp with time zone");
+
+                b.HasKey("Id");
+
+                b.HasIndex("DeviceId");
+
+                b.HasIndex("RuleId");
+
+                b.HasIndex("State");
+
+                b.HasIndex("SourceId", "AskedAt");
+
+                b.HasIndex("SourceId", "RuleId", "WindowStart")
+                    .IsUnique();
+
+                b.ToTable("SoftwareJobs");
+            });
+
         modelBuilder.Entity("Sockless.Nexus.Domain.Source", b =>
             {
                 b.Property<Guid>("Id")
@@ -1228,6 +1480,69 @@ partial class NexusDbContextModelSnapshot : ModelSnapshot
                     .IsUnique();
 
                 b.ToTable("Records");
+            });
+
+        modelBuilder.Entity("Sockless.Nexus.Domain.UpdateRule", b =>
+            {
+                b.Property<Guid>("Id")
+                    .HasColumnType("uuid");
+
+                b.Property<DateTimeOffset?>("ConfirmedAt")
+                    .HasColumnType("timestamp with time zone");
+
+                b.Property<string>("ConfirmedBy")
+                    .HasColumnType("text");
+
+                b.PrimitiveCollection<string[]>("Days")
+                    .IsRequired()
+                    .HasColumnType("text[]");
+
+                b.Property<int>("Hours")
+                    .HasColumnType("integer");
+
+                b.PrimitiveCollection<List<Guid>>("Machines")
+                    .IsRequired()
+                    .HasColumnType("uuid[]");
+
+                b.Property<bool>("MayRestart")
+                    .HasColumnType("boolean");
+
+                b.Property<string>("Name")
+                    .IsRequired()
+                    .HasColumnType("text");
+
+                b.Property<bool>("SecurityOnly")
+                    .HasColumnType("boolean");
+
+                b.Property<TimeOnly>("StartsAt")
+                    .HasColumnType("time without time zone");
+
+                b.HasKey("Id");
+
+                b.ToTable("UpdateRules");
+            });
+
+        modelBuilder.Entity("Sockless.Nexus.Domain.VulnerabilityFeed", b =>
+            {
+                b.Property<string>("Name")
+                    .HasColumnType("text");
+
+                b.PrimitiveCollection<List<string>>("Items")
+                    .IsRequired()
+                    .HasColumnType("text[]");
+
+                b.Property<string>("Problem")
+                    .HasColumnType("text");
+
+                b.Property<DateTimeOffset?>("ReadAt")
+                    .HasColumnType("timestamp with time zone");
+
+                b.Property<DateTimeOffset>("TriedAt")
+                    .HasColumnType("timestamp with time zone");
+
+                b.HasKey("Name");
+
+                b.ToTable("VulnerabilityFeeds");
             });
 
         modelBuilder.Entity("Microsoft.AspNetCore.Identity.IdentityUserClaim<System.Guid>", b =>
@@ -1374,6 +1689,15 @@ partial class NexusDbContextModelSnapshot : ModelSnapshot
                     .IsRequired();
             });
 
+        modelBuilder.Entity("Sockless.Nexus.Domain.Finding", b =>
+            {
+                b.HasOne("Sockless.Nexus.Domain.Source", null)
+                    .WithMany()
+                    .HasForeignKey("SourceId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
+            });
+
         modelBuilder.Entity("Sockless.Nexus.Domain.FloorImage", b =>
             {
                 b.HasOne("Sockless.Nexus.Domain.FloorMap", null)
@@ -1439,6 +1763,15 @@ partial class NexusDbContextModelSnapshot : ModelSnapshot
                     .WithMany()
                     .HasForeignKey("ParentId")
                     .OnDelete(DeleteBehavior.Restrict);
+            });
+
+        modelBuilder.Entity("Sockless.Nexus.Domain.MachineSoftware", b =>
+            {
+                b.HasOne("Sockless.Nexus.Domain.Source", null)
+                    .WithOne()
+                    .HasForeignKey("Sockless.Nexus.Domain.MachineSoftware", "SourceId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
             });
 
         modelBuilder.Entity("Sockless.Nexus.Domain.MapPin", b =>
@@ -1512,6 +1845,33 @@ partial class NexusDbContextModelSnapshot : ModelSnapshot
                     .HasForeignKey("SourceId")
                     .OnDelete(DeleteBehavior.Cascade)
                     .IsRequired();
+            });
+
+        modelBuilder.Entity("Sockless.Nexus.Domain.SoftwareItem", b =>
+            {
+                b.HasOne("Sockless.Nexus.Domain.Source", null)
+                    .WithMany()
+                    .HasForeignKey("SourceId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
+            });
+
+        modelBuilder.Entity("Sockless.Nexus.Domain.SoftwareJob", b =>
+            {
+                b.HasOne("Sockless.Nexus.Domain.Device", null)
+                    .WithMany()
+                    .HasForeignKey("DeviceId")
+                    .OnDelete(DeleteBehavior.SetNull);
+
+                b.HasOne("Sockless.Nexus.Domain.UpdateRule", null)
+                    .WithMany()
+                    .HasForeignKey("RuleId")
+                    .OnDelete(DeleteBehavior.SetNull);
+
+                b.HasOne("Sockless.Nexus.Domain.Source", null)
+                    .WithMany()
+                    .HasForeignKey("SourceId")
+                    .OnDelete(DeleteBehavior.SetNull);
             });
 
         modelBuilder.Entity("Sockless.Nexus.Domain.SourceRecord", b =>

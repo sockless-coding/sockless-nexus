@@ -45,6 +45,9 @@ internal sealed class NexusClient : IDisposable
     public Task<UpdateResponse> AskForUpdateAsync(UpdateRequest request, string credential, CancellationToken ct) =>
         SendAsync(AgentProtocol.UpdatePath, request, credential, ProtocolJson.Default.UpdateRequest, ProtocolJson.Default.UpdateResponse, ct);
 
+    public Task<WorkResponse> AskForWorkAsync(WorkRequest request, string credential, CancellationToken ct) =>
+        SendAsync(AgentProtocol.WorkPath, request, credential, ProtocolJson.Default.WorkRequest, ProtocolJson.Default.WorkResponse, ct);
+
     /// <summary>A file of the release, which Nexus gets from GitHub for an agent that can't.</summary>
     public async Task<Stream> OpenReleaseFileAsync(string file, string credential, CancellationToken ct)
     {

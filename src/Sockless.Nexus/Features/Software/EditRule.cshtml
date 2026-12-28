@@ -1,0 +1,32 @@
+@page "/software/rules/{id:guid}/edit"
+@model EditRuleModel
+@using Sockless.Nexus.Features.Software
+@{ var isNew = Model.Id is null; ViewData["Title"] = isNew ? "Add update rule" : "Edit update rule"; ViewData["Section"] = "Software"; }
+<p class="breadcrumbs"><a href="/software">Software</a> / <a href="/software/rules">Update rules</a> / @(isNew ? "Add" : "Edit")</p>
+<div class="page-header"><div><h1>@ViewData["Title"]</h1><p>Saving doesn't turn it on. The next page shows what it will do, and asks for your password.</p></div></div>
+<form method="post" class="form">
+    <partial name="/Common/Layout/_Errors.cshtml" />
+    <section class="card">
+        <div class="field"><label asp-for="Input.Name">Name</label><input asp-for="Input.Name" type="text" autocomplete="off" placeholder="Servers, at night"><field-error for="Input.Name" /></div>
+        <div class="columns">
+            <div class="field"><label asp-for="Input.SecurityOnly">Install</label><select asp-for="Input.SecurityOnly"><option value="true">Security updates only</option><option value="false">All updates</option></select><p class="hint">On Windows, only "all" includes applications.</p></div>
+            <div class="field"><label asp-for="Input.StartsAt">From, by the clock of the machine</label><input asp-for="Input.StartsAt" type="time"><field-error for="Input.StartsAt" /></div>
+            <div class="field"><label asp-for="Input.Hours">For how many hours</label><input asp-for="Input.Hours" type="number" min="1" max="12"><p class="hint">It starts once in this time. What has started goes on until it is done.</p><field-error for="Input.Hours" /></div>
+        </div>
+        <fieldset>
+            <legend>On</legend>
+            @foreach (var day in EditRuleModel.Week) { <div class="check"><input type="checkbox" id="day-@day" name="Input.Days" value="@day" checked="@Model.Input.Days.Contains(day)"><label for="day-@day">@day</label></div> }
+            <field-error for="Input.Days" />
+        </fieldset>
+        <div class="check"><input asp-for="Input.MayRestart" type="checkbox"><label asp-for="Input.MayRestart">Restart when an update needs it</label><p class="hint">Never a machine that Nexus or an Admin needs, such as the one that Nexus runs on.</p></div>
+    </section>
+    <section class="card">
+        <fieldset>
+            <legend>Machines</legend>
+            @foreach (var (at, machine) in Model.Machines.Index()) { <div class="check"><input type="checkbox" id="machine-@at" name="Input.Machines" value="@machine.Id" checked="@Model.Input.Machines.Contains(machine.Id)"><label for="machine-@at">@machine.Name @if (!machine.ChangesEnabled) { <span class="badge warning">Changes not allowed yet</span> }</label></div> }
+            @if (Model.Machines.Count == 0) { <p class="secondary">There are no machines with an agent that knows its software.</p> }
+            <field-error for="Input.Machines" />
+        </fieldset>
+    </section>
+    <div class="actions"><button class="btn primary" type="submit">Save</button><a class="btn" href="/software/rules">Cancel</a></div>
+</form>
