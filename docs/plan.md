@@ -401,6 +401,7 @@ The facts are described for "a firewall", not for pfSense, so OPNsense fits in l
 - [x] Switch page with port layout, and "where is this device plugged in"
 - [x] Topology page: drawn as a tree, with a table as the equal alternative
 - [x] Added later: the topology as a map, drawn from the root down, next to the tree and the table
+- [x] Added later: one view at a time, with buttons for map, tree, table and devices without a known place. The map zooms out until all of it is in view
 - [x] Protected paths: worked out from the topology, shown, and added to by an Admin
 
 **Done when:** a device's page names its switch and port, and says whether that was seen, worked out or entered.

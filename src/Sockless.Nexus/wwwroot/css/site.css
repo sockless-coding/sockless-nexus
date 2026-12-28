@@ -196,8 +196,9 @@ a.rack-item { outline: none; } a.rack-item:hover rect, a.rack-item:focus-visible
 .labels { display: grid; grid-template-columns: repeat(auto-fill, minmax(18rem, 1fr)); gap: var(--sl-space-md); padding: 0; list-style: none; }
 .labels li { display: flex; align-items: center; gap: var(--sl-space-md); padding: var(--sl-space-sm); border: 1px solid var(--sl-border); border-radius: var(--sl-radius-sm); break-inside: avoid; } .labels .qr { width: 6rem; height: 6rem; flex: none; border-radius: 0; }
 .labels strong, .labels span { display: block; overflow-wrap: anywhere; }
-.map-bar { flex-wrap: wrap; } .map-bar .btn[aria-current] { border-color: var(--sl-accent); background: color-mix(in srgb, var(--sl-accent) 20%, transparent); }
+.map-bar { flex-wrap: wrap; } .map-bar .btn[aria-current], .views .btn[aria-current] { border-color: var(--sl-accent); background: color-mix(in srgb, var(--sl-accent) 20%, transparent); }
 .map { max-height: 70vh; overflow: auto; background: var(--sl-surface); border: 1px solid var(--sl-border); border-radius: var(--sl-radius-sm); cursor: grab; user-select: none; } .map:active { cursor: grabbing; }
+.map-level { min-width: 3rem; text-align: center; font: 0.875rem var(--sl-font-mono); color: var(--sl-text-secondary); }
 .map-sheet { position: relative; } .map-sheet img { display: block; width: 100%; height: auto; opacity: 0.7; } .map-pins { position: absolute; inset: 0; width: 100%; height: 100%; overflow: hidden; } .map-pins svg { overflow: visible; }
 .pin { outline: none; } .pin > rect, .pin > circle, .pin > .shape { fill: var(--sl-card); stroke: var(--sl-text-secondary); stroke-width: 2; } .pin .icon { color: var(--sl-text); stroke-width: 1.5; }
 .pin text { font: 0.75rem var(--sl-font-body); fill: var(--sl-text); stroke: var(--sl-card); stroke-width: 5px; stroke-linejoin: round; paint-order: stroke; }

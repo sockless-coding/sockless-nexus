@@ -6,7 +6,10 @@ using Sockless.Nexus.Domain;
 
 namespace Sockless.Nexus.Features.Topology;
 
-/// <summary>How everything hangs together, as a tree from the router down, and the same as a table.</summary>
+/// <summary>The ways to look at the topology. One at a time.</summary>
+public enum TopologyView { Map, Tree, Table, Unplaced }
+
+/// <summary>How everything hangs together, from the router down: as a map, and the same as a tree and as a table.</summary>
 [Authorize(Capabilities.View)]
 public sealed class ShowTopologyModel(TopologyReader reader) : PageModel
 {
@@ -19,6 +22,8 @@ public sealed class ShowTopologyModel(TopologyReader reader) : PageModel
     }
 
     public sealed record Row(Device Device, string? Port, Device Uplink, string? UplinkPort, Connection Connection);
+
+    [BindProperty(SupportsGet = true)] public TopologyView View { get; set; }
 
     /// <summary>Only draws what others hang from, and counts the rest.</summary>
     [BindProperty(SupportsGet = true)] public bool Backbone { get; set; }
@@ -48,6 +53,8 @@ public sealed class ShowTopologyModel(TopologyReader reader) : PageModel
                    orderby row.Uplink.Name, Labels.SortKey(row.UplinkPort ?? ""), row.Device.Name
                    select row];
         Unplaced = [.. devices.Values.Where(d => d is { IsTransient: false, Status: DeviceStatus.Active, HostId: null } && !placed.Contains(d.Id)).OrderBy(d => d.Name, StringComparer.CurrentCultureIgnoreCase)];
+        if (!Enum.IsDefined(View) || (View == TopologyView.Unplaced && Unplaced.Count == 0))
+            View = TopologyView.Map;
 
         // Level by level, so that everything hangs at the shortest way from the root, also when there is a ring.
         Node Grow(Guid root, string how)

@@ -6,11 +6,11 @@
 }
 <section class="card wide">
     <div class="card-header map-bar">
-        <h2>As a map</h2>
+        <h2>Map</h2>
         <nav class="actions no-print" aria-label="What the map shows"><a class="btn" href="/topology" aria-current="@(Model.Backbone ? null : "true")">Everything</a><a class="btn" href="/topology?backbone=true" aria-current="@(Model.Backbone ? "true" : null)">Backbone</a></nav>
-        <div class="actions no-print"><button class="btn" type="button" data-map-zoom="-1" aria-label="Zoom out">−</button><button class="btn" type="button" data-map-zoom="1" aria-label="Zoom in">+</button><button class="btn" type="button" data-map-zoom="0">100%</button></div>
+        <div class="actions no-print"><button class="btn" type="button" data-map-zoom="-1" aria-label="Zoom out">−</button><output class="map-level" data-map-level aria-label="Zoom">100%</output><button class="btn" type="button" data-map-zoom="1" aria-label="Zoom in">+</button><button class="btn" type="button" data-map-zoom="fit">Whole map</button><button class="btn" type="button" data-map-zoom="0">Actual size</button></div>
     </div>
-    <div class="map" data-map="topology@(Model.Backbone ? "-backbone" : "")" data-middle="@map.Middle" tabindex="0" role="region" aria-label="Topology map. The tree and the table below say the same.">
+    <div class="map" data-map="topology@(Model.Backbone ? "-backbone" : "")" data-middle="@map.Middle" tabindex="0" role="region" aria-label="Topology map. The tree and the table say the same.">
         <div class="map-sheet">
             <svg class="map-drawing" width="@map.Width" height="@map.Height" viewBox="0 0 @map.Width @map.Height" role="group" aria-label="Devices">
                 <g>@foreach (var (connection, line) in map.SecondWays) { <path class="topo-line @line.Style" d="@line.Path"><title>@NameOf(connection.Device) to @NameOf(connection.Uplink)</title></path> }</g>

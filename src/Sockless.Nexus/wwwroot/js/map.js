@@ -1,7 +1,7 @@
 // Floor maps: zoom, pan, and moving pins by dragging or with the arrow keys. It only fills in the forms of the page; the server decides.
 // The topology map uses the zooming and panning of it.
 (() => {
-  const steps = [1, 1.5, 2, 3, 4, 6];
+  const steps = [0.1, 0.25, 0.5, 0.75, 1, 1.5, 2, 3, 4, 6];
   const views = {}; // where every map was left, because the page is loaded again after a pin is moved
   let drag = null, keyed = null, moved = false;
 
@@ -10,12 +10,22 @@
   const viewOf = map => views[map.dataset.map] ??= { zoom: 1, left: 0, top: 0 };
   // A floor map fits its frame at first. A drawing has a size of its own, so that its text can be read.
   const resize = (map, zoom) => {
-    const drawing = map.querySelector('.map-drawing');
+    const drawing = map.querySelector('.map-drawing'), level = document.querySelector('[data-map-level]');
+    if (level) level.textContent = `${Math.round(zoom * 100)}%`;
     if (!drawing) { sheetOf(map).style.width = `${zoom * 100}%`; return; }
     const { width, height } = drawing.viewBox.baseVal;
     drawing.setAttribute('width', width * zoom);
     drawing.setAttribute('height', height * zoom);
   };
+  // The zoom at which all of it is in its frame. The frame grows with what is in it, up to its largest height.
+  const fit = map => {
+    const drawing = map.querySelector('.map-drawing');
+    if (!drawing) return 1;
+    const { width, height } = drawing.viewBox.baseVal, border = map.clientTop * 2;
+    const tallest = parseFloat(getComputedStyle(map).maxHeight) || Infinity;
+    return Math.min(1, (map.offsetWidth - border) / width, (tallest - border) / height);
+  };
+  const smallest = map => map.querySelector('.map-drawing') ? Math.min(0.5, fit(map)) : 1;
   const form = () => document.getElementById('pin-move');
   const clamp = value => Math.max(0, Math.min(100, value));
   const round = value => `${Math.round(value * 100) / 100}`;
@@ -36,8 +46,9 @@
     [map.scrollLeft, map.scrollTop] = [left, top];
   };
   const step = (map, direction, point) => {
-    const next = steps[steps.indexOf(viewOf(map).zoom) + direction];
-    if (next) zoomTo(map, next, point);
+    const { zoom } = viewOf(map); // between two steps after fitting it
+    const next = direction > 0 ? steps.find(s => s > zoom) : Math.max(steps.findLast(s => s < zoom) ?? 0, smallest(map));
+    if (next && (next - zoom) * direction > 0) zoomTo(map, next, point);
   };
 
   const start = () => {
@@ -119,8 +130,8 @@
     }
     const button = event.target.closest('[data-map-zoom]');
     if (button) {
-      const direction = +button.dataset.mapZoom;
-      direction ? step(open(), direction) : zoomTo(open(), 1);
+      const way = button.dataset.mapZoom;
+      way === 'fit' ? zoomTo(open(), fit(open())) : +way ? step(open(), +way) : zoomTo(open(), 1);
       return;
     }
     const place = document.getElementById('pin-place');
