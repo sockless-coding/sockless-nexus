@@ -50,6 +50,9 @@ public sealed record ContainerNetworkFact(string Name, IPAddress? Ip);
 public sealed record ContainerFact(string Name)
 {
     public string? Image { get; init; }
+
+    /// <summary>The same content has the same one everywhere. Null when the source is too old to say.</summary>
+    public string? ImageId { get; init; }
     public string? State { get; init; }
     public bool IsUnhealthy { get; init; }
     public string? Stack { get; init; }

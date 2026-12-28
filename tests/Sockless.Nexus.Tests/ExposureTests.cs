@@ -215,7 +215,43 @@ public sealed class ExposureTests(PostgresFixture postgres) : IAsyncDisposable
         var web = snapshot.ContainerHosts[1];
         Assert.Equal(("192.0.2.20", "Docker 29.1.0"), (web.Address, web.Engine));
         Assert.Equal(new PublishedPortFact(null, 8080, 80, "tcp"), Assert.Single(web.Containers[0].Ports));
-        Assert.Equal(["GET /api/inventory"], _port.Requests);
+        Assert.Equal(["GET /api/inventory", "GET /api/inventory/images"], _port.Requests);
+        var scan = snapshot.ImageScans[0];
+        Assert.Equal((web.Containers[0].ImageId, "debian 12", 1, 1, 2, new(2026, 12, 28, 10, 0, 0, TimeSpan.Zero)), (scan.ImageId, scan.System, scan.Critical, scan.High, scan.Medium, scan.ScannedAt!.Value));
+        Assert.Equal([new("CVE-2026-0001", "openssl", "3.0.1", "3.0.2", Severity.Critical, "Example"), new("GHSA-aaaa-bbbb-cccc", "example", "1.0", "1.1", Severity.High, null)], scan.Findings);
+    }
+
+    [Fact]
+    public async Task Scans_of_images_are_shown_and_stay_when_they_can_not_be_read()
+    {
+        var source = await SourceAsync(SourceKind.Port);
+        await QueryAsync(async db => { db.VulnerabilityFeeds.Add(new() { Name = VulnerabilityFeed.Exploited, Items = ["CVE-2026-0001"] }); return await db.SaveChangesAsync(Ct); });
+        await ReadAsync(source, _port);
+        var browser = await _app.SignedInAsync(Role.Operator);
+        var html = await browser.GetStringAsync("/software/images", Ct);
+        Assert.Contains("shop-web-1 on docker-web", html);
+        Assert.Contains("1 used in attacks", html);
+        Assert.Contains("Not scanned", html);
+        var id = await QueryAsync(db => db.ImageScans.Where(s => s.ImageId == "sha256:example/shop:4").Select(s => s.Id).SingleAsync(Ct));
+        html = await browser.GetStringAsync($"/software/images/{id}", Ct);
+        Assert.Contains("https://github.com/advisories/GHSA-aaaa-bbbb-cccc", html);
+        Assert.Contains("Used in attacks", html);
+        Assert.Equal("/access-denied", (await (await _app.SignedInAsync(Role.Viewer)).GetAsync($"/software/images/{id}", Ct)).Headers.Location?.AbsolutePath);
+
+        // An endpoint that is offline makes it partial, and then nothing is gone.
+        _port.Scans = [];
+        _port.Endpoints.Add(FakePort.Offline(3, "docker-far", null));
+        await ReadAsync(source, _port);
+        Assert.Equal(2, await QueryAsync(db => db.ImageScans.CountAsync(Ct)));
+        _port.Endpoints.RemoveAt(_port.Endpoints.Count - 1);
+        await ReadAsync(source, _port);
+        Assert.Equal(0, await QueryAsync(db => db.ImageScans.CountAsync(Ct)));
+
+        // An older Port is no problem.
+        _port.Scans = null;
+        var old = await ReadAsync(source, _port);
+        Assert.Contains("Update Port", Assert.Single(old.Notes));
+        Assert.True(old.IsComplete);
     }
 
     [Fact]

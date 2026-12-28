@@ -26,6 +26,7 @@ Last updated: 2026-12-28. Read this first when picking the work up again, and up
 - Added to phase 4 after the first trial: the devices behind the ports of a Juniper switch
 - Release 2026.12.4, the first with a signed agent. It has updates of agents, SNMP for UniFi and other switches, TP-Link Easy Smart, address plans, exposures and the devices behind Juniper ports in it
 - Phase 15: software on machines with an agent: inventory, install, update, remove, updates of Windows, rules that update at night, and known vulnerabilities. Not released yet
+- Added to phase 15: severities from NVD, scans of container images from Sockless Port, and advisories of CERT-EU and CERT-SE
 - Phase 13, except for the trial: the first release (2026.12.1), release workflow, backup and restore, README with setup per vendor, and a security review
 
 The security review looked at role checks, secrets, certificates and host keys, commands and scripts, what agents and devices send, uploads, CSV, logs, the containers and known problems in packages. It found one thing: on Windows, any local user could prepare the folder for the agent's credential and read it later. It is in Program Files now.
@@ -59,12 +60,14 @@ The security review looked at role checks, secrets, certificates and host keys, 
 - Software on Windows: reading updates and the list of winget was tried. Installing an update, winget as SYSTEM, and restarting were not. The CI only checks that the worker runs and asks
 - Update rules: only in the tests, not through a night on a machine
 - Vulnerabilities: the real lists were read, and Debian was compared with a real machine. Ubuntu and Windows only in the tests
+- Scans of images from Port: only from a fake, and Port needs a version with `/api/inventory/images`. That is a branch there, `feature/inventory-image-scans`
 - OPNsense: the path for Kea leases, and whether its API can undo a change by itself
 
 ## Things that are easy to get wrong
 
 - The worker of the agent runs from the installed program. On Windows that file can then be renamed, but not written to.
 - Nexus gives an order to apply once. Anything that asks for work with the credential of an agent, such as a second worker, makes it look lost.
+- `VulnerabilityLists` may only fetch whole lists. An address with a CVE or package in it would tell somebody what is here.
 - A collector has to put everything it could not read in `Snapshot.Problems`. Otherwise the run counts as complete, and what was not read looks deleted.
 - What an agent reports is input from a stranger. Clean it in `ReportFromAgent.Understand`, and keep it out of anything that decides about protected paths.
 - The web page of a TP-Link answers 200 to everything, also when signed out. Whether a page is the right one only shows from the values in it.

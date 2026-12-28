@@ -1,0 +1,31 @@
+@page "/software/images"
+@model ListImagesModel
+@using Sockless.Nexus.Features.Software
+@{ ViewData["Title"] = "Container images"; ViewData["Section"] = "Software"; }
+<p class="breadcrumbs"><a href="/software">Software</a> / Container images</p>
+<div class="page-header"><div><h1>Container images</h1><p>What the scanner of Sockless Port found in the images of your containers. The worst first.</p></div></div>
+@if (Model.Rows.Count == 0)
+{
+    <section class="card empty"><svg class="icon" aria-hidden="true"><use href="/icons.svg#shield-check"/></svg><p>No containers yet</p><p>@if (Model.HasPort) { @("They come with the next collection from Sockless Port.") } else { @("They come from Sockless Port. Add it as a source first.") }</p></section>
+    return;
+}
+<div class="table-card">
+    <table>
+        <thead><tr><th>Image</th><th>Containers</th><th>Critical</th><th>High</th><th>With a solution</th><th>Scanned</th></tr></thead>
+        <tbody>
+        @foreach (var row in Model.Rows)
+        {
+            <tr>
+                <td>@if (row.Scan is { } scan) { <a href="/software/images/@scan.Id">@row.Name</a> } else { @row.Name } @if (row.Exploited > 0) { <span class="badge danger">@row.Exploited used in attacks</span> } @if (row.Scan?.Facts.IsEndOfLife == true) { <span class="badge warning">No more fixes</span> }</td>
+                <td>@string.Join(", ", row.Containers)</td>
+                @if (row.Scan is { Facts: var facts })
+                {
+                    <td class="mono">@facts.Critical</td><td class="mono">@facts.High</td><td class="mono">@row.Fixable</td><td class="mono nowrap">@(facts.ScannedAt is { } at ? Labels.Time(at) : "–")</td>
+                }
+                else { <td colspan="4"><span class="secondary">Not scanned, or Port is too old to say</span></td> }
+            </tr>
+        }
+        </tbody>
+    </table>
+</div>
+<p class="secondary">Port scans the images and compares them itself. What somebody accepted there is not counted here.</p>

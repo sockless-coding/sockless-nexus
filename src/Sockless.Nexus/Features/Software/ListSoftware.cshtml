@@ -4,7 +4,7 @@
 @{ ViewData["Title"] = "Software"; ViewData["Section"] = "Software"; }
 <div class="page-header">
     <div><h1>Software</h1><p>What is installed on the machines with an agent, what has an update, and what has a known vulnerability.</p></div>
-    <div class="actions"><a class="btn" href="/software/vulnerabilities">Vulnerabilities</a><a class="btn" href="/software/rules">Update rules</a></div>
+    <div class="actions"><a class="btn" href="/software/vulnerabilities">Vulnerabilities</a><a class="btn" href="/software/images">Container images</a><a class="btn" href="/software/advisories">Advisories</a><a class="btn" href="/software/rules">Update rules</a></div>
 </div>
 @if (Model.Rows.Count == 0)
 {

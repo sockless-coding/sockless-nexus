@@ -134,7 +134,7 @@ Under **Software**, open a machine and press **Allow changes**. The agent needs 
 - **There is no undo.** Have a backup or a snapshot.
 - **Whoever takes over Nexus can change software on every machine with an agent**, also where you didn't allow it, because that is stored in Nexus.
 
-Nexus compares versions with public lists of vulnerabilities. It downloads them once a day from Debian, Ubuntu, Microsoft and CISA. They can see which systems you have, but not which software. To turn it off, set `NEXUS_VULNERABILITY_FEEDS=false` in `.env`. Applications on Windows are not compared.
+Nexus compares versions with public lists of vulnerabilities. It downloads them once a day from Debian, Ubuntu, Microsoft, CISA and NVD, always as whole lists. They can see which systems you have, but not which software. The first time, NVD is some 250 MB. **Container images** shows what Sockless Port found when it scanned them, and **Advisories** has the news of CERT-EU and CERT-SE. To turn it off, set `NEXUS_VULNERABILITY_FEEDS=false` in `.env`. Applications on Windows are not compared.
 
 ## Back up, restore and update
 

@@ -37,8 +37,9 @@ else
     <ul class="notes">
         <li>It compares versions. Whether the weak part is used at all, nobody knows.</li>
         <li>Windows itself is compared, by its build. Applications on Windows are not: there is no list that names them the way winget does. Keep them up to date.</li>
-        <li>Ubuntu only lists what has an update. Debian rates few, so most have no severity.</li>
-        <li>Packages from other sources, such as those of Proxmox, are on none of these lists. Neither is what runs in containers.</li>
+        <li>Ubuntu only lists what has an update. Debian rates few, so the severity is mostly the one of NVD, the vulnerability database of the United States. Reading that takes some minutes the first time. NVD doesn't endorse Nexus.</li>
+        <li>Packages from other sources, such as those of Proxmox, are on none of these lists. What runs in containers is under <a href="/software/images">Container images</a>, when Sockless Port scans them.</li>
+        <li>For firewalls, switches and other devices, see the <a href="/software/advisories">Advisories</a>.</li>
     </ul>
     @if (Model.Feeds.Count > 0) { <p class="secondary">Lists: @string.Join(", ", Model.Feeds.Select(f => $"{f.Name} ({(f.ReadAt is { } at ? Labels.Time(at) : "not read yet")})")).</p> }
 </section>

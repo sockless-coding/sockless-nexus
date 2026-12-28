@@ -33,7 +33,7 @@ public sealed class ListVulnerabilitiesModel(NexusDbContext db, IOptions<NexusOp
         if (Machine is { } id && !names.ContainsKey(id))
             return NotFound();
         MachineName = Machine is { } one ? names[one] : null;
-        Feeds = await db.VulnerabilityFeeds.AsNoTracking().OrderBy(f => f.Name).ToListAsync(ct);
+        Feeds = await db.VulnerabilityFeeds.AsNoTracking().Where(f => !RefreshVulnerabilities.Publishers.Contains(f.Name)).OrderBy(f => f.Name).ToListAsync(ct);
         Waiting = [.. (await db.Machines.AsNoTracking().Where(m => Machine == null || m.SourceId == Machine).ToListAsync(ct)).Where(m => Vulnerabilities.FeedOf(m) is { } feed && !Feeds.Exists(f => f.Name == feed && f.ReadAt is not null)).Select(m => names[m.SourceId])];
 
         var found = await db.Findings.AsNoTracking().Where(f => (Machine == null || f.SourceId == Machine) && (All || f.Fixed != null)).ToListAsync(ct);

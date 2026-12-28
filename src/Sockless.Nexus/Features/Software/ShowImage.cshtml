@@ -1,0 +1,31 @@
+@page "/software/images/{id:guid}"
+@model ShowImageModel
+@using Sockless.Nexus.Features.Software
+@{ var scan = Model.Scan; ViewData["Title"] = scan.Name ?? "Image"; ViewData["Section"] = "Software"; }
+<p class="breadcrumbs"><a href="/software">Software</a> / <a href="/software/images">Container images</a> / @(scan.Name ?? "Image")</p>
+<div class="page-header"><div><h1>@(scan.Name ?? "Image")</h1><p>@if (scan.System is { } system) { <text>@system. </text> } @if (scan.ScannedAt is { } at) { <text>Scanned by Sockless Port, <span class="mono">@Labels.Time(at)</span></text> }</p></div></div>
+@if (scan.IsEndOfLife) { <p class="callout warning">Its system gets no more fixes. Look for a newer image.</p> }
+<section class="card">
+    <h2>All that was found</h2>
+    <p>@scan.Critical critical, @scan.High high, @scan.Medium medium, @scan.Low low and @scan.Unknown not rated. Below is only what has a solution: mostly a newer image, or building it again.</p>
+</section>
+@if (Model.Rows.Count == 0) { <section class="card empty"><svg class="icon" aria-hidden="true"><use href="/icons.svg#shield-check"/></svg><p>Nothing that has a solution</p></section> }
+else
+{
+    <div class="table-card">
+        <table>
+            <thead><tr><th>Vulnerability</th><th>Severity</th><th>Package</th><th>Installed</th><th>Solved in</th></tr></thead>
+            <tbody>
+            @foreach (var (finding, isExploited) in Model.Rows)
+            {
+                <tr>
+                    <td>@if (ShowImageModel.Link(finding.Id) is { } link) { <a class="mono" href="@link" rel="noreferrer">@finding.Id</a> } else { <span class="mono">@finding.Id</span> } @if (isExploited) { <span class="badge danger">Used in attacks</span> }<div class="secondary small">@finding.Title</div></td>
+                    <td>@if (finding.Severity == Severity.Unknown) { <span class="secondary">Not rated</span> } else { <span class="badge @(finding.Severity switch { Severity.Critical => "danger", Severity.High => "warning", _ => "" })">@finding.Severity.Label()</span> }</td>
+                    <td class="mono">@finding.Package</td><td class="mono">@finding.Installed</td><td class="mono">@finding.Fixed</td>
+                </tr>
+            }
+            </tbody>
+        </table>
+    </div>
+    @if (scan.Findings.Count > Model.Rows.Count) { <p class="secondary">The first @Model.Rows.Count of @scan.Findings.Count.</p> }
+}

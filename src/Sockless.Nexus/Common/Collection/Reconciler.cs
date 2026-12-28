@@ -51,6 +51,7 @@ public sealed class Reconciler(NexusDbContext db)
         await ApplyNetworksAsync(source, snapshot, ct);
         await ApplySitesAsync(source, snapshot, now, ct);
         await ApplyContainerHostsAsync(source, snapshot, now, ct);
+        await ApplyImageScansAsync(source, snapshot, ct);
         if (source.IsSettled(now))
             Remember(own.Values.Select(r => r.DeviceId).Distinct(), before, source, now);
         else if (source.SettledAt is null && snapshot.IsComplete)
@@ -277,6 +278,19 @@ public sealed class Reconciler(NexusDbContext db)
         if (snapshot.IsComplete)
             foreach (var host in known.Values.Where(h => !seen.Contains(h.Key)))
                 host.MissingSince ??= now;
+    }
+
+    /// <summary>Only a complete snapshot can say that a scan is gone.</summary>
+    private async Task ApplyImageScansAsync(Source source, Snapshot snapshot, CancellationToken ct)
+    {
+        var known = await db.ImageScans.Where(s => s.SourceId == source.Id).ToDictionaryAsync(s => s.ImageId, ct);
+        foreach (var fact in snapshot.ImageScans.DistinctBy(f => f.ImageId))
+            if (known.Remove(fact.ImageId, out var scan))
+                scan.Facts = fact;
+            else
+                db.ImageScans.Add(new() { SourceId = source.Id, ImageId = fact.ImageId, Facts = fact });
+        if (snapshot.IsComplete)
+            db.ImageScans.RemoveRange(known.Values);
     }
 
     /// <summary>

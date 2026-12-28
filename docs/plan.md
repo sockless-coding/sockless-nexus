@@ -158,7 +158,9 @@ This is the hardest part of the project, so it is built and tested before the se
 | `Machine`, `SoftwareItem` | The system of a machine with an agent, and what is installed on it, with the update that is waiting |
 | `SoftwareJob` | One change of software: what was asked, the preview by the machine, who confirmed, outcome |
 | `UpdateRule` | Which machines install updates by themselves, which updates and when |
-| `KnownVulnerability`, `Finding` | What the public lists say, and what of that is installed where |
+| `KnownVulnerability`, `Finding`, `Rating` | What the public lists say, what of that is installed where, and how bad it is |
+| `ImageScan` | What Sockless Port found in an image |
+| `Advisory` | What a CERT published |
 | `ProtectedPath` | An interface, port or VLAN that changes must not touch, worked out or entered |
 | `Location` | Tree: site → building → floor → room |
 | `Rack`, `RackItem` | Height in U, numbering direction; an item has start U, height, face, depth, and a device or a label ("shelf", "blank") |
@@ -613,6 +615,9 @@ Something installable is useful much earlier: the release workflow can be moved 
 - [x] Install, update and remove a program, install all or only security updates, and restart, with a preview from the machine itself
 - [x] Rules: which machines install updates by themselves, which updates, on which days and hours, and whether they may restart
 - [x] Known vulnerabilities (CVE) of what is installed, with those used in attacks first, and alerts
+- [x] Severities from NVD, for lists that give none
+- [x] What Sockless Port found in the images of containers
+- [x] News from CERT-EU and CERT-SE, with what may be about something here
 - [ ] A trial on a throwaway Windows machine: installing updates, and winget as SYSTEM
 - [ ] Other systems: dnf, and what else turns out to be needed
 
@@ -628,7 +633,11 @@ Something installable is useful much earlier: the release workflow can be moved 
 - **Rules:** an Admin confirms the rule with a password, and again after every change to it. It starts once per window, by the clock of the machine. An update that would remove something is refused, and gives an alert.
 - **Protected paths:** a machine that Nexus or an Admin needs is never restarted. Updating it is allowed, with a warning in the preview, for a machine that never gets updates is worse.
 - **Vulnerabilities** come from the security tracker of Debian, the OVAL files of Ubuntu, the monthly documents of Microsoft, and the list of CISA of what is used in attacks. Versions are compared by the rules of Debian, or by the build of Windows.
-- **Not covered:** applications on Windows, because no list names them the way winget does; packages from other sources, such as those of Proxmox itself; and what runs in containers. Ubuntu only lists what has an update, and Debian gives most no severity.
+- **Not covered:** applications on Windows, because no list names them the way winget does; and packages from other sources, such as those of Proxmox itself. Ubuntu only lists what has an update.
+- **Never a request about one vulnerability or program.** Only whole lists are fetched, and always the same ones, whatever is installed. A test watches that.
+- **Severities:** Debian mostly gives none, so the one of NVD is used there. NVD has a file for each year, some 250 MB together. They are read once, and then only what changed, 3 MB a day. The severities of all 400,000 or so are kept. GitHub was compared: 160 MB every day, and it rated 79% of the open ones of Debian, against 90% by NVD. It had only one that NVD didn't.
+- **Containers:** Port scans images with Trivy and gives the result at `/api/inventory/images`. Nexus doesn't compare them itself. Only what has a solution comes with details. What somebody accepted in Port is left out.
+- **CERT-EU and CERT-SE** write for people. They name products, but not in a way that can be compared with an inventory. So Nexus only says when an advisory names a vulnerability that was found here, or when its title names the maker of a device. No alert, because a maker alone says little.
 - Not OSV: its files for each release of Debian and Ubuntu were out of date, and the complete ones are too large.
 - A container image of the agent only reports. It has no part that changes software.
 
@@ -680,7 +689,8 @@ On 2026-12-28:
 
 - Agents may install, update and remove software. An Admin allows it per machine in Nexus, not on the machine.
 - Updates may run on a schedule, when an Admin confirmed the rule once.
-- Vulnerabilities are compared in Nexus with downloaded lists. No service learns what is installed.
+- Vulnerabilities are compared in Nexus with downloaded lists. No service learns what is installed, so nothing is asked about a single vulnerability.
+- What runs in containers comes from the scans of Sockless Port. CERT-EU and CERT-SE are read too.
 - Software: Debian, Ubuntu, Proxmox and Windows first.
 - Agents update themselves. Nexus decides the version, never newer than itself, and passes the files on to agents that can't reach GitHub.
 
