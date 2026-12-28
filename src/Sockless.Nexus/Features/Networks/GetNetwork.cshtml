@@ -1,33 +1,94 @@
 @page "/networks/{id:guid}"
 @model GetNetworkModel
 @using Sockless.Nexus.Features.Networks
-@{ var network = Model.Network; ViewData["Title"] = network.Name; ViewData["Section"] = "Networks"; }
+@{ var network = Model.Network; ViewData["Title"] = network.Name; ViewData["Section"] = "Networks"; var canEdit = User.Can(Capabilities.EditInventory); }
 <p class="breadcrumbs"><a href="/networks">Networks</a> / @network.Name</p>
 <div class="page-header">
-    <div><h1>@network.Name</h1><p><span class="mono">@network.Prefix</span>@(network.VlanId is { } vlan ? $", VLAN {vlan}" : "")@if (network.Gateway is { } gateway) { <text>, gateway <span class="mono">@gateway</span></text> }</p></div>
-    @if (User.Can(Capabilities.EditInventory)) { <a class="btn" href="/networks/@network.Id/edit">Edit</a> }
+    <div>
+        <h1>@network.Name</h1>
+        <p>@if (network.Prefix is { } prefix) { <span class="mono">@prefix</span> }@(network.VlanId is { } vlan ? $"{(network.Prefix is null ? "" : ", ")}VLAN {vlan}" : "")@if (network.Gateway is { } gateway) { <text>, gateway <span class="mono">@gateway</span></text> }@(Model.Source is { } source ? $", discovered by {source}" : "")</p>
+    </div>
+    @if (canEdit) { <a class="btn" href="/networks/@network.Id/edit">Edit</a> }
 </div>
 @if (network.Notes is not null) { <p class="lines">@network.Notes</p> }
-@if (Model.Conflicts.Count > 0)
+@if (network.Prefix is null)
 {
-    <div class="callout warning" role="status"><p>Used by more than one interface: <span class="mono">@string.Join(", ", Model.Conflicts)</span>. Two devices with the same address disturb each other.</p></div>
+    <p class="callout">Which addresses are used in this VLAN is not known. A firewall as a source says so, or @if (canEdit) { <a href="/networks/@network.Id/edit">enter the range yourself</a> } else { <text>a person can enter it</text> }.</p>
 }
-<p>@Model.Rows.Select(r => r.Address.Ip).Distinct().Count() in use@(Model.Free is { } free ? $", {free} free" : "").@if (Model.NextFree is { } next) { <text> The first free one is <span class="mono">@next</span>.</text> }</p>
-@if (Model.Rows.Count > 0)
+else
 {
+    @if (Model.Conflicts.Count > 0)
+    {
+        <div class="callout warning" role="status"><p>Used by more than one interface: <span class="mono">@string.Join(", ", Model.Conflicts)</span>. Two devices with the same address disturb each other.</p></div>
+    }
+    <p>@Model.Rows.Select(r => r.Address.Ip).Distinct().Count() in use@(Model.Plan is { } plan ? $" of {plan.Total}, {plan.Free} free" : "").@if (Model.Plan?.NextFree is { } next) { <text> The first free one is <span class="mono">@next</span>.</text> }</p>
+    <section class="card">
+        <div class="card-header"><h2>Set apart</h2>@if (canEdit) { <a class="btn" href="/networks/@network.Id/ranges/new"><svg class="icon" aria-hidden="true"><use href="/icons.svg#plus"/></svg>Reserve addresses</a> }</div>
+        @if (Model.Ranges.Count == 0) { <p class="secondary">Nothing yet. Addresses that are kept for something, or that a DHCP server gives out, don't count as free.</p> }
+        else
+        {
+            <table>
+                <thead><tr><th>Addresses</th><th>For</th><th>Name</th><th>Notes</th><th class="row-actions">Actions</th></tr></thead>
+                <tbody>
+                @foreach (var range in Model.Ranges)
+                {
+                    <tr>
+                        <td class="mono">@range.Text</td>
+                        <td>@range.Kind.Label()</td>
+                        <td>@range.Name</td>
+                        <td class="lines">@range.Notes</td>
+                        <td class="row-actions">@if (range.SourceId is not null) { <span class="secondary">Discovered</span> } else if (canEdit) { <a class="btn" href="/networks/@network.Id/ranges/@range.Id" aria-label="Edit @range.Text">Edit</a> }</td>
+                    </tr>
+                }
+                </tbody>
+            </table>
+        }
+    </section>
+}
+@if (Model.Lines.Count > 0)
+{
+    <h2>Addresses</h2>
     <div class="table-card">
         <table>
-            <thead><tr><th>Address</th><th>Device</th><th>MAC address</th><th>Assigned</th><th>Last seen</th></tr></thead>
+            <thead><tr><th>Address</th><th>Used by</th><th>MAC address</th><th>Assigned</th><th>Last seen</th><th class="row-actions">Actions</th></tr></thead>
             <tbody>
-            @foreach (var row in Model.Rows)
+            @foreach (var line in Model.Lines)
             {
-                <tr>
-                    <td class="mono">@row.Address.Ip @if (Model.Conflicts.Contains(row.Address.Ip)) { <span class="badge warning">Conflict</span> }</td>
-                    <td><a href="/devices/@row.Device.Id">@row.Device.Name</a></td>
-                    <td class="mono">@(row.Interface.Mac is null ? "" : MacAddress.Format(row.Interface.Mac))</td>
-                    <td>@(row.Address.Assignment == Assignment.Unknown ? "" : row.Address.Assignment.Label())</td>
-                    <td class="mono">@(row.Address.LastSeenAt is { } seen ? Labels.Time(seen) : "")</td>
-                </tr>
+                if (line.Used is { } row)
+                {
+                    <tr>
+                        <td class="mono">@row.Address.Ip @if (Model.Conflicts.Contains(row.Address.Ip)) { <span class="badge warning">Conflict</span> }</td>
+                        <td><a href="/devices/@row.Device.Id">@row.Device.Name</a></td>
+                        <td class="mono">@(row.Interface.Mac is null ? "" : MacAddress.Format(row.Interface.Mac))</td>
+                        <td>@(row.Address.Assignment == Assignment.Unknown ? "" : row.Address.Assignment.Label())</td>
+                        <td class="mono">@(row.Address.LastSeenAt is { } seen ? Labels.Time(seen) : "")</td>
+                        <td></td>
+                    </tr>
+                }
+                else if (line.Unused is { } block)
+                {
+                    var text = block.Count == 1 ? $"{block.First}" : $"{block.First} – {block.Last}";
+                    <tr>
+                        <td class="mono">@text</td>
+                        <td colspan="4" class="secondary">@(block.IsGateway ? "Gateway" : block.Range is { } range ? $"{(range.Kind == RangeKind.Dhcp ? "DHCP" : "Reserved")}{(range.Name is null ? "" : $": {range.Name}")}, {(block.Count == 1 ? "not in use" : $"{block.Count} not in use")}" : block.Count == 1 ? "Free" : $"{block.Count} free")</td>
+                        <td class="row-actions">@if (block.IsFree && canEdit) { <a class="btn" href="/networks/@network.Id/ranges/new?first=@block.First" aria-label="Reserve from @block.First">Reserve</a> }</td>
+                    </tr>
+                }
+            }
+            </tbody>
+        </table>
+    </div>
+}
+@if (Model.Ports.Count > 0)
+{
+    <h2>Ports in this VLAN</h2>
+    <div class="table-card">
+        <table>
+            <thead><tr><th>Device</th><th>Port</th><th>Traffic</th><th>Description</th></tr></thead>
+            <tbody>
+            @foreach (var (device, port) in Model.Ports)
+            {
+                <tr><td><a href="/devices/@device.Id">@device.Name</a></td><td class="mono">@port.Name</td><td>@(port.UntaggedVlan == network.VlanId ? "Untagged" : "Tagged")</td><td>@port.Description</td></tr>
             }
             </tbody>
         </table>

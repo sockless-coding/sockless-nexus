@@ -146,6 +146,51 @@ public sealed class InventoryTests(PostgresFixture postgres) : IAsyncDisposable
     }
 
     [Fact]
+    public async Task Addresses_can_be_set_apart()
+    {
+        await _app.ReadyAsync();
+        var network = new Network { Name = "Lab", Prefix = IPNetwork.Parse("192.0.2.0/24") };
+        await QueryAsync(db => { db.Networks.Add(network); return db.SaveChangesAsync(Ct); });
+        var (browser, viewer) = (await _app.SignedInAsync(Role.Operator), await _app.SignedInAsync(Role.Viewer));
+        var url = $"/networks/{network.Id}/ranges/new";
+        Assert.Equal("/access-denied", (await viewer.GetAsync(url, Ct)).Headers.Location?.AbsolutePath);
+        Assert.DoesNotContain("ranges/new", await viewer.GetStringAsync($"/networks/{network.Id}", Ct));
+        Assert.Contains("value=\"192.0.2.7\"", await browser.GetStringAsync(url + "?first=192.0.2.7", Ct));
+
+        Assert.Contains("Enter an address in 192.0.2.0/24.", await (await browser.SubmitAsync(url, new() { ["Input.First"] = "198.51.100.1" })).TextAsync());
+        Assert.Contains("comes after the first one", await (await browser.SubmitAsync(url, new() { ["Input.First"] = "192.0.2.9", ["Input.Last"] = "192.0.2.2" })).TextAsync());
+        await CreatedAsync(browser, url, new() { ["Input.First"] = "192.0.2.1", ["Input.Last"] = "192.0.2.9", ["Input.Kind"] = "Reserved", ["Input.Name"] = "Printers" });
+        Assert.Contains("already set apart for Printers", await (await browser.SubmitAsync(url, new() { ["Input.First"] = "192.0.2.9" })).TextAsync());
+        var html = await viewer.GetStringAsync($"/networks/{network.Id}", Ct);
+        Assert.Contains("Reserved: Printers, 9 not in use", html);
+        Assert.Contains("0 in use of 254, 245 free", html);
+        Assert.Contains("192.0.2.10</span>", html);
+        Assert.Contains("0 of 254", await viewer.GetStringAsync("/networks", Ct));
+
+        // The network can't shrink away from under it.
+        Assert.Contains("would be outside", await (await browser.SubmitAsync($"/networks/{network.Id}/edit", new() { ["Input.Name"] = "Lab", ["Input.Prefix"] = "192.0.2.128/25" })).TextAsync());
+
+        var range = await QueryAsync(db => db.Ranges.SingleAsync(Ct));
+        await CreatedAsync(browser, $"/networks/{network.Id}/ranges/{range.Id}", new() { ["Input.First"] = "192.0.2.5", ["Input.Kind"] = "Reserved" });
+        range = await QueryAsync(db => db.Ranges.SingleAsync(Ct));
+        Assert.Equal(("192.0.2.5", null), (range.Text, range.Name));
+        await browser.SubmitAsync($"/networks/{network.Id}/ranges/{range.Id}", [], "?handler=Delete");
+        Assert.Equal(0, await QueryAsync(db => db.Ranges.CountAsync(Ct)));
+    }
+
+    [Fact]
+    public async Task A_vlan_can_be_entered_without_a_range()
+    {
+        var browser = await _app.SignedInAsync(Role.Operator);
+        Assert.Contains("or at least a VLAN", await (await browser.SubmitAsync("/networks/new", new() { ["Input.Name"] = "Guests" })).TextAsync());
+        await CreatedAsync(browser, "/networks/new", new() { ["Input.Name"] = "Guests", ["Input.VlanId"] = "30" });
+        Assert.Contains("Guests already has this VLAN", await (await browser.SubmitAsync("/networks/new", new() { ["Input.Name"] = "More", ["Input.VlanId"] = "30" })).TextAsync());
+        var network = await QueryAsync(db => db.Networks.SingleAsync(Ct));
+        Assert.Contains("is not known", await browser.GetStringAsync($"/networks/{network.Id}", Ct));
+        Assert.Contains("Not known", await browser.GetStringAsync("/networks", Ct));
+    }
+
+    [Fact]
     public async Task Ports_of_a_switch_can_be_entered_by_hand()
     {
         var device = Named("sw-desk");
@@ -236,7 +281,7 @@ public sealed class InventoryTests(PostgresFixture postgres) : IAsyncDisposable
 
         var html = await browser.GetStringAsync(url, Ct);
         Assert.Contains("192.0.2.0/29", html);
-        Assert.Contains("1 in use, 4 free", html); // 6 hosts, without the gateway and 192.0.2.2
+        Assert.Contains("1 in use of 6, 4 free", html); // 6 hosts, without the gateway and 192.0.2.2
         Assert.Contains("<span class=\"mono\">192.0.2.3</span>", html);
         Assert.Contains("Conflict", html);
         Assert.Contains("192.0.2.0/29", await browser.GetStringAsync("/networks", Ct));
@@ -335,6 +380,18 @@ public sealed class InventoryTests(PostgresFixture postgres) : IAsyncDisposable
     public void Ranges_are_read_as_people_write_them(string text, string? expected) => Assert.Equal(expected, Network.ParsePrefix(text)?.ToString());
 
     [Fact]
-    public void Hosts_leave_out_the_network_and_broadcast_address() =>
-        Assert.Equal(["192.0.2.1", "192.0.2.2"], GetNetworkModel.Hosts(IPNetwork.Parse("192.0.2.0/30")).Select(ip => ip.ToString()));
+    public void An_address_plan_says_what_every_address_is_for()
+    {
+        static AddressRange Range(string first, string last, RangeKind kind) => new() { First = IPAddress.Parse(first), Last = IPAddress.Parse(last), Kind = kind };
+        var network = new Network { Prefix = IPNetwork.Parse("192.0.2.0/28"), Gateway = IPAddress.Parse("192.0.2.1") };
+        // Without the network's own address and the broadcast address. A reservation inside a pool counts as reserved.
+        var plan = AddressPlan.Of(network, [Range("192.0.2.8", "192.0.2.12", RangeKind.Dhcp), Range("192.0.2.10", "192.0.2.10", RangeKind.Reserved)], [IPAddress.Parse("192.0.2.3"), IPAddress.Parse("198.51.100.1")])!;
+        Assert.Equal(["1-1 1 gateway", "2-2 1 free", "4-7 4 free", "8-9 2 Dhcp", "10-10 1 Reserved", "11-12 2 Dhcp", "13-14 2 free"],
+            plan.Blocks.Select(b => $"{b.First.GetAddressBytes()[3]}-{b.Last.GetAddressBytes()[3]} {b.Count} {(b.IsGateway ? "gateway" : b.Range?.Kind.ToString() ?? "free")}"));
+        Assert.Equal((14, 1, 7, "192.0.2.2"), (plan.Total, plan.InUse, plan.Free, plan.NextFree!.ToString()));
+
+        foreach (var prefix in (string?[])["192.0.2.0/31", "10.0.0.0/8", "2001:db8::/64", null])
+            Assert.Null(AddressPlan.Of(new() { Prefix = Network.ParsePrefix(prefix) }, [], []));
+        Assert.Equal(65534, AddressPlan.Of(new() { Prefix = IPNetwork.Parse("10.0.0.0/16") }, [], [])!.Free);
+    }
 }

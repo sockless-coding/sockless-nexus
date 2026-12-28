@@ -450,6 +450,64 @@ public sealed class CollectionTests(PostgresFixture postgres) : IAsyncDisposable
         Assert.Equal("Home", (await QueryAsync(db => db.Networks.SingleAsync(Ct))).Name);
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Vlans_of_a_switch_and_ranges_of_a_firewall_become_one_network(bool switchFirst)
+    {
+        var (firewall, junos) = (await SourceAsync("fw", SourceKind.PfSense), await SourceAsync("sw", SourceKind.Juniper));
+        var ranges = Of();
+        ranges.Networks.Add(new(IPNetwork.Parse("192.0.2.0/25"), "LAN") { Gateway = IPAddress.Parse("192.0.2.1") });
+        ranges.Networks.Add(new(IPNetwork.Parse("192.0.2.128/25"), "IoT") { VlanId = 20, Pools = [new(IPAddress.Parse("192.0.2.150"), IPAddress.Parse("192.0.2.199"))] });
+        var vlans = Of(new DeviceFact("chassis/1") { IsWhole = true, Name = "sw", Kind = DeviceKind.Switch, Vlans = [new(10, "main"), new(20, "things"), new(30, "guests")] });
+        vlans.Networks.Add(new(IPNetwork.Parse("192.0.2.0/25"), "main") { VlanId = 10 }); // the switch has an address in it
+        var steps = new[] { (firewall, ranges), (junos, vlans) };
+        foreach (var (source, snapshot) in switchFirst ? steps.Reverse().Concat(steps) : steps.Concat(steps))
+            await ApplyAsync(source, snapshot);
+
+        var networks = (await QueryAsync(db => db.Networks.ToListAsync(Ct))).OrderBy(n => n.VlanId).ToList();
+        Assert.Equal([$"10 {(switchFirst ? "main" : "LAN")} 192.0.2.0/25 192.0.2.1", "20 IoT 192.0.2.128/25 ", "30 guests  "], networks.Select(n => $"{n.VlanId} {n.Name} {n.Prefix} {n.Gateway}"));
+        Assert.Equal("192.0.2.150 – 192.0.2.199", (await QueryAsync(db => db.Ranges.SingleAsync(Ct))).Text);
+
+        // A pool follows its source, and what a person set apart does not.
+        await QueryAsync(db => { db.Ranges.Add(new() { NetworkId = networks[1].Id, First = IPAddress.Parse("192.0.2.160"), Last = IPAddress.Parse("192.0.2.160") }); return db.SaveChangesAsync(Ct); });
+        ranges.Networks[1] = ranges.Networks[1] with { Pools = [] };
+        await ApplyAsync(firewall, ranges);
+        Assert.Equal("192.0.2.160", (await QueryAsync(db => db.Ranges.SingleAsync(Ct))).Text);
+
+        var html = await (await _app.SignedInAsync(Role.Viewer)).GetStringAsync("/networks", Ct);
+        Assert.Contains("guests", html);
+    }
+
+    [Fact]
+    public async Task A_vlan_that_a_person_entered_only_gets_its_range_from_a_source()
+    {
+        var (firewall, junos) = (await SourceAsync("fw", SourceKind.PfSense), await SourceAsync("sw", SourceKind.Juniper));
+        await QueryAsync(db => { db.Networks.Add(new() { Name = "Mine", VlanId = 20 }); return db.SaveChangesAsync(Ct); });
+        await ApplyAsync(junos, Of(new DeviceFact("chassis/1") { IsWhole = true, Vlans = [new(20, "things")] }));
+        var ranges = Of();
+        ranges.Networks.Add(new(IPNetwork.Parse("192.0.2.0/24"), "IoT") { VlanId = 20 });
+        await ApplyAsync(firewall, ranges);
+        await ApplyAsync(firewall, ranges);
+        var network = await QueryAsync(db => db.Networks.SingleAsync(Ct));
+        Assert.Equal(("Mine", 20, "192.0.2.0/24", (Guid?)null), (network.Name, network.VlanId, network.Prefix.ToString(), network.SourceId));
+    }
+
+    [Fact]
+    public async Task What_a_switch_sees_behind_its_ports_is_taken_over_by_who_knows_it_better()
+    {
+        var (junos, proxmox) = (await SourceAsync("sw", SourceKind.Juniper), await SourceAsync("pve"));
+        var mac = MacAddress.Parse("00:00:5e:00:53:21")!;
+        await ApplyAsync(junos, Of(new DeviceFact("mac/00:00:5e:00:53:21") { Interfaces = [new(null) { Mac = mac }] }));
+        Assert.Equal("00:00:5e:00:53:21", Assert.Single(await DevicesAsync()).Name);
+        await ApplyAsync(proxmox, Of(new DeviceFact("qemu/100") { IsWhole = true, Name = "web", Kind = DeviceKind.VirtualMachine, Interfaces = [new("net0") { Mac = mac }] }));
+        Assert.Equal("web", Assert.Single(await DevicesAsync()).Name);
+
+        // Quiet for a while is not missing.
+        await ApplyAsync(junos, Of());
+        Assert.Equal(DeviceStatus.Active, Assert.Single(await DevicesAsync()).Status);
+    }
+
     [Fact]
     public async Task A_device_page_shows_its_ports_and_what_it_is_connected_to()
     {

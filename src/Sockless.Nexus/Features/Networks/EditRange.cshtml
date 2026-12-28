@@ -1,0 +1,20 @@
+@page "/networks/{networkId:guid}/ranges/{id:guid}"
+@model EditRangeModel
+@using Sockless.Nexus.Features.Networks
+@{ var isNew = Model.Id is null; ViewData["Title"] = isNew ? "Reserve addresses" : "Edit addresses"; ViewData["Section"] = "Networks"; }
+<p class="breadcrumbs"><a href="/networks">Networks</a> / <a href="/networks/@Model.NetworkId">@Model.Network.Name</a> / @(isNew ? "Reserve" : "Edit")</p>
+<div class="page-header"><div><h1>@ViewData["Title"]</h1><p>In <span class="mono">@Model.Network.Prefix</span>. This is only written down in Nexus. It changes nothing on a DHCP server.</p></div></div>
+<form method="post" class="form">
+    <partial name="/Common/Layout/_Errors.cshtml" />
+    <section class="card">
+        <div class="columns">
+            <div class="field"><label asp-for="Input.First">First address</label><input asp-for="Input.First" type="text" autocomplete="off" spellcheck="false"><field-error for="Input.First" /></div>
+            <div class="field"><label asp-for="Input.Last">Last address</label><input asp-for="Input.Last" type="text" autocomplete="off" spellcheck="false"><p class="hint">Leave empty for a single address.</p><field-error for="Input.Last" /></div>
+            <div class="field"><label asp-for="Input.Kind">For</label><select asp-for="Input.Kind" asp-items="Labels.Options<RangeKind>()"></select><p class="hint">DHCP for what a DHCP server gives out, when no source knows it.</p><field-error for="Input.Kind" /></div>
+            <div class="field"><label asp-for="Input.Name">Name</label><input asp-for="Input.Name" type="text" autocomplete="off" placeholder="Printers"><field-error for="Input.Name" /></div>
+        </div>
+        <div class="field"><label asp-for="Input.Notes">Notes</label><textarea asp-for="Input.Notes"></textarea><field-error for="Input.Notes" /></div>
+    </section>
+    <div class="actions"><button class="btn primary" type="submit">Save</button><a class="btn" href="/networks/@Model.NetworkId">Cancel</a></div>
+</form>
+@if (!isNew) { <partial name="/Common/Layout/_Delete.cshtml" model="Model.Input.First" /> }

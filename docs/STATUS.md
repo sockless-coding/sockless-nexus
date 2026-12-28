@@ -1,6 +1,6 @@
 # Where the project stands
 
-Last updated: 2026-12-27. Read this first when picking the work up again, and update it at the end of a session.
+Last updated: 2026-12-28. Read this first when picking the work up again, and update it at the end of a session.
 
 ## Done
 
@@ -19,20 +19,22 @@ Last updated: 2026-12-27. Read this first when picking the work up again, and up
 - Phase 10: the agent for Linux, Windows and containers, with a scan of its own network
 - Phase 11: history, new devices to confirm, alerts by webhook and email, and an overview of what needs attention
 - Phase 12, the part in this repository: a read-only API for other programs, and OpenID Connect sign-in
+- Phase 14: networks and VLANs filled in by the sources, address plans, reserved addresses, and DHCP pools of pfSense
+- Added to phase 4 after the first trial: the devices behind the ports of a Juniper switch
 - Phase 13, except for the trial: the first release (2026.12.1), release workflow, backup and restore, README with setup per vendor, and a security review
 
 The security review looked at role checks, secrets, certificates and host keys, commands and scripts, what agents and devices send, uploads, CSV, logs, the containers and known problems in packages. It found one thing: on Windows, any local user could prepare the folder for the agent's credential and read it later. It is in Program Files now.
 
 ## Next
 
-1. The trial against the real lab, by its owner: read only at first
+1. The trial against the real lab, by its owner: read only at first. Started, with a Juniper switch
 2. OPNsense, and the rest of phase 12, which needs APIs in Port and Gate first
-3. The next release, with SNMP for UniFi switches in it
+3. The next release, with SNMP for UniFi switches, address plans and the devices behind Juniper ports in it
 
 ## Not proven yet
 
 - Nexus behind Sockless Gate, with TLS and a hostname of its own
-- Nothing was tried against a real device. "What each source gives" in the plan comes from documentation, and for UniFi from the published schema for Network 10.1.68
+- Apart from reading a Juniper switch, nothing was tried against a real device. "What each source gives" in the plan comes from documentation, and for UniFi from the published schema for Network 10.1.68
 - Proxmox: the collector has only seen the fake in `dev/Sockless.Nexus.Fakes`
 - pfSense: the scripts run against its real PHP code in a container, but never on a real firewall. Open: `sudo` there, what can be read without it, and the undo timer
 - OpenID Connect: only against the small provider in the tests, not against a real one
@@ -40,7 +42,7 @@ The security review looked at role checks, secrets, certificates and host keys, 
 - pfSense: the undo timer and VLANs are not built. They need a throwaway pfSense VM to be proven on first
 - pfSense newer than 2.7.2: changes are refused there, because its source is not published to test against
 - UniFi: the collector has only seen a fake written from the schema. Its switches have only been read from `dev/fake-unifi-switch`, which follows recordings of real ones. Where UniFi Network has its SNMP settings differs per version
-- Juniper: the collector has only seen a fake with made-up answers. Open too: that older EX switches announce confirmed commits over NETCONF, their VLAN syntax, and which SSH algorithms they offer
+- Juniper: reading ports, VLANs, the forwarding table and LLDP works on a real switch. Which VLAN its own address is in was only read from the fake. Open too: that older EX switches announce confirmed commits over NETCONF
 - TP-Link Easy Smart: that they really have no SNMP or LLDP. No source says either way
 - Agent: it never ran on a physical server. The Windows service is only installed in the CI, against a stand-in for Nexus
 - OPNsense: the path for Kea leases, and whether its API can undo a change by itself
@@ -53,6 +55,7 @@ The security review looked at role checks, secrets, certificates and host keys, 
 - Code that uses `Reconciler` needs a transaction with `NexusLock.Inventory`, and saves by itself.
 - A new page needs a line in `Roles_limit_pages_and_posts` and `Signed_out_visitors_are_sent_to_sign_in` in `AppTests`. An anonymous endpoint fails `Only_the_listed_endpoints_are_anonymous` until it is listed there on purpose.
 - `ViewData["Section"]` has to match the name in `Current("...")` in `_Layout.cshtml`, or the menu doesn't mark the page.
+- `Network.Prefix` can be null: a VLAN of which nobody knows the range. Use `Network.Contains`.
 - An `IChanger` throws `ChangeRefusedException` only when nothing was changed for certain. Any other exception counts as "outcome unknown".
 - Properties of JSON columns come back sorted differently from PostgreSQL. `NetworkJson.Options` allows for that in types with a `$type`.
 - A release is made with Actions > Release > Run workflow, on `main`. When a registry refuses an image once, run the failed jobs again: nothing is public until all of them pass.

@@ -1,0 +1,4 @@
+<vlan-information xmlns="http://xml.juniper.net/junos/12.3R1/junos-esw" junos:style="extensive">
+<vlan><vlan-instance>0</vlan-instance><vlan-name>guests</vlan-name><vlan-tag>30</vlan-tag></vlan>
+<vlan><vlan-instance>0</vlan-instance><vlan-name>main</vlan-name><vlan-tag>10</vlan-tag><vlan-l3-interface>vlan.1 (UP)</vlan-l3-interface></vlan>
+</vlan-information>

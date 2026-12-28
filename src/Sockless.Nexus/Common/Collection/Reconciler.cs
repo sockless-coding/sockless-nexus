@@ -224,17 +224,52 @@ public sealed class Reconciler(NexusDbContext db)
                 Projection.Apply(device, records[id].Select(r => new Projection.Origin(r, _kinds[r.SourceId])), (source, key) => keys.GetValueOrDefault((source, key)), now);
     }
 
-    /// <summary>Networks are only added and kept up to date, never removed. The first source that names one keeps it.</summary>
+    /// <summary>
+    /// Networks are only added and kept up to date. The first source that knows the range of one keeps it, and others fill in what that
+    /// one doesn't say. A VLAN without a known range is a network too, until a source or a person says which range it has.
+    /// </summary>
     private async Task ApplyNetworksAsync(Source source, Snapshot snapshot, CancellationToken ct)
     {
         var networks = await db.Networks.ToListAsync(ct);
+        var ranges = await db.Ranges.Where(r => r.SourceId == source.Id).ToListAsync(ct);
+        Network Add(Network network)
+        {
+            db.Networks.Add(network);
+            networks.Add(network);
+            return network;
+        }
+
         foreach (var fact in snapshot.Networks.DistinctBy(n => n.Prefix))
         {
-            var network = networks.Find(n => n.Prefix == fact.Prefix);
-            if (network is null)
-                db.Networks.Add(network = new() { Prefix = fact.Prefix, SourceId = source.Id });
+            var network = networks.Find(n => n.Prefix == fact.Prefix) ?? networks.Find(n => n.Prefix is null && n.VlanId is not null && n.VlanId == fact.VlanId) ?? Add(new() { SourceId = source.Id });
+            if (network.Prefix is null)
+            {
+                network.Prefix = fact.Prefix;
+                if (network.SourceId is null)
+                    network.Gateway ??= fact.Gateway; // a person entered the VLAN without its range
+                else
+                    network.SourceId = source.Id;
+            }
+            if (network.SourceId is { } owner && !_kinds.ContainsKey(owner))
+                network.SourceId = source.Id; // that one was deleted
             if (network.SourceId == source.Id)
-                (network.Name, network.VlanId, network.Gateway) = (fact.Name, fact.VlanId, fact.Gateway);
+                (network.Name, network.VlanId, network.Gateway) = (fact.Name, fact.VlanId ?? network.VlanId, fact.Gateway ?? network.Gateway);
+            else if (network.SourceId is not null)
+                (network.VlanId, network.Gateway) = (network.VlanId ?? fact.VlanId, network.Gateway ?? fact.Gateway);
+
+            if (fact.Pools is not { } pools)
+                continue;
+            var known = ranges.Where(r => r.NetworkId == network.Id).ToList();
+            db.Ranges.RemoveRange(known.Where(r => !pools.Contains(new(r.First, r.Last))));
+            db.Ranges.AddRange(pools.Distinct().Where(p => !known.Exists(r => new PoolFact(r.First, r.Last) == p))
+                .Select(p => new AddressRange { NetworkId = network.Id, First = p.First, Last = p.Last, Kind = RangeKind.Dhcp, SourceId = source.Id }));
         }
+
+        foreach (var vlan in snapshot.Devices.SelectMany(d => d.Vlans).Where(v => v.Id is > 0 and < 4095).DistinctBy(v => v.Id))
+            if (networks.Find(n => n.VlanId == vlan.Id) is not { } known)
+                Add(new() { Name = vlan.Name, VlanId = vlan.Id, SourceId = source.Id });
+            else if (known.Prefix is null && known.SourceId is { } owner && (owner == source.Id || !_kinds.ContainsKey(owner)))
+                (known.Name, known.SourceId) = (vlan.Name, source.Id);
+        db.Networks.RemoveRange(networks.Where(n => n is { Prefix: null, SourceId: not null } && networks.Exists(other => other != n && other.VlanId == n.VlanId && (other.Prefix is not null || other.SourceId is null))));
     }
 }

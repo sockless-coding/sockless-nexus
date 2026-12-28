@@ -93,7 +93,7 @@ public sealed class ProtectedPaths
 
         void Vlan(Device device, string name)
         {
-            foreach (var network in networks.Where(n => n.VlanId is not null && device.Interfaces.Exists(i => i.Addresses.Exists(a => n.Prefix.Contains(a.Ip)))))
+            foreach (var network in networks.Where(n => n.VlanId is not null && device.Interfaces.Exists(i => i.Addresses.Exists(a => n.Contains(a.Ip)))))
                 Add(_vlans, network.VlanId!.Value, $"{name} has an address in {network.Name}");
         }
     }

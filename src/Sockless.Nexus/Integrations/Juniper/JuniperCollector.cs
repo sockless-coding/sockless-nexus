@@ -8,7 +8,7 @@ using Sockless.Nexus.Domain;
 namespace Sockless.Nexus.Integrations.Juniper;
 
 /// <summary>
-/// Ports, VLANs, forwarding table and LLDP neighbours of Juniper EX switches of the older generation, over NETCONF. Element names
+/// Ports, VLANs, forwarding table with the devices in it, and LLDP neighbours of Juniper EX switches of the older generation, over NETCONF. Element names
 /// were checked against Juniper's py-junos-eznc and junoscriptorium, and NAV by Uninett. Newer models answer differently ("ELS").
 /// </summary>
 public sealed partial class JuniperCollector : ICollector
@@ -54,10 +54,25 @@ public sealed partial class JuniperCollector : ICollector
         {
             // Most models have none, and then don't know the question.
         }
+        XElement? routed = null;
+        try
+        {
+            routed = await session.AskAsync(new XElement("get-vlan-information", new XElement("extensive")), ct);
+        }
+        catch (JunosException)
+        {
+            // Only says which VLAN an address of the switch itself is in.
+        }
         if (switching is not null && vlans is not null && switching.Descendants().Concat(vlans.Descendants()).Any(e => e.Name.LocalName.StartsWith("l2ng-", StringComparison.Ordinal)))
             snapshot.Problems.Add("This switch has the newer kind of VLAN configuration, which Nexus can't read yet. Its ports are shown without VLANs.");
 
-        snapshot.Devices.Add(Read(serial, software, interfaces, switching, vlans, table, neighbours, poe));
+        var device = Read(serial, software, interfaces, switching, vlans, table, neighbours, poe);
+        snapshot.Devices.Add(device);
+        // Only sightings: another source that knows one of them better takes it over.
+        var own = device.Interfaces.Select(i => i.Mac).ToHashSet();
+        snapshot.Devices.AddRange(device.Interfaces.SelectMany(i => i.Behind).Select(b => b.Mac).Distinct().Where(mac => !own.Contains(mac) && !MacAddress.IsShared(mac))
+            .Select(mac => new DeviceFact("mac/" + MacAddress.Format(mac)) { Interfaces = [new(null) { Mac = mac }] }));
+        snapshot.Networks.AddRange(Networks(interfaces, routed, device.Vlans));
         return snapshot;
 
         async Task<XElement?> Ask(string what, string operation)
@@ -120,6 +135,22 @@ public sealed partial class JuniperCollector : ICollector
             Software = (about.Text("junos-version") ?? Bracketed().Match(string.Join(' ', about?.Descendants("comment").Select(c => c.Value) ?? [])).Groups[1].Value.OrNull()) is { } version ? "Junos " + version : null,
             Interfaces = [.. ports, .. upper],
         };
+    }
+
+    /// <summary>The ranges in which the switch has an address, such as the one to manage it. The number of the unit is not that of the VLAN.</summary>
+    private static IEnumerable<NetworkFact> Networks(XElement? interfaces, XElement? routed, List<VlanFact> names)
+    {
+        // Such as "vlan.20 (UP)".
+        var vlans = All(routed, "vlan").Where(v => v.Text("vlan-l3-interface") is not null).ToLookup(v => v.Text("vlan-l3-interface")!.Split(' ')[0], v => Number(v.Text("vlan-tag")));
+        foreach (var unit in All(interfaces, "physical-interface").Where(i => i.Text("name") is "vlan" or "irb").SelectMany(i => i.Elements("logical-interface")))
+            foreach (var address in unit.Descendants("interface-address"))
+                // The range is written short, as in 192.0.2/24. Only its length is used.
+                if (unit.Text("name") is { } name && Network.ParseAddress(address.Text("ifa-local")?.Split('/')[0]) is { IsIPv6LinkLocal: false } ip
+                    && Network.ParsePrefix($"{ip}/{address.Text("ifa-destination")?.Split('/').ElementAtOrDefault(1)}") is { } prefix && prefix.PrefixLength < (ip.GetAddressBytes().Length * 8) - 1)
+                {
+                    var vlan = vlans[name].Distinct().ToList() is [> 0 and var only] ? only : (int?)null;
+                    yield return new(prefix, names.Find(v => v.Id == vlan)?.Name ?? name) { VlanId = vlan };
+                }
     }
 
     private static IEnumerable<XElement> All(XElement? answer, string name) => answer?.Descendants(name) ?? [];

@@ -17,6 +17,7 @@ public sealed class NexusDbContext(DbContextOptions<NexusDbContext> options) : I
     public DbSet<NetworkInterface> Interfaces => Set<NetworkInterface>();
     public DbSet<InterfaceAddress> Addresses => Set<InterfaceAddress>();
     public DbSet<Network> Networks => Set<Network>();
+    public DbSet<AddressRange> Ranges => Set<AddressRange>();
     public DbSet<Location> Locations => Set<Location>();
     public DbSet<Source> Sources => Set<Source>();
     public DbSet<Agent> Agents => Set<Agent>();
@@ -77,6 +78,14 @@ public sealed class NexusDbContext(DbContextOptions<NexusDbContext> options) : I
         {
             e.Property(n => n.Id).ValueGeneratedNever();
             e.HasIndex(n => n.Prefix); // EF can't use this type in a unique index. Writers hold NexusLock.Inventory and check
+        });
+        builder.Entity<AddressRange>(e =>
+        {
+            e.Property(r => r.Id).ValueGeneratedNever();
+            e.Property(r => r.Kind).HasConversion<string>();
+            e.Ignore(r => r.Text);
+            e.HasOne<Network>().WithMany().HasForeignKey(r => r.NetworkId).OnDelete(DeleteBehavior.Cascade);
+            e.HasOne<Source>().WithMany().HasForeignKey(r => r.SourceId).OnDelete(DeleteBehavior.Cascade);
         });
         builder.Entity<Source>(e =>
         {

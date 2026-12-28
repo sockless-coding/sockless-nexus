@@ -91,7 +91,7 @@ public sealed class AddVlanModel(NexusDbContext db, DeviceChanger changer, Topol
     private async Task<List<Step>> WorkOutAsync(Device firewall, Device last, NetworkInterface port, CancellationToken ct)
     {
         List<Step> steps = [];
-        var known = await db.Networks.AsNoTracking().FirstOrDefaultAsync(n => n.VlanId == Vlan, ct);
+        var known = await db.Networks.AsNoTracking().FirstOrDefaultAsync(n => n.VlanId == Vlan && n.Prefix != null, ct);
         steps.Add(new($"{firewall.Name}: the VLAN, with an address range", known is null ? StepState.ToDo : StepState.Done, known is not null ? null :
             $"By hand, on the firewall. Add VLAN {Vlan} on the interface that leads to the switches, assign it as a new interface and give it an address, turn on its DHCP server, and add firewall rules: without them, nothing gets through. Nexus sees the new network at the next collection."));
 

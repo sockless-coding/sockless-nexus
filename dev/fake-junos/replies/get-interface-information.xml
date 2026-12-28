@@ -20,6 +20,6 @@ ge-0/0/0.0
 <physical-interface><name>xe-0/1/0</name><admin-status>up</admin-status><oper-status>up</oper-status><speed>10Gbps</speed><current-physical-address>00:00:5e:00:53:8c</current-physical-address></physical-interface>
 <physical-interface><name>bme0</name><admin-status>up</admin-status><oper-status>up</oper-status><logical-interface><name>bme0.0</name><address-family><interface-address><ifa-local>128.0.0.1</ifa-local></interface-address></address-family></logical-interface></physical-interface>
 <physical-interface><name>me0</name><admin-status>up</admin-status><oper-status>down</oper-status><current-physical-address>00:00:5e:00:53:80</current-physical-address></physical-interface>
-<physical-interface><name>vlan</name><admin-status>up</admin-status><oper-status>up</oper-status><current-physical-address>00:00:5e:00:53:80</current-physical-address><logical-interface><name>vlan.10</name>
+<physical-interface><name>vlan</name><admin-status>up</admin-status><oper-status>up</oper-status><current-physical-address>00:00:5e:00:53:80</current-physical-address><logical-interface><name>vlan.1</name>
 <address-family><address-family-name>inet</address-family-name><interface-address><ifa-destination>192.0.2/24</ifa-destination><ifa-local>192.0.2.2</ifa-local></interface-address></address-family></logical-interface></physical-interface>
 </interface-information>

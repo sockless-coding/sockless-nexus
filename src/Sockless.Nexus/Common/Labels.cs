@@ -10,6 +10,7 @@ public static partial class Labels
     public static string Label(this Enum value) => value.ToString() switch
     {
         "Ups" => "UPS",
+        "Dhcp" => "DHCP",
         var text => string.Concat(text[..1], WordStart().Replace(text[1..], " $0").ToLowerInvariant()),
     };
 

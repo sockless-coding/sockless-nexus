@@ -3,21 +3,21 @@
 @using Sockless.Nexus.Features.Networks
 @{ ViewData["Title"] = "Networks"; ViewData["Section"] = "Networks"; }
 <div class="page-header">
-    <div><h1>Networks</h1><p>Address ranges and VLANs, and how full they are.</p></div>
+    <div><h1>Networks</h1><p>Address ranges and VLANs, and how full they are. Sources fill them in by themselves.</p></div>
     <div class="actions">@if (User.Can(Capabilities.ChangeDevices)) { <a class="btn" href="/networks/vlan">New VLAN</a> }@if (User.Can(Capabilities.EditInventory)) { <a class="btn" href="/networks/new"><svg class="icon" aria-hidden="true"><use href="/icons.svg#plus"/></svg>Add network</a> }</div>
 </div>
 @if (Model.Rows.Count == 0)
 {
-    <section class="card empty"><svg class="icon" aria-hidden="true"><use href="/icons.svg#globe-alt"/></svg><p>No networks yet</p><p>Add one to see which of its addresses are in use.</p></section>
+    <section class="card empty"><svg class="icon" aria-hidden="true"><use href="/icons.svg#globe-alt"/></svg><p>No networks yet</p><p>They come from your sources, such as a firewall or a switch. Or add one yourself.</p></section>
     return;
 }
 <div class="table-card">
     <table>
-        <thead><tr><th>Name</th><th>Range</th><th>VLAN</th><th>Gateway</th><th>In use</th></tr></thead>
+        <thead><tr><th>Name</th><th>Range</th><th>VLAN</th><th>Gateway</th><th>In use</th><th>Free</th><th>From</th></tr></thead>
         <tbody>
-        @foreach (var (network, used) in Model.Rows)
+        @foreach (var (network, used, plan, source) in Model.Rows)
         {
-            <tr><td><a href="/networks/@network.Id">@network.Name</a></td><td class="mono">@network.Prefix</td><td class="mono">@network.VlanId</td><td class="mono">@network.Gateway</td><td class="mono">@used</td></tr>
+            <tr><td><a href="/networks/@network.Id">@network.Name</a></td><td class="mono">@(network.Prefix?.ToString() ?? "Not known")</td><td class="mono">@network.VlanId</td><td class="mono">@network.Gateway</td><td class="mono">@(network.Prefix is null ? "" : plan is null ? $"{used}" : $"{used} of {plan.Total}")</td><td class="mono">@plan?.Free</td><td>@(source ?? "Entered")</td></tr>
         }
         </tbody>
     </table>

@@ -122,6 +122,7 @@ services.AddRazorPages(pages =>
     pages.Conventions.AddPageRoute("/Devices/EditDevice", "/devices/new");
     pages.Conventions.AddPageRoute("/Devices/EditInterface", "/devices/{deviceId:guid}/interfaces/new");
     pages.Conventions.AddPageRoute("/Networks/EditNetwork", "/networks/new");
+    pages.Conventions.AddPageRoute("/Networks/EditRange", "/networks/{networkId:guid}/ranges/new");
     pages.Conventions.AddPageRoute("/Locations/EditLocation", "/locations/new");
     pages.Conventions.AddPageRoute("/Racks/EditRack", "/racks/new");
     pages.Conventions.AddPageRoute("/Racks/EditRackItem", "/racks/{rackId:guid}/items/new");

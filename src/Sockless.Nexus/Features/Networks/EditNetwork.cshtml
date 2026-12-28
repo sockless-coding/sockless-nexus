@@ -4,12 +4,13 @@
 @{ var isNew = Model.Id is null; ViewData["Title"] = isNew ? "Add network" : "Edit network"; ViewData["Section"] = "Networks"; }
 <p class="breadcrumbs"><a href="/networks">Networks</a> / @(isNew ? "New" : "Edit")</p>
 <div class="page-header"><div><h1>@ViewData["Title"]</h1></div></div>
+@if (Model.IsDiscovered) { <p class="callout">A source keeps this network up to date. Once you save it here, it stays as you entered it.</p> }
 <form method="post" class="form">
     <partial name="/Common/Layout/_Errors.cshtml" />
     <section class="card">
         <div class="columns">
             <div class="field"><label asp-for="Input.Name">Name</label><input asp-for="Input.Name" type="text" autocomplete="off"><field-error for="Input.Name" /></div>
-            <div class="field"><label asp-for="Input.Prefix">Range</label><input asp-for="Input.Prefix" type="text" placeholder="192.0.2.0/24" autocomplete="off"><field-error for="Input.Prefix" /></div>
+            <div class="field"><label asp-for="Input.Prefix">Range</label><input asp-for="Input.Prefix" type="text" placeholder="192.0.2.0/24" autocomplete="off"><p class="hint">Can stay empty for a VLAN.</p><field-error for="Input.Prefix" /></div>
             <div class="field"><label asp-for="Input.VlanId">VLAN</label><input asp-for="Input.VlanId" type="number" min="1" max="4094"><field-error for="Input.VlanId" /></div>
             <div class="field"><label asp-for="Input.Gateway">Gateway</label><input asp-for="Input.Gateway" type="text" autocomplete="off"><field-error for="Input.Gateway" /></div>
         </div>

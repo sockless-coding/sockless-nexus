@@ -62,7 +62,8 @@ public sealed class Device
     public bool IsTouched => Entered is not { Name: null, Kind: null, Manufacturer: null, Model: null, SerialNumber: null, Software: null }
         || Owner is not null || Notes is not null || Tags.Count > 0 || ParentId is not null || LocationId is not null || PurchasedOn is not null || WarrantyEndsOn is not null || Status == DeviceStatus.Retired;
 
-    public string Name => Entered.Name ?? Discovered.Name ?? "Unnamed";
+    /// <summary>One that nobody named goes by its address, or a list of them would only say "Unnamed".</summary>
+    public string Name => Entered.Name ?? Discovered.Name ?? (Interfaces.Find(i => i.Mac is not null)?.Mac is { } mac ? MacAddress.Format(mac) : "Unnamed");
     public DeviceKind Kind => Entered.Kind ?? Discovered.Kind ?? DeviceKind.Other;
     public string? Manufacturer => Entered.Manufacturer ?? Discovered.Manufacturer;
     public string? Model => Entered.Model ?? Discovered.Model;

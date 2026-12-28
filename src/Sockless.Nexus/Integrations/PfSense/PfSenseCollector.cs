@@ -49,7 +49,7 @@ public static class FirewallFacts
                 {
                     addresses.Add(new(ip, item.Flag("upstream") ? Assignment.Unknown : Assignment.Static, now));
                     if (item.Number(bits) is { } length && length < (ip.GetAddressBytes().Length * 8) - 1 && Network.ParsePrefix($"{ip}/{length}") is { } prefix)
-                        snapshot.Networks.Add(new(prefix, item.Text("name") ?? prefix.ToString()) { VlanId = (int?)item.Number("vlan"), Gateway = item.Flag("upstream") ? null : ip });
+                        snapshot.Networks.Add(new(prefix, item.Text("name") ?? prefix.ToString()) { VlanId = (int?)item.Number("vlan"), Gateway = item.Flag("upstream") ? null : ip, Pools = field == "ip" ? Pools(item, prefix) : null });
                 }
             own.Add(new($"{item.Text("name")} ({item.Text("device")})") { Mac = MacAddress.Parse(item.Text("mac")), Kind = item.Number("vlan") is null ? InterfaceKind.Physical : InterfaceKind.Virtual, Addresses = addresses });
         }
@@ -84,6 +84,10 @@ public static class FirewallFacts
             }
         }
     }
+
+    private static List<PoolFact> Pools(JsonElement item, IPNetwork within) =>
+        [.. from pool in item.Items("pools") let first = Network.ParseAddress(pool.Text("from")) let last = Network.ParseAddress(pool.Text("to"))
+            where first is not null && last is not null && within.Contains(first) && within.Contains(last) && Network.SortKey(first) <= Network.SortKey(last) select new PoolFact(first, last)];
 
     private static DateTimeOffset? Later(DateTimeOffset? a, DateTimeOffset? b) => a is null || b > a ? b : a;
 }
