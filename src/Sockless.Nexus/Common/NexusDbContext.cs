@@ -47,6 +47,9 @@ public sealed class NexusDbContext(DbContextOptions<NexusDbContext> options) : I
     public DbSet<VulnerabilityFeed> VulnerabilityFeeds => Set<VulnerabilityFeed>();
     public DbSet<KnownVulnerability> KnownVulnerabilities => Set<KnownVulnerability>();
     public DbSet<Finding> Findings => Set<Finding>();
+    public DbSet<Rating> Ratings => Set<Rating>();
+    public DbSet<Advisory> Advisories => Set<Advisory>();
+    public DbSet<ImageScan> ImageScans => Set<ImageScan>();
 
     protected override void OnModelCreating(ModelBuilder builder)
     {
@@ -280,6 +283,19 @@ public sealed class NexusDbContext(DbContextOptions<NexusDbContext> options) : I
         {
             e.Property(v => v.Severity).HasConversion<string>();
             e.HasIndex(v => new { v.Feed, v.Package });
+        });
+        builder.Entity<Rating>(e => e.HasKey(r => r.Cve)); // some 400,000, so the severity stays a number
+        builder.Entity<Advisory>(e =>
+        {
+            e.HasKey(a => a.Url);
+            e.HasIndex(a => a.PublishedAt);
+        });
+        builder.Entity<ImageScan>(e =>
+        {
+            e.Property(s => s.Id).ValueGeneratedNever();
+            e.HasIndex(s => new { s.SourceId, s.ImageId }).IsUnique();
+            Facts(e.Property(s => s.Facts));
+            e.HasOne<Source>().WithMany().HasForeignKey(s => s.SourceId).OnDelete(DeleteBehavior.Cascade);
         });
         builder.Entity<Finding>(e =>
         {

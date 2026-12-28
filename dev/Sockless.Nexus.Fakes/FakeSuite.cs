@@ -48,22 +48,33 @@ public sealed class FakePort : FakeHttps
         Endpoint(2, "docker-web", "192.0.2.20", Container("shop-web-1", "example/shop:4", "shop", 8080, 80), Container("shop-api-1", "example/shop-api:4", "shop", 8081, 8080, "exited"), Container("shop-db-1", "example/postgres:18", "shop")),
     ];
 
+    /// <summary>Null for a Port that is too old to have them.</summary>
+    public List<object>? Scans { get; set; } =
+    [
+        Scan("example/shop:4", 1, 1, new { id = "CVE-2026-0001", package = "openssl", installed = "3.0.1", @fixed = "3.0.2", severity = "Critical", title = "Example" }, new { id = "GHSA-aaaa-bbbb-cccc", package = "example", installed = "1.0", @fixed = "1.1", severity = "High", title = (string?)null }),
+        Scan("example/wiki:2", 0, 0),
+    ];
+
+    public static object Scan(string image, int critical, int high, params object[] findings) => new { id = $"sha256:{image}", name = image, scannedAt = "2026-12-28T10:00:00+00:00", os = "debian 12", osEndOfLife = false, critical, high, medium = 2, low = 0, unknown = 0, fixable = findings.Length, accepted = 0, findings };
+
     public static object Endpoint(int id, string name, string? address, params object[] containers) => new { id, name, address, engine = "Docker 29.1.0", problem = (string?)null, containers };
     public static object Offline(int id, string name, string? address) => new { id, name, address, engine = (string?)null, problem = "Offline: the agent does not answer.", containers = Array.Empty<object>() };
 
     public static object Container(string name, string image, string stack, int? published = null, int inside = 0, string state = "running", string? ip = null, string mode = "bridge", string? bind = null, string? service = null) => new
     {
-        id = name, name, image, state, unhealthy = false, stack, service, networkMode = mode,
+        id = name, name, image, imageId = $"sha256:{image}", state, unhealthy = false, stack, service, networkMode = mode,
         ports = published is { } port ? new object[] { new { ip = bind, @public = port, @private = inside, type = "tcp" } } : [],
         networks = new object[] { new { name = stack + "_default", ip } },
     };
 
     protected override async Task AnswerAsync(HttpContext context)
     {
-        if (context.Request.Path != "/api/inventory")
+        if (context.Request.Path != "/api/inventory" && (Scans is null || context.Request.Path != "/api/inventory/images"))
             context.Response.StatusCode = 404;
         else if (context.Request.Headers.Authorization != $"Bearer {Token}")
             context.Response.StatusCode = 401;
+        else if (context.Request.Path == "/api/inventory/images")
+            await context.Response.WriteAsJsonAsync(new { scans = Scans });
         else
             await context.Response.WriteAsJsonAsync(new { endpoints = Endpoints });
     }

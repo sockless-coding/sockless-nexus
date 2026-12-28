@@ -1,0 +1,38 @@
+@page "/software/advisories"
+@model ListAdvisoriesModel
+@using Sockless.Nexus.Features.Software
+@{ ViewData["Title"] = "Advisories"; ViewData["Section"] = "Software"; }
+<p class="breadcrumbs"><a href="/software">Software</a> / Advisories</p>
+<div class="page-header"><div><h1>Advisories</h1><p>What CERT-EU and CERT-SE published. Also about devices that Nexus can't check by itself, such as firewalls and switches.</p></div></div>
+@foreach (var feed in Model.Feeds.Where(f => f.Problem is not null)) { <p class="callout warning">The news of @feed.Name could not be read. @feed.Problem</p> }
+@if (!Model.IsOn) { <p class="callout">Reading lists of vulnerabilities is turned off in the settings of the container.</p> }
+@if (Model.Rows.Count == 0) { <section class="card empty"><svg class="icon" aria-hidden="true"><use href="/icons.svg#shield-check"/></svg><p>Nothing yet</p><p>The news is read some minutes after Nexus starts, and then once a day.</p></section> }
+else
+{
+    <div class="table-card">
+        <table>
+            <thead><tr><th>Published</th><th>From</th><th>Advisory</th><th>Here</th></tr></thead>
+            <tbody>
+            @foreach (var row in Model.Rows)
+            {
+                <tr>
+                    <td class="mono nowrap">@row.Advisory.PublishedAt.ToString("yyyy-MM-dd")</td>
+                    <td class="nowrap">@row.Advisory.Publisher</td>
+                    <td lang="@(row.Advisory.Publisher == "CERT-SE" ? "sv" : "en")"><a href="@row.Advisory.Url" rel="noreferrer">@row.Advisory.Title</a><div class="secondary small">@row.Advisory.Summary</div></td>
+                    <td>@if (row.Found.Count > 0) { <span class="badge danger">Found here</span> <div class="mono small">@string.Join(", ", row.Found)</div> }
+                        @if (row.Makers.Count > 0) { <span class="badge warning">You have devices of @string.Join(", ", row.Makers)</span> }
+                        @if (row.Found.Count == 0 && row.Makers.Count == 0) { <span class="secondary">–</span> }</td>
+                </tr>
+            }
+            </tbody>
+        </table>
+    </div>
+}
+<section class="card">
+    <h2>What "here" means</h2>
+    <ul class="notes">
+        <li><strong>Found here:</strong> it names a vulnerability that a machine or container image has. See <a href="/software/vulnerabilities">Vulnerabilities</a>.</li>
+        <li><strong>You have devices of:</strong> the title names a maker of one of your devices. Whether your model and version are meant, you have to read there.</li>
+        <li>A dash doesn't mean that you are safe. An advisory can be about something that Nexus doesn't know of.</li>
+    </ul>
+</section>

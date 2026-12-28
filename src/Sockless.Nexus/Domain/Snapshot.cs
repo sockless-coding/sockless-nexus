@@ -13,6 +13,7 @@ public sealed class Snapshot
     public List<NetworkFact> Networks { get; } = [];
     public List<SiteFact> Sites { get; } = [];
     public List<ContainerHostFact> ContainerHosts { get; } = [];
+    public List<ImageScanFact> ImageScans { get; } = [];
 
     /// <summary>What could not be read, for people. Anything in here makes the snapshot partial.</summary>
     public List<string> Problems { get; } = [];

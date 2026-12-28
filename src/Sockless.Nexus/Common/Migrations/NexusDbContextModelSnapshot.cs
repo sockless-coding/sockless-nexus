@@ -19,7 +19,7 @@ partial class NexusDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261228184615_Software";
+    public override string LastMigrationId => "20261228194028_ImageScansAndAdvisories";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -130,6 +130,37 @@ partial class NexusDbContextModelSnapshot : ModelSnapshot
                 b.HasIndex("SourceId");
 
                 b.ToTable("Ranges");
+            });
+
+        modelBuilder.Entity("Sockless.Nexus.Domain.Advisory", b =>
+            {
+                b.Property<string>("Url")
+                    .HasColumnType("text");
+
+                b.PrimitiveCollection<List<string>>("Cves")
+                    .IsRequired()
+                    .HasColumnType("text[]");
+
+                b.Property<DateTimeOffset>("PublishedAt")
+                    .HasColumnType("timestamp with time zone");
+
+                b.Property<string>("Publisher")
+                    .IsRequired()
+                    .HasColumnType("text");
+
+                b.Property<string>("Summary")
+                    .IsRequired()
+                    .HasColumnType("text");
+
+                b.Property<string>("Title")
+                    .IsRequired()
+                    .HasColumnType("text");
+
+                b.HasKey("Url");
+
+                b.HasIndex("PublishedAt");
+
+                b.ToTable("Advisories");
             });
 
         modelBuilder.Entity("Sockless.Nexus.Domain.Agent", b =>
@@ -784,6 +815,30 @@ partial class NexusDbContextModelSnapshot : ModelSnapshot
                 b.ToTable("Events");
             });
 
+        modelBuilder.Entity("Sockless.Nexus.Domain.ImageScan", b =>
+            {
+                b.Property<Guid>("Id")
+                    .HasColumnType("uuid");
+
+                b.Property<string>("Facts")
+                    .IsRequired()
+                    .HasColumnType("jsonb");
+
+                b.Property<string>("ImageId")
+                    .IsRequired()
+                    .HasColumnType("text");
+
+                b.Property<Guid>("SourceId")
+                    .HasColumnType("uuid");
+
+                b.HasKey("Id");
+
+                b.HasIndex("SourceId", "ImageId")
+                    .IsUnique();
+
+                b.ToTable("ImageScans");
+            });
+
         modelBuilder.Entity("Sockless.Nexus.Domain.InterfaceAddress", b =>
             {
                 b.Property<Guid>("Id")
@@ -1219,6 +1274,19 @@ partial class NexusDbContextModelSnapshot : ModelSnapshot
                 b.HasIndex("RackId");
 
                 b.ToTable("RackItem");
+            });
+
+        modelBuilder.Entity("Sockless.Nexus.Domain.Rating", b =>
+            {
+                b.Property<string>("Cve")
+                    .HasColumnType("text");
+
+                b.Property<int>("Severity")
+                    .HasColumnType("integer");
+
+                b.HasKey("Cve");
+
+                b.ToTable("Ratings");
             });
 
         modelBuilder.Entity("Sockless.Nexus.Domain.Site", b =>
@@ -1721,6 +1789,15 @@ partial class NexusDbContextModelSnapshot : ModelSnapshot
                     .WithMany()
                     .HasForeignKey("DeviceId")
                     .OnDelete(DeleteBehavior.SetNull);
+            });
+
+        modelBuilder.Entity("Sockless.Nexus.Domain.ImageScan", b =>
+            {
+                b.HasOne("Sockless.Nexus.Domain.Source", null)
+                    .WithMany()
+                    .HasForeignKey("SourceId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
             });
 
         modelBuilder.Entity("Sockless.Nexus.Domain.InterfaceAddress", b =>

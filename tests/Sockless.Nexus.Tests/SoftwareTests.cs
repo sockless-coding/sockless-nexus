@@ -7,6 +7,8 @@ using ICSharpCode.SharpZipLib.BZip2;
 using Microsoft.AspNetCore.Mvc.RazorPages;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging.Abstractions;
+using Microsoft.Extensions.Options;
 using Sockless.Nexus.Agent;
 using Sockless.Nexus.Common;
 using Sockless.Nexus.Common.DeviceChange;
@@ -186,7 +188,7 @@ public sealed class SoftwareAgentTests
 }
 
 /// <summary>The lists of vulnerabilities, and what is compared with them. All of them are made up, in the form of the real ones.</summary>
-public sealed class VulnerabilityTests
+public sealed class VulnerabilityTests(PostgresFixture postgres)
 {
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
     private static MemoryStream Text(string text) => new(Encoding.UTF8.GetBytes(text));
@@ -257,6 +259,124 @@ public sealed class VulnerabilityTests
         Assert.Empty(Match("26100.4000"));
         Assert.Single(Match("26100.4000", isServer: true));
         Assert.Empty(Match("22631.1"));
+    }
+
+    private static MemoryStream Packed(string text)
+    {
+        var packed = new MemoryStream();
+        using (var writer = new System.IO.Compression.GZipStream(packed, System.IO.Compression.CompressionMode.Compress, leaveOpen: true))
+            writer.Write(Encoding.UTF8.GetBytes(text));
+        packed.Position = 0;
+        return packed;
+    }
+
+    private const string Rated = """
+        {"format":"NVD_CVE","vulnerabilities":[
+          {"cve":{"id":"CVE-2026-0001","descriptions":[{"lang":"en","value":"x"}],"metrics":{"cvssMetricV40":[{"source":"a","type":"Secondary","cvssData":{"baseScore":9.9}}],"cvssMetricV31":[{"source":"b","type":"Secondary","cvssData":{"baseScore":2.0}},{"source":"nvd","type":"Primary","cvssData":{"version":"3.1","baseScore":7.5,"baseSeverity":"HIGH"},"impactScore":10.0}]},"weaknesses":[{"type":"Primary"}]}},
+          {"cve":{"id":"CVE-2026-0002","metrics":{"cvssMetricV2":[{"type":"Primary","cvssData":{"baseScore":10.0},"baseSeverity":"HIGH"}]}}},
+          {"cve":{"id":"CVE-2026-0003","metrics":{"cvssMetricV2":[{"type":"Primary","cvssData":{"baseScore":10.0}}],"cvssMetricV30":[{"type":"Secondary","cvssData":{"baseScore":4.1}}]}}},
+          {"cve":{"id":"CVE-2026-0004","metrics":{}}},
+          {"cve":{"id":"nonsense","metrics":{"cvssMetricV31":[{"type":"Primary","cvssData":{"baseScore":9.8}}]}}}]}
+        """;
+
+    [Fact]
+    public async Task The_ratings_of_nvd_are_read() =>
+        Assert.Equal(new Dictionary<string, Severity> { ["CVE-2026-0001"] = Severity.High, ["CVE-2026-0002"] = Severity.High, ["CVE-2026-0003"] = Severity.Medium },
+            await VulnerabilityLists.ReadRatingsAsync(new Slow(Encoding.UTF8.GetBytes(Rated)), Ct));
+
+    [Fact]
+    public void News_only_leads_to_its_own_site()
+    {
+        const string rss = """
+            <rss version="2.0"><channel><title>x</title><link>https://www.cert.se</link>
+              <item><title>Sårbarhet i Ciscos &amp;amp; andras</title><link> https://www.cert.se/2026/12/a.html </link><description>&lt;p&gt;Om CVE-2026-0001,&lt;br&gt; CVE-2026-0001 &amp;amp; CVE-2026-12345678.&lt;/p&gt;</description><pubDate>Fri, 18 Dec 2026 11:15:00 CET</pubDate></item>
+              <item><title>b</title><link>https://example.com/b</link><pubDate>Fri, 18 Dec 2026 11:15:00 +0100</pubDate></item>
+              <item><title>c</title><link>javascript:alert(1)</link><pubDate>Fri, 18 Dec 2026 11:15:00 +0100</pubDate></item>
+              <item><title>d</title><link>https://www.cert.se/d</link><pubDate>some day</pubDate></item></channel></rss>
+            """;
+        var news = Assert.Single(VulnerabilityLists.ReadRss(Text(rss), "CERT-SE", "www.cert.se"));
+        Assert.Equal(("Sårbarhet i Ciscos & andras", "Om CVE-2026-0001, CVE-2026-0001 & CVE-2026-12345678.", "https://www.cert.se/2026/12/a.html", new(2026, 12, 18, 10, 15, 0, TimeSpan.Zero)), (news.Title, news.Summary, news.Url, news.PublishedAt));
+        Assert.Equal(["CVE-2026-0001", "CVE-2026-12345678"], news.Cves);
+
+        var makers = ListAdvisoriesModel.MakersOf(["Cisco Systems, Inc", "cisco", "HP", null, "Micro-Star"]);
+        Assert.Equal(["Cisco", "Micro-Star"], makers);
+        Assert.True(ListAdvisoriesModel.Names(news.Title, "Cisco"));
+        Assert.False(ListAdvisoriesModel.Names("Vulnerability in Microsoft products", "Micro"));
+    }
+
+    /// <summary>Answers what the lists are asked for, and remembers it.</summary>
+    private sealed class FakeSites(Func<string, HttpContent?> answer) : HttpMessageHandler
+    {
+        public List<string> Asked { get; } = [];
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
+        {
+            Asked.Add(request.RequestUri!.AbsoluteUri);
+            return Task.FromResult(answer(request.RequestUri.AbsoluteUri) is { } content ? new HttpResponseMessage(HttpStatusCode.OK) { Content = content } : new HttpResponseMessage(HttpStatusCode.NotFound));
+        }
+    }
+
+    [Fact]
+    public async Task What_is_here_never_shows_in_what_is_asked_for()
+    {
+        await using var app = new NexusApp(postgres.NewDatabase());
+        await app.ReadyAsync();
+        var source = new Source { Name = "server-1", Kind = SourceKind.Agent, Enabled = true };
+        async Task<T> QueryAsync<T>(Func<NexusDbContext, Task<T>> query)
+        {
+            await using var scope = app.Services.CreateAsyncScope();
+            return await query(scope.ServiceProvider.GetRequiredService<NexusDbContext>());
+        }
+        await QueryAsync(async db =>
+        {
+            db.Sources.Add(source);
+            db.Machines.Add(new() { SourceId = source.Id, System = "debian", Release = "bookworm" });
+            db.Software.Add(new() { SourceId = source.Id, ItemId = "openssl", Name = "openssl", Version = "3.0.1-1", Source = "openssl", SourceVersion = "3.0.1-1" });
+            var device = new Device();
+            (device.Entered.Name, device.Entered.Manufacturer) = ("fw", "Cisco Systems");
+            db.Devices.Add(device);
+            return await db.SaveChangesAsync(Ct);
+        });
+
+        var isBroken = true;
+        var sites = new FakeSites(url => url switch
+        {
+            _ when url.EndsWith("tracker/data/json") => new StringContent("""{"openssl":{"CVE-2026-0001":{"releases":{"bookworm":{"status":"open","urgency":"not yet assigned"}}},"CVE-2026-0009":{"releases":{"bookworm":{"status":"open","urgency":"low"}}}}}"""),
+            _ when url.Contains("known_exploited") => new StringContent("""{"vulnerabilities":[]}"""),
+            _ when url.EndsWith("-2011.json.gz") && isBroken => new ByteArrayContent(Packed(Rated).ToArray()[..60]), // breaks off halfway
+            _ when url.EndsWith("-2027.json.gz") => null,
+            _ when url.Contains("nvdcve-2.0-") => new StreamContent(Packed(url.Contains("-2026") ? Rated : """{"vulnerabilities":[]}""")),
+            _ when url.EndsWith("security-advisories-rss") => new StringContent("""<rss><channel><item><title>2026-001: Flaw in Cisco ASA</title><link>https://cert.europa.eu/publications/security-advisories/2026-001/</link><description>x</description><pubDate>Mon, 21 Dec 2026 16:48:57 CET</pubDate></item></channel></rss>"""),
+            _ when url.EndsWith("2026-001/json") => new StringContent("""{"title":"x","content_markdown":"See CVE-2026-0001."}"""),
+            _ => null, // CERT-SE is away
+        });
+        using var refresh = new RefreshVulnerabilities(app.Services.GetRequiredService<IServiceScopeFactory>(), app.Services.GetRequiredService<DatabaseStartup>(), new(new(sites)),
+            app.Services.GetRequiredService<IOptions<NexusOptions>>(), NullLogger<RefreshVulnerabilities>.Instance);
+        var now = new DateTimeOffset(2027, 1, 1, 0, 0, 0, TimeSpan.Zero);
+        await refresh.RefreshAsync(now, Ct);
+        Assert.Equal([("CVE-2026-0001", Severity.High), ("CVE-2026-0009", Severity.Low)], (await QueryAsync(db => db.Findings.OrderBy(f => f.Cve).ToListAsync(Ct))).Select(f => (f.Cve, f.Severity)));
+        Assert.DoesNotContain(sites.Asked, url => url.Contains("CVE-2026") || url.Contains("openssl") || url.Contains("bookworm"));
+        var ratings = await QueryAsync(db => db.VulnerabilityFeeds.SingleAsync(f => f.Name == VulnerabilityFeed.Ratings, Ct));
+        Assert.Equal((24, false, true), (ratings.Items.Count, ratings.Items.Contains("2011"), ratings.Problem is not null)); // 2002 to 2026 without that one
+
+        // Only what is missing is read again. The year that has just begun has no file yet, and that is fine.
+        isBroken = false;
+        sites.Asked.Clear();
+        await refresh.RefreshAsync(now.AddMinutes(5), Ct);
+        Assert.Empty(sites.Asked);
+        await refresh.RefreshAsync(now.AddHours(2), Ct);
+        Assert.Equal(["2011", "2027", "modified"], sites.Asked.Where(u => u.Contains("nvdcve")).Select(u => u.Split('-')[^1].Split('.')[0]));
+        ratings = await QueryAsync(db => db.VulnerabilityFeeds.SingleAsync(f => f.Name == VulnerabilityFeed.Ratings, Ct));
+        Assert.Equal((25, null), (ratings.Items.Count, ratings.Problem));
+
+        // After more than a week, changes were missed.
+        sites.Asked.Clear();
+        await refresh.RefreshAsync(now.AddDays(10), Ct);
+        Assert.Equal(27, sites.Asked.Count(u => u.Contains("nvdcve")));
+
+        var html = await (await app.SignedInAsync(Role.Operator)).GetStringAsync("/software/advisories", Ct);
+        Assert.Contains("Found here", html);
+        Assert.Contains("You have devices of Cisco", html);
+        Assert.Contains("The news of CERT-SE could not be read", html);
     }
 
     [Fact]
