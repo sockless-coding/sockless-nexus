@@ -24,6 +24,12 @@ public sealed class NexusOptions
     /// </summary>
     public bool VulnerabilityFeeds { get; set; } = true;
 
+    /// <summary>
+    /// Whether an Admin needs two-factor sign-in to allow changes and to make them. Without it, their password is enough to change
+    /// the network. The other checks stay.
+    /// </summary>
+    public bool ChangesNeedTwoFactor { get; set; } = true;
+
     public OidcOptions Oidc { get; set; } = new();
 }
 

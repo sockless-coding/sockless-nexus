@@ -1,6 +1,7 @@
 using System.Security.Claims;
 using System.Text.RegularExpressions;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Options;
 using Sockless.Nexus.Common.Collection;
 using Sockless.Nexus.Domain;
 using Sockless.Nexus.Protocol;
@@ -19,7 +20,7 @@ public sealed record SoftwareRequest(Guid SourceId, WorkAction Action)
 /// The only way in which Nexus changes the software of a machine. It takes the same steps as <see cref="DeviceChanger"/>, but Nexus
 /// can't reach the machine: its worker comes to ask. So the machine works out the preview, and compares it again before it starts.
 /// </summary>
-public sealed partial class SoftwareChanger(NexusDbContext db, TopologyReader topology)
+public sealed partial class SoftwareChanger(NexusDbContext db, TopologyReader topology, IOptions<NexusOptions> options)
 {
     private const int MaxTargets = 200;
 
@@ -35,7 +36,7 @@ public sealed partial class SoftwareChanger(NexusDbContext db, TopologyReader to
     /// <exception cref="ChangeRefusedException" />
     public async Task<SoftwareJob> AskAsync(ClaimsPrincipal user, Guid sourceId, WorkAction action, IReadOnlyCollection<WorkTarget> targets, bool securityOnly, bool mayRestart, CancellationToken ct)
     {
-        await ChangeRules.CheckAccountAsync(db, user, ct);
+        await ChangeRules.CheckAccountAsync(db, options.Value, user, ct);
         await using var transaction = await db.Database.BeginTransactionAsync(ct);
         await db.LockAsync(NexusLock.Changes, ct);
         var job = await AddAsync(user, new(sourceId, action) { Targets = targets, SecurityOnly = securityOnly, MayRestart = mayRestart }, await WaysAsync(ct), null, [], ct);
@@ -52,7 +53,7 @@ public sealed partial class SoftwareChanger(NexusDbContext db, TopologyReader to
     /// <exception cref="ChangeRefusedException" />
     public async Task<Guid> AskAsync(ClaimsPrincipal user, IReadOnlyCollection<SoftwareRequest> requests, CancellationToken ct)
     {
-        await ChangeRules.CheckAccountAsync(db, user, ct);
+        await ChangeRules.CheckAccountAsync(db, options.Value, user, ct);
         await using var transaction = await db.Database.BeginTransactionAsync(ct);
         await db.LockAsync(NexusLock.Changes, ct);
         var ids = requests.Select(r => r.SourceId).ToList();
@@ -168,7 +169,7 @@ public sealed partial class SoftwareChanger(NexusDbContext db, TopologyReader to
     /// <exception cref="ChangeRefusedException" />
     public async Task<List<(string Machine, string Why)>> ConfirmAsync(ClaimsPrincipal user, IReadOnlyCollection<Guid> ids, CancellationToken ct)
     {
-        await ChangeRules.CheckAccountAsync(db, user, ct);
+        await ChangeRules.CheckAccountAsync(db, options.Value, user, ct);
         await using var transaction = await db.Database.BeginTransactionAsync(ct);
         await db.LockAsync(NexusLock.Changes, ct);
         var ways = await WaysAsync(ct);

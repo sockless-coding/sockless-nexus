@@ -220,7 +220,7 @@ Nexus holds credentials that can **change** the firewall, the switches and the h
 - LAN only. In Gate, give it the LAN-only policy.
 - Each device gets a dedicated Nexus account that nothing else uses, so its own log shows what Nexus did. Every device has a different key, token or password, so losing one doesn't open the others.
 - That account starts with reading rights only, and gets more when changes are turned on for the device. The setup form says exactly which privileges to give, per vendor and step.
-- Two-factor sign-in is required for anyone who may change devices.
+- Two-factor sign-in is required for anyone who changes devices. Whoever runs Nexus can turn that off with `NEXUS_CHANGES_NEED_TWO_FACTOR=false`, only in its environment and not in the UI. The local account, the password and the preview stay required.
 - SSH uses keys, not passwords, where the device supports it. Nexus makes the key pair and shows only the public half.
 - **pfSense is the exception to least access:** over SSH, reading the configuration and changing it most likely both need root, also with a dedicated account. See the notes under the sources.
 - Data Protection keys live in a volume of their own. Backups need both that and the database.
@@ -443,7 +443,7 @@ Juniper has the best undo, but a mistake there is felt by everyone. So the machi
 **Status: done against fakes, never on a real device or a pfSense VM.** Notes:
 
 - `Common/DeviceChange/DeviceChanger.cs` is the only class that gets an `IChanger`. A test fails when anything else asks for one, or when something other than a page asks for the `DeviceChanger`.
-- Changes are off for each source until an Admin turns them on, with their password. Whoever changes something needs two-factor sign-in. Changes that can cut someone off ask for the password again.
+- Changes are off for each source until an Admin turns them on, with their password. Whoever changes something needs two-factor sign-in, unless `NEXUS_CHANGES_NEED_TWO_FACTOR` is `false`. Changes that can cut someone off ask for the password again.
 - The password is asked in a dialog, only when it is needed. After that, or after signing in, it isn't asked again for 30 minutes in that browser (`Common/PasswordCheck.cs`). Using it doesn't make that longer. Turning two-factor sign-in on or off, and new recovery codes, always ask.
 - Ports are only changed when nothing about the protected paths is unknown, and when the last collection is less than two hours old. Protected VLANs are not checked for a port: an unprotected port is on no path. They matter once VLANs themselves are changed.
 - After "outcome unknown", Nexus reads again when the device can no longer change its mind, and says what it found. Until then nothing else is changed through that source.
@@ -670,7 +670,7 @@ The guidelines cover the shell, tables, forms, badges and charts. They say nothi
 | Wrong merges make the inventory useless | Strict rules, review list, split, and the origin of every value |
 | Vendor APIs change between versions | Each client on its own, fixtures per version, version shown at the source |
 | A change cuts off the network | Protected paths, undo by the device itself, risky changes last, firewall rules left out |
-| Nexus is taken over, and with it the network | See Security. Changes are off per source by default, and need two-factor sign-in |
+| Nexus is taken over, and with it the network | See Security. Changes are off per source by default, and need two-factor sign-in unless that was turned off |
 | An update breaks a machine | Preview, no removals by a rule, no restart unless allowed, never on the machine of Nexus. There is no undo, so have backups |
 | A pfSense update breaks the scripts | Tested versions only for changes, a check at every connection, clear alert |
 | Older switches get no fixes and only know old SSH algorithms | Separate management VLAN, old algorithms allowed for that source only |

@@ -82,12 +82,13 @@ public sealed class FakeChanger : IChanger
 public sealed class ChangeTests : IAsyncDisposable
 {
     private readonly FakeChanger _device = new();
+    private readonly Dictionary<string, string> _settings = []; // read when the app starts
     private readonly NexusApp _app;
     private readonly Source _source = new() { Name = "core switch", Kind = SourceKind.Juniper, Address = "ssh://192.0.2.2:830/", Enabled = true, ChangesEnabled = true, NextRunAt = DateTimeOffset.UtcNow.AddDays(1) };
     private readonly Device _switch = new(), _server = new(), _desk = new();
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
-    public ChangeTests(PostgresFixture postgres) => _app = new(postgres.NewDatabase(), services: s =>
+    public ChangeTests(PostgresFixture postgres) => _app = new(postgres.NewDatabase(), _settings, s =>
     {
         s.RemoveAll<IChanger>();
         s.AddSingleton<IChanger>(_device);
@@ -349,6 +350,28 @@ public sealed class ChangeTests : IAsyncDisposable
         await admin.SubmitAsync(source, new() { ["password"] = NexusApp.Password }, "?handler=AllowChanges");
         await ConfirmAsync(admin, url);
         Assert.Equal("new", _device.Description);
+    }
+
+    [Fact]
+    public async Task Two_factor_can_be_turned_off_but_not_the_other_checks()
+    {
+        _settings["Nexus:ChangesNeedTwoFactor"] = "false";
+        await SetUpAsync();
+        var admin = await _app.SignedInAsync(Role.Admin, "jo");
+        var source = $"/sources/{_source.Id}";
+        await admin.SubmitAsync(source, [], "?handler=StopChanges");
+        Assert.Contains("password is wrong", await (await admin.SubmitAsync(source, new() { ["password"] = "guess" }, "?handler=AllowChanges")).TextAsync());
+        Assert.Equal("/access-denied", (await (await _app.SignedInAsync(Role.Operator)).SubmitAsync(source, [], "?handler=AllowChanges")).Headers.Location?.AbsolutePath);
+        Assert.False((await QueryAsync(db => db.Sources.SingleAsync(Ct))).ChangesEnabled);
+
+        await admin.SubmitAsync(source, new() { ["password"] = NexusApp.Password }, "?handler=AllowChanges");
+        await ConfirmAsync(admin, await ProposeAsync(admin));
+        Assert.Equal("new", _device.Description);
+
+        // An account from a provider has no password that Nexus could check.
+        await QueryAsync(db => db.Users.Where(u => u.UserName == "jo").ExecuteUpdateAsync(u => u.SetProperty(x => x.PasswordHash, (string?)null), Ct));
+        Assert.Contains("local Admin account", await (await admin.SubmitAsync(PortUrl(1), new() { ["description"] = "x" }, "?handler=Description")).TextAsync());
+        Assert.Contains("local Admin account", await (await admin.SubmitAsync(source, [], "?handler=AllowChanges")).TextAsync());
     }
 
     [Fact]

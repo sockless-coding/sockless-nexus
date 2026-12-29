@@ -11,14 +11,14 @@ public static class ChangeRules
     private static readonly TimeSpan Fresh = TimeSpan.FromHours(2);
 
     /// <exception cref="ChangeRefusedException" />
-    public static async Task CheckAccountAsync(NexusDbContext db, ClaimsPrincipal user, CancellationToken ct)
+    public static async Task CheckAccountAsync(NexusDbContext db, NexusOptions options, ClaimsPrincipal user, CancellationToken ct)
     {
         var name = user.Identity!.Name;
         if (!user.Can(Capabilities.ChangeDevices) || await db.Users.AsNoTracking().FirstOrDefaultAsync(u => u.UserName == name, ct) is not { } account)
             throw new ChangeRefusedException("You may not change devices.");
         if (account.IsExternal)
             throw new ChangeRefusedException("Use a local Admin account to change devices. Nexus can't check the password and second step of an account from your provider.");
-        if (!account.TwoFactorEnabled)
+        if (options.ChangesNeedTwoFactor && !account.TwoFactorEnabled)
             throw new ChangeRefusedException("Turn on two-factor sign-in for your account first. Whoever changes devices needs it.");
     }
 

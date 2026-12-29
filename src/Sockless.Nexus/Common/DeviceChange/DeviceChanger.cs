@@ -1,6 +1,7 @@
 using System.Collections.Concurrent;
 using System.Security.Claims;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Options;
 using Sockless.Nexus.Common.Collection;
 using Sockless.Nexus.Domain;
 
@@ -10,7 +11,7 @@ namespace Sockless.Nexus.Common.DeviceChange;
 /// The only way in which Nexus changes a device: check, preview, confirm, read again, apply, verify, record. When it can't tell what
 /// happened, it says so, and reads again later. It never repeats a change by itself.
 /// </summary>
-public sealed class DeviceChanger(IServiceScopeFactory scopes, DatabaseStartup database, IEnumerable<IChanger> changers, SecretVault vault, CollectionRunner collections, ILogger<DeviceChanger> logger) : BackgroundService
+public sealed class DeviceChanger(IServiceScopeFactory scopes, DatabaseStartup database, IEnumerable<IChanger> changers, SecretVault vault, CollectionRunner collections, IOptions<NexusOptions> options, ILogger<DeviceChanger> logger) : BackgroundService
 {
     /// <summary>Shorter than the time after which a switch takes an unconfirmed change back.</summary>
     private static readonly TimeSpan Limit = TimeSpan.FromMinutes(6);
@@ -88,7 +89,7 @@ public sealed class DeviceChanger(IServiceScopeFactory scopes, DatabaseStartup d
     private async Task<(Source, IChanger, Device, List<string> Affected)> CheckAsync(IServiceProvider services, ClaimsPrincipal user, Guid sourceId, Guid deviceId, ChangeRequest request, bool isUndo, CancellationToken ct)
     {
         var db = services.GetRequiredService<NexusDbContext>();
-        await ChangeRules.CheckAccountAsync(db, user, ct);
+        await ChangeRules.CheckAccountAsync(db, options.Value, user, ct);
         if (await db.Sources.AsNoTracking().FirstOrDefaultAsync(s => s.Id == sourceId, ct) is not { } source || For(source.Kind) is not { } changer || !changer.Can(request))
             throw new ChangeRefusedException("Nexus can't change this here.");
         if (source is not { Enabled: true, ChangesEnabled: true })

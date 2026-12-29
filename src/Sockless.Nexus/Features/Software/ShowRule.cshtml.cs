@@ -2,6 +2,7 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.RazorPages;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Options;
 using Sockless.Nexus.Common;
 using Sockless.Nexus.Common.DeviceChange;
 using Sockless.Nexus.Domain;
@@ -10,7 +11,7 @@ namespace Sockless.Nexus.Features.Software;
 
 /// <summary>What a rule does, and where an Admin confirms it.</summary>
 [Authorize(Capabilities.RunCollections)]
-public sealed class ShowRuleModel(NexusDbContext db, PasswordCheck passwords) : PageModel
+public sealed class ShowRuleModel(NexusDbContext db, PasswordCheck passwords, IOptions<NexusOptions> options) : PageModel
 {
     public sealed record Row(Source Source, int Updates, SoftwareJob? Last);
 
@@ -30,7 +31,7 @@ public sealed class ShowRuleModel(NexusDbContext db, PasswordCheck passwords) : 
             return NotFound();
         try
         {
-            await ChangeRules.CheckAccountAsync(db, User, ct);
+            await ChangeRules.CheckAccountAsync(db, options.Value, User, ct);
         }
         catch (ChangeRefusedException e)
         {

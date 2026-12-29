@@ -1,8 +1,8 @@
 using Microsoft.AspNetCore.Authorization;
-using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.RazorPages;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Options;
 using Sockless.Nexus.Common;
 using Sockless.Nexus.Common.Collection;
 using Sockless.Nexus.Common.DeviceChange;
@@ -12,7 +12,7 @@ namespace Sockless.Nexus.Features.Sources;
 
 /// <summary>State and history of a source. Operators may start a run; the other handlers check for more.</summary>
 [Authorize(Capabilities.RunCollections)]
-public sealed class GetSourceModel(NexusDbContext db, CollectionRunner runner, SecretVault vault, DeviceChanger changer, UserManager<NexusUser> users, PasswordCheck passwords, ILogger<GetSourceModel> logger) : PageModel
+public sealed class GetSourceModel(NexusDbContext db, CollectionRunner runner, SecretVault vault, DeviceChanger changer, PasswordCheck passwords, IOptions<NexusOptions> options, ILogger<GetSourceModel> logger) : PageModel
 {
     [BindProperty(SupportsGet = true)] public Guid Id { get; set; }
 
@@ -78,18 +78,25 @@ public sealed class GetSourceModel(NexusDbContext db, CollectionRunner runner, S
     public Task<IActionResult> OnPostDisableAsync(CancellationToken ct) => ChangeAsync("source.turned-off", s => s.Enabled = false, ct);
     public Task<IActionResult> OnPostStopChangesAsync(CancellationToken ct) => ChangeAsync("source.changes-off", s => s.ChangesEnabled = false, ct);
 
-    /// <summary>The step after which Nexus can do harm, so it takes a second factor and the password.</summary>
+    /// <summary>The step after which Nexus can do harm, so it takes the password, and a second factor unless that is turned off.</summary>
     public async Task<IActionResult> OnPostAllowChangesAsync(string? password, CancellationToken ct)
     {
         if (!User.Can(Capabilities.ManageSources))
             return Forbid();
-        if (!await LoadAsync(ct) || Changer is null || await users.GetUserAsync(User) is not { } user)
+        if (!await LoadAsync(ct) || Changer is null)
             return NotFound();
-        if (!user.TwoFactorEnabled)
-            ModelState.AddModelError("", "Turn on two-factor sign-in for your account first. Whoever changes devices needs it.");
-        else if (!State.Source.Enabled)
-            ModelState.AddModelError("", "Turn this source on first.");
-        return ModelState.IsValid && await passwords.IsConfirmedAsync(this, password, $"Allow changes on {State.Source.Name}") ? await ChangeAsync("source.changes-on", s => s.ChangesEnabled = true, ct) : Page();
+        try
+        {
+            await ChangeRules.CheckAccountAsync(db, options.Value, User, ct);
+            if (!State.Source.Enabled)
+                throw new ChangeRefusedException("Turn this source on first.");
+        }
+        catch (ChangeRefusedException e)
+        {
+            ModelState.AddModelError("", e.Message);
+            return Page();
+        }
+        return await passwords.IsConfirmedAsync(this, password, $"Allow changes on {State.Source.Name}") ? await ChangeAsync("source.changes-on", s => s.ChangesEnabled = true, ct) : Page();
     }
 
     private async Task<IActionResult> ChangeAsync(string action, Action<Source> change, CancellationToken ct)
