@@ -619,6 +619,7 @@ Something installable is useful much earlier: the release workflow can be moved 
 - [x] Severities from NVD, for lists that give none
 - [x] What Sockless Port found in the images of containers
 - [x] News from CERT-EU and CERT-SE, with what may be about something here
+- [x] Several machines at once: choose machines, or a program wherever it has an update, and confirm all previews together
 - [ ] A trial on a throwaway Windows machine: installing updates, and winget as SYSTEM
 - [ ] Other systems: dnf, and what else turns out to be needed
 
@@ -631,6 +632,8 @@ Something installable is useful much earlier: the release workflow can be moved 
 - **The machine makes the preview**, because only it knows what a package drags along. Before it applies, it works it out again, and stops when that differs from what was confirmed.
 - **An order is given once.** When it got lost, or the machine stopped halfway, Nexus says "failed" or "unknown" and never repeats it.
 - **There is no undo.** The pages say so.
+- **Several machines at once** is one `SoftwareJob` per machine with the same `BatchId`. Each machine makes and checks its own preview, as always. The confirmation counts for exactly the previews that were on the page, and is only possible when none is still to come. A machine that can't take part is left out with the reason, and doesn't stop the others.
+- **A host is not restarted together with what runs in it**, or it could cut off a guest in the middle of an update. Its updates go on without the restart.
 - **Rules:** an Admin confirms the rule, with the password unless it was entered shortly before, and again after every change to it. It starts once per window, by the clock of the machine. An update that would remove something is refused, and gives an alert.
 - **Protected paths:** a machine that Nexus or an Admin needs is never restarted. Updating it is allowed, with a warning in the preview, for a machine that never gets updates is worse.
 - **Vulnerabilities** come from the security tracker of Debian, the OVAL files of Ubuntu, the monthly documents of Microsoft, and the list of CISA of what is used in attacks. Versions are compared by the rules of Debian, or by the build of Windows.

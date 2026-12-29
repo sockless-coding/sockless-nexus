@@ -6,7 +6,6 @@ using Sockless.Nexus.Common;
 using Sockless.Nexus.Common.Collection;
 using Sockless.Nexus.Common.DeviceChange;
 using Sockless.Nexus.Domain;
-using Sockless.Nexus.Protocol;
 
 namespace Sockless.Nexus.Features.Software;
 
@@ -16,13 +15,12 @@ public sealed class ShowJobModel(NexusDbContext db, SoftwareChanger changer, Pas
 {
     [BindProperty(SupportsGet = true)] public Guid Id { get; set; }
     public SoftwareJob Job { get; private set; } = null!;
-    public bool IsDanger => Job.MayRestart || Job.Action == WorkAction.Restart || Job.Changes.Any(c => c.To is null);
     public bool MayConfirm => Job.State == JobState.Planned && Job.By == User.Identity!.Name && User.Can(Capabilities.ChangeDevices);
     public bool MayCancel => Job.State is JobState.Asked or JobState.Planned or JobState.Confirmed && User.Can(Capabilities.ChangeDevices);
 
     public async Task<IActionResult> OnGetAsync(CancellationToken ct) => await LoadAsync(ct) ? Page() : NotFound();
 
-    public Task<IActionResult> OnPostConfirmAsync(string? password, CancellationToken ct) => DoAsync(() => changer.ConfirmAsync(User, Id, ct), ct, () => passwords.IsConfirmedAsync(this, password, Job.Summary, IsDanger));
+    public Task<IActionResult> OnPostConfirmAsync(string? password, CancellationToken ct) => DoAsync(() => changer.ConfirmAsync(User, Id, ct), ct, () => passwords.IsConfirmedAsync(this, password, Job.Summary, Job.IsDanger));
 
     public Task<IActionResult> OnPostCancelAsync(CancellationToken ct) => DoAsync(() => changer.CancelAsync(User, Id, ct), ct);
 

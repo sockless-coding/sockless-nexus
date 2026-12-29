@@ -19,7 +19,7 @@ partial class NexusDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261228194028_ImageScansAndAdvisories";
+    public override string LastMigrationId => "20261229092144_SoftwareBatches";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -1380,6 +1380,9 @@ partial class NexusDbContextModelSnapshot : ModelSnapshot
                 b.Property<DateTimeOffset>("AskedAt")
                     .HasColumnType("timestamp with time zone");
 
+                b.Property<Guid?>("BatchId")
+                    .HasColumnType("uuid");
+
                 b.Property<string>("By")
                     .IsRequired()
                     .HasColumnType("text");
@@ -1444,6 +1447,8 @@ partial class NexusDbContextModelSnapshot : ModelSnapshot
                     .HasColumnType("timestamp with time zone");
 
                 b.HasKey("Id");
+
+                b.HasIndex("BatchId");
 
                 b.HasIndex("DeviceId");
 

@@ -1,0 +1,66 @@
+@page "/software/batches/{id:guid}"
+@model ShowBatchModel
+@using Sockless.Nexus.Features.Software
+@using Sockless.Nexus.Protocol
+@{
+    var (jobs, preparing, ready, working) = (Model.Jobs, Model.Preparing, Model.Ready, Model.Working); var first = jobs[0]; var address = $"/software/batches/{Model.Id}";
+    ViewData["Title"] = Model.Summary; ViewData["Section"] = "Software";
+    var ended = jobs.Where(j => !j.IsOpen && j.State != JobState.Cancelled).ToList(); var wrong = ended.Count(j => j.State != JobState.Applied);
+}
+<p class="breadcrumbs"><a href="/software">Software</a> / Several machines</p>
+<div class="page-header"><div><h1>@Model.Summary</h1><p>By @first.By, <span class="mono">@Labels.Time(first.AskedAt)</span></p></div></div>
+<partial name="/Common/Layout/_Errors.cshtml" />
+@* Only this part is loaded again while machines are busy. What asks for it is a paragraph without links, because they would take over where it puts the answer. *@
+<div id="batch" class="form">
+    @if (preparing.Count > 0 || working.Count > 0)
+    {
+        <p class="callout" role="status" hx-get="@address" hx-trigger="every 3s" hx-target="#batch" hx-select="#batch" hx-swap="outerHTML" hx-push-url="false" hx-sync="closest .shell:drop">
+            @if (preparing.Count > 0) { <text>Waiting for the @(preparing.Count == 1 ? "preview of one machine" : $"previews of {preparing.Count} machines"), @ready.Count ready. A machine starts within a minute or two, and on Windows it can take some minutes more. Nothing is changed by that.</text> }
+            else { <text>@working.Count @(working.Count == 1 ? "machine is" : "machines are") at work, @ended.Count done. This page shows each result as soon as there is one.</text> }
+        </p>
+    }
+    else if (ready.Count == 0)
+    {
+        <p class="callout @(ended.Count == 0 ? "" : wrong > 0 ? "warning" : "success")" role="status">@(ended.Count == 0 ? "Nothing was changed." : wrong > 0 ? $"{ended.Count - wrong} of {ended.Count} went well. Look at the others below." : $"Done on {(ended.Count == 1 ? "one machine" : $"all {ended.Count} machines")}.")</p>
+    }
+    @if (Model.CanChange && preparing.Count > 0 && ready.Count > 0) { <form method="post" action="@address?handler=DontWait" asp-antiforgery="true"><button class="btn" type="submit" id="dont-wait">Go on without the @preparing.Count that didn't answer yet</button></form> }
+    @if (Model.NeedRestart.Count > 0 && working.Count == 0) { <p class="callout warning">These need a restart before every update takes effect: @string.Join(", ", Model.NeedRestart). <a href="/software?choose=restart">Choose machines to restart</a></p> }
+    <div class="table-card">
+        <table>
+            <thead><tr><th>Machine</th><th>State</th><th>@(ready.Count > 0 || preparing.Count > 0 ? "What will change" : "What changed")</th>@if (Model.CanChange) { <th class="row-actions">Actions</th> }</tr></thead>
+            <tbody>
+            @foreach (var job in jobs)
+            {
+                var removed = job.Changes.Where(c => c.To is null).ToList();
+                <tr>
+                    <td><a href="/software/jobs/@job.Id">@job.Machine</a></td>
+                    <td><partial name="/Features/Software/_State.cshtml" model="job.State" /></td>
+                    <td class="spaced">
+                        @if (job.Message is not null) { <p>@job.Message</p> }
+                        @if (removed.Count > 0 && job.Action != WorkAction.Restart) { <p class="callout warning">@(job.State switch { JobState.Applied or JobState.Partial => "Removed", JobState.Planned or JobState.Confirmed or JobState.Running => "Removes", _ => "Would remove" }): @string.Join(", ", removed.Select(c => c.Name))</p> }
+                        @if (job.Changes.Count > 0 && job.Action != WorkAction.Restart)
+                        {
+                            <details id="changes-@job.Id" open="@(job.Changes.Count <= 2)"><summary id="summary-@job.Id">@(ShowBatchModel.Describe(job) is { Length: > 0 } text ? text : "Details")</summary><partial name="/Features/Software/_Changes.cshtml" model="job" /></details>
+                        }
+                        @if (job.State == JobState.Planned && job.MayRestart) { <p>Restarts when an update needs it.</p> }
+                        @if (job.Notes.Count > 0) { <ul class="notes">@foreach (var note in job.Notes) { <li>@note</li> }</ul> }
+                    </td>
+                    @if (Model.CanChange) { <td class="row-actions">@if (ShowBatchModel.MayLeaveOut(job)) { <form method="post" action="@address?handler=LeaveOut" asp-antiforgery="true"><input type="hidden" name="job" value="@job.Id"><button class="btn" type="submit" id="leave-@job.Id" aria-label="Leave out @job.Machine">Leave out</button></form> }</td> }
+                </tr>
+            }
+            </tbody>
+        </table>
+    </div>
+    @if (ready.Count > 0 && preparing.Count == 0)
+    {
+        <p class="callout">Nexus can't undo this, so have a backup of what matters. All of these machines start within a minute or two of each other, and programs that are updated may restart. When some depend on others, leave those out and do them later.</p>
+        @if (!Model.MayConfirm) { <p class="secondary">Only @first.By can confirm these previews.</p> }
+    }
+    <div class="actions">
+        @if (Model.MayConfirm)
+        {
+            <form method="post" action="@address?handler=Confirm@(string.Concat(ready.Select(j => $"&jobs={j.Id}")))" asp-antiforgery="true"><button class="btn @(ready.Exists(j => j.IsDanger) ? "danger" : "primary")" type="submit" id="confirm">@SoftwareJob.SummaryOf(ready)</button></form>
+        }
+        @if (Model.CanChange && jobs.Exists(ShowBatchModel.MayLeaveOut)) { <form method="post" action="@address?handler=Cancel" asp-antiforgery="true"><button class="btn" type="submit" id="cancel">@(ready.Count + preparing.Count == jobs.Count(ShowBatchModel.MayLeaveOut) ? "Cancel" : "Cancel all that didn't start")</button></form> }
+    </div>
+</div>

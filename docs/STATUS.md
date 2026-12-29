@@ -29,6 +29,7 @@ Last updated: 2026-12-29. Read this first when picking the work up again, and up
 - Phase 15: software on machines with an agent: inventory, install, update, remove, updates of Windows, rules that update at night, and known vulnerabilities
 - Added to phase 15: severities from NVD, scans of container images from Sockless Port, and advisories of CERT-EU and CERT-SE
 - After release 2026.12.5: the password is asked in a dialog, and only when it wasn't entered in the last 30 minutes
+- After release 2026.12.5: software of several machines at once, with one page for all previews, and updates by program
 - Phase 13, except for the trial: the first release (2026.12.1), release workflow, backup and restore, README with setup per vendor, and a security review
 
 The security review looked at role checks, secrets, certificates and host keys, commands and scripts, what agents and devices send, uploads, CSV, logs, the containers and known problems in packages. It found one thing: on Windows, any local user could prepare the folder for the agent's credential and read it later. It is in Program Files now.
@@ -60,6 +61,7 @@ The security review looked at role checks, secrets, certificates and host keys, 
 - Updates of agents: tried on systemd in a container with made-up releases, not yet with a real one. On Windows only the CI does it. Agents of 2026.12.3 and older need one last update by hand
 - Software on Linux: installing, removing and 35 updates at once worked on Debian 12 with systemd in a container, with the real agent. Never on Ubuntu, on Proxmox or on a real machine. Restarting was never tried
 - Software on Windows: reading updates and the list of winget was tried. Installing an update, winget as SYSTEM, and restarting were not. The CI only checks that the worker runs and asks
+- Several machines at once: only in the tests, and in a browser with made-up machines
 - Update rules: only in the tests, not through a night on a machine
 - Vulnerabilities: the real lists were read, and Debian was compared with a real machine. Ubuntu and Windows only in the tests
 - Scans of images from Port: only from a fake. Port gives them since 2026.12.5
@@ -67,6 +69,7 @@ The security review looked at role checks, secrets, certificates and host keys, 
 
 ## Things that are easy to get wrong
 
+- A part of a page that loads itself again: put `hx-get` on an element without links or forms in it, because those inherit `hx-target`, and give it `hx-sync="closest .shell:drop"`, so that it never cuts off what somebody just pressed. Don't use `hx-preserve`: with the focus inside, the page jumps.
 - `PasswordCheck.IsConfirmedAsync` has to come after the checks for role and two-factor, and before anything is changed. When it says no, return the page: the layout shows the dialog, which posts only the password to the same handler. A form with other fields would lose them.
 - The worker of the agent runs from the installed program. On Windows that file can then be renamed, but not written to.
 - Nexus gives an order to apply once. Anything that asks for work with the credential of an agent, such as a second worker, makes it look lost.

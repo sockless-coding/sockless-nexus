@@ -1,7 +1,7 @@
 @page "/software"
 @model ListSoftwareModel
 @using Sockless.Nexus.Features.Software
-@{ ViewData["Title"] = "Software"; ViewData["Section"] = "Software"; }
+@{ ViewData["Title"] = "Software"; ViewData["Section"] = "Software"; var canChange = Model.CanChange; }
 <div class="page-header">
     <div><h1>Software</h1><p>What is installed on the machines with an agent, what has an update, and what has a known vulnerability.</p></div>
     <div class="actions"><a class="btn" href="/software/vulnerabilities">Vulnerabilities</a><a class="btn" href="/software/images">Container images</a><a class="btn" href="/software/advisories">Advisories</a><a class="btn" href="/software/rules">Update rules</a></div>
@@ -11,6 +11,8 @@
     <section class="card empty"><svg class="icon" aria-hidden="true"><use href="/icons.svg#archive-box"/></svg><p>No software yet</p><p>It comes from agents on Debian, Ubuntu, Proxmox and Windows. They have to be as new as this version of Nexus. <a href="/agents">Agents</a></p></section>
     return;
 }
+<partial name="/Features/Software/_Views.cshtml" model="@("Machines")" />
+<partial name="/Common/Layout/_Errors.cshtml" />
 <form method="get" class="filters">
     <div class="field"><label for="q">Find a program on all machines</label><input id="q" name="q" type="search" value="@Model.Q" placeholder="openssl" autocomplete="off" spellcheck="false" maxlength="100"></div>
     <button class="btn" type="submit">Find</button>
@@ -28,21 +30,69 @@
     </div>
     if (Model.Hits.Count == ListSoftwareModel.MaxHits) { <p class="secondary">Only the first @ListSoftwareModel.MaxHits are shown.</p> }
 }
-<div class="table-card">
-    <table>
-        <thead><tr><th>Machine</th><th>System</th><th>Installed</th><th>Updates</th><th>Vulnerabilities with an update</th><th>Looked for updates</th></tr></thead>
-        <tbody>
-        @foreach (var row in Model.Rows)
-        {
-            <tr>
-                <td><a href="/software/machines/@row.Machine.SourceId">@row.Name</a>@if (row.Machine.RestartNeeded) { @(" ") <span class="badge warning">Restart needed</span> }</td>
-                <td class="mono nowrap">@row.Machine.System @row.Machine.Release</td>
-                <td class="mono">@row.Installed</td>
-                <td><span class="mono">@row.Updates</span>@if (row.Security > 0) { @(" ") <span class="badge warning">@row.Security security</span> }</td>
-                <td>@if (row.IsChecked) { <a class="mono" href="/software/vulnerabilities?machine=@row.Machine.SourceId">@row.Vulnerable</a> } else { <span class="secondary">Not checked</span> } @if (row.Exploited > 0) { <span class="badge danger">@row.Exploited used in attacks</span> }</td>
-                <td class="mono nowrap">@(row.Machine.CheckedAt is { } at ? Labels.Time(at) : "Not known")</td>
-            </tr>
-        }
-        </tbody>
-    </table>
-</div>
+<form method="post" class="form">
+    @if (canChange)
+    {
+        <nav class="actions" aria-label="Choose machines">
+            <span class="secondary">Choose all that have</span>
+            <a class="btn" href="/software?choose=security">Security updates (@Model.Count("security"))</a>
+            <a class="btn" href="/software?choose=updates">Any update (@Model.Count("updates"))</a>
+            <a class="btn" href="/software?choose=restart">A restart to do (@Model.Count("restart"))</a>
+            <a class="btn" href="/software">None</a>
+        </nav>
+    }
+    <div class="table-card">
+        <table>
+            <thead><tr><th>Machine</th><th>System</th><th>Installed</th><th>Updates</th><th>Vulnerabilities with an update</th><th>Looked for updates</th></tr></thead>
+            <tbody>
+            @foreach (var (at, row) in Model.Rows.Index())
+            {
+                <tr>
+                    <td>
+                        <div class="@(canChange ? "check" : "")">
+                            @if (canChange) { <input type="checkbox" id="machine-@at" name="Machines" value="@row.Machine.SourceId" checked="@Model.IsChosen(row)" disabled="@(row.Obstacle is not null)" aria-label="Choose @row.Name"> }
+                            <div>
+                                <a href="/software/machines/@row.Machine.SourceId">@row.Name</a>
+                                @if (row.Machine.RestartNeeded) { <span class="badge warning">Restart needed</span> }
+                                @if (canChange && row.Obstacle is not null) { <div class="secondary small">@row.Obstacle</div> }
+                                @if (row.Open is { } job) { <div><a href="@(job.BatchId is { } batch ? $"/software/batches/{batch}" : $"/software/jobs/{job.Id}")" aria-label="@job.Summary"><partial name="/Features/Software/_State.cshtml" model="job.State" /></a></div> }
+                            </div>
+                        </div>
+                    </td>
+                    <td class="mono nowrap">@row.Machine.System @row.Machine.Release</td>
+                    <td class="mono">@row.Installed</td>
+                    <td><span class="mono">@row.Updates</span>@if (row.Security > 0) { @(" ") <span class="badge warning">@row.Security security</span> }</td>
+                    <td>@if (row.IsChecked) { <a class="mono" href="/software/vulnerabilities?machine=@row.Machine.SourceId">@row.Vulnerable</a> } else { <span class="secondary">Not checked</span> } @if (row.Exploited > 0) { <span class="badge danger">@row.Exploited used in attacks</span> }</td>
+                    <td class="mono nowrap">@(row.Machine.CheckedAt is { } looked ? Labels.Time(looked) : "Not known")</td>
+                </tr>
+            }
+            </tbody>
+        </table>
+    </div>
+    @if (canChange)
+    {
+        <section class="card bulk" aria-label="Change the chosen machines">
+            <div class="actions">
+                <button class="btn" type="submit" asp-page-handler="UpdateSecurity">Preview security updates</button>
+                <button class="btn" type="submit" asp-page-handler="UpdateAll">Preview all updates</button>
+                <button class="btn danger" type="submit" asp-page-handler="Restart">Preview a restart</button>
+                <div class="check"><input type="checkbox" id="restart" name="MayRestart" value="true" checked="@Model.MayRestart"><label for="restart">Restart when an update needs it</label></div>
+            </div>
+            <p class="hint">For the chosen machines. Each works out what would happen, and you confirm them together on the next page. Nothing changes before that.</p>
+        </section>
+    }
+</form>
+@if (Model.Batches.Count > 0)
+{
+    <div class="table-card">
+        <table>
+            <thead><tr><th>Changes on several machines</th><th>Result</th><th>By</th><th>When</th></tr></thead>
+            <tbody>
+            @foreach (var jobs in Model.Batches)
+            {
+                <tr><td><a href="/software/batches/@jobs[0].BatchId">@SoftwareJob.SummaryOf(jobs)</a></td><td>@foreach (var state in jobs.GroupBy(j => j.State).OrderBy(g => g.Key)) { <span class="mono">@state.Count()</span> <partial name="/Features/Software/_State.cshtml" model="state.Key" /> @(" ") }</td><td>@jobs[0].By</td><td class="mono nowrap">@Labels.Time(jobs[0].AskedAt)</td></tr>
+            }
+            </tbody>
+        </table>
+    </div>
+}

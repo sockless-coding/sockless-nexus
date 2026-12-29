@@ -53,6 +53,9 @@ public sealed class SoftwareJob
     public Guid? SourceId { get; init; }
     public Guid? DeviceId { get; set; }
 
+    /// <summary>The same for all machines that were asked at once. Null when it was asked of one.</summary>
+    public Guid? BatchId { get; init; }
+
     /// <summary>Its name at that time.</summary>
     public string Machine { get; init; } = "";
     public WorkAction Action { get; init; }
@@ -80,6 +83,24 @@ public sealed class SoftwareJob
 
     public bool IsOpen => State is JobState.Asked or JobState.Planned or JobState.Confirmed or JobState.Running;
 
+    /// <summary>Somebody can lose something by it, for a while or for good.</summary>
+    public bool IsDanger => MayRestart || Action == WorkAction.Restart || Changes.Exists(c => c.To is null);
+
+    /// <summary>What was asked of several machines at once.</summary>
+    public static string SummaryOf(IReadOnlyList<SoftwareJob> jobs)
+    {
+        if (jobs is [var one])
+            return one.Summary;
+        var where = $"{jobs.Count} machines";
+        var programs = jobs.SelectMany(j => j.Targets.Select(t => (t.Form, t.Id, Name: j.NameOf(t)))).DistinctBy(p => (p.Form, p.Id)).Select(p => p.Name).ToList();
+        return jobs[0].Action switch
+        {
+            WorkAction.Restart => $"Restart {where}",
+            WorkAction.UpdateAll => jobs[0].SecurityOnly ? $"Install security updates on {where}" : $"Install all updates on {where}",
+            _ => $"Update {(programs.Count > 3 ? $"{programs.Count} programs" : string.Join(", ", programs))} on {where}",
+        };
+    }
+
     public string Summary => Action switch
     {
         WorkAction.Install => $"Install {Names} on {Machine}",
@@ -89,7 +110,9 @@ public sealed class SoftwareJob
         _ => SecurityOnly ? $"Install security updates on {Machine}" : $"Install all updates on {Machine}",
     };
 
-    private string Names => Targets.Count > 3 ? $"{Targets.Count} programs" : string.Join(", ", Targets.Select(t => Changes.Find(c => c.Id == t.Id)?.Name ?? (t.Form == SoftwareForm.SystemUpdate ? "an update of Windows" : t.Id)));
+    private string Names => Targets.Count > 3 ? $"{Targets.Count} programs" : string.Join(", ", Targets.Select(NameOf));
+
+    private string NameOf(WorkTarget target) => Changes.Find(c => c.Id == target.Id)?.Name ?? (target.Form == SoftwareForm.SystemUpdate ? "an update of Windows" : target.Id);
 }
 
 /// <summary>

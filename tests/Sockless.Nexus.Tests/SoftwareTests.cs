@@ -446,9 +446,9 @@ public sealed class SoftwareTests(PostgresFixture postgres) : IAsyncDisposable
     }
 
     /// <summary>What the worker does.</summary>
-    private async Task<WorkResponse> AskAsync(WorkResult? result = null, SoftwareReport? software = null, DateTimeOffset? at = null)
+    private async Task<WorkResponse> AskAsync(WorkResult? result = null, SoftwareReport? software = null, DateTimeOffset? at = null, string? credential = null)
     {
-        var response = await SendAsync(_credential, new("1.0", at ?? DateTimeOffset.Now, result) { Software = software, SoftwareHash = software is null ? null : SoftwareReader.Hash(software) });
+        var response = await SendAsync(credential ?? _credential, new("1.0", at ?? DateTimeOffset.Now, result) { Software = software, SoftwareHash = software is null ? null : SoftwareReader.Hash(software) });
         Assert.True(response.IsSuccessStatusCode, response.StatusCode.ToString());
         return (await response.Content.ReadFromJsonAsync(ProtocolJson.Default.WorkResponse, Ct))!;
     }
@@ -659,6 +659,168 @@ public sealed class SoftwareTests(PostgresFixture postgres) : IAsyncDisposable
         Assert.Null(rule.WindowAt(On(3, 2)));
         Assert.Null(rule.WindowAt(On(3, 23)));
         Assert.Null(rule.WindowAt(On(2, 1)));
+    }
+
+    /// <summary>One more machine, next to server-1.</summary>
+    /// <returns>Its source, and the credential of its agent.</returns>
+    private async Task<(Guid Id, string Credential)> AddMachineAsync(string name, bool allowed = true, Guid? inside = null, bool runsNexus = false)
+    {
+        var credential = AgentSecret.Create();
+        var source = new Source { Name = name, Kind = SourceKind.Agent, Enabled = true, ChangesEnabled = allowed };
+        var device = new Device { ParentId = inside };
+        device.Entered.Name = name;
+        await QueryAsync(async db =>
+        {
+            db.Sources.Add(source);
+            db.Agents.Add(new() { SourceId = source.Id, CredentialHash = AgentSecret.Hash(credential), Version = "1.0", System = "linux-x64", LastContactAt = DateTimeOffset.UtcNow });
+            db.Devices.Add(device);
+            db.Records.Add(new() { SourceId = source.Id, Key = "host", DeviceId = device.Id, Facts = new("host") { IsWhole = true } });
+            if (runsNexus)
+                db.Protections.Add(new() { DeviceId = device.Id, IsNexus = true });
+            return await db.SaveChangesAsync(Ct);
+        });
+        await AskAsync(software: Software(), credential: credential);
+        return (source.Id, credential);
+    }
+
+    /// <summary>A page takes a list as the same name several times, which <see cref="BrowserExtensions.SubmitAsync"/> can't send, so they go by number.</summary>
+    private static Dictionary<string, string> Chosen(params Guid[] machines) => machines.Index().ToDictionary(m => $"Machines[{m.Index}]", m => m.Item.ToString());
+
+    private static async Task<string> BatchAsync(HttpClient browser, string handler, Dictionary<string, string> fields, string page = "/software")
+    {
+        var response = await browser.SubmitAsync(page, fields, handler == "" ? "" : $"?handler={handler}");
+        var address = response.Headers.Location?.ToString();
+        Assert.True(address?.StartsWith("/software/batches/"), address ?? await response.TextAsync());
+        return address!;
+    }
+
+    private Task<Dictionary<string, SoftwareJob>> JobsAsync(string batch) =>
+        QueryAsync(db => db.SoftwareJobs.AsNoTracking().Where(j => j.BatchId == Guid.Parse(batch.Substring("/software/batches/".Length))).ToDictionaryAsync(j => j.Machine, Ct));
+
+    /// <summary>What the button on the page sends: only the previews that were on it.</summary>
+    private static async Task<string?> ConfirmQueryAsync(HttpClient browser, string batch) =>
+        System.Text.RegularExpressions.Regex.Match(WebUtility.HtmlDecode(await browser.GetStringAsync(batch, Ct)), @"\?handler=Confirm[^""]*") is { Success: true } match ? match.Value : null;
+
+    [Fact]
+    public async Task Several_machines_are_previewed_and_confirmed_together()
+    {
+        await SetUpAsync();
+        var (second, third, closed) = (await AddMachineAsync("server-2"), await AddMachineAsync("server-3"), await AddMachineAsync("server-4", allowed: false));
+        var admin = await AdminAsync();
+        var html = await admin.GetStringAsync("/software?choose=security", Ct);
+        Assert.Equal(3, html.Split("checked=\"checked\"").Length - 1);
+        Assert.Contains("Security updates (3)", html);
+        Assert.Contains("Choose at least one machine", await (await admin.SubmitAsync("/software", [], "?handler=UpdateAll")).TextAsync());
+
+        // One that may not be changed is left out, also when somebody asks for it anyway, and the others go on.
+        var batch = await BatchAsync(admin, "UpdateSecurity", Chosen(_source.Id, second.Id, third.Id, closed.Id));
+        var jobs = await JobsAsync(batch);
+        Assert.Equal((4, JobState.Cancelled), (jobs.Count, jobs["server-4"].State));
+        Assert.Contains("not turned on", jobs["server-4"].Message);
+        Assert.Null((await AskAsync(credential: closed.Credential)).Order);
+        Assert.Contains("Install security updates on 3 machines", await admin.GetStringAsync(batch, Ct));
+
+        // It can't be confirmed as long as a preview could still appear unseen.
+        foreach (var credential in new[] { _credential, second.Credential })
+        {
+            var plan = (await AskAsync(credential: credential)).Order!;
+            Assert.Equal((WorkStep.Plan, WorkAction.UpdateAll, true), (plan.Step, plan.Action, plan.SecurityOnly));
+            await AskAsync(new(plan.Id, WorkOutcome.Planned) { Changes = [Update] }, credential: credential);
+        }
+        Assert.Null(await ConfirmQueryAsync(admin, batch));
+        await admin.SubmitAsync(batch, [], "?handler=DontWait");
+        Assert.Null((await AskAsync(credential: third.Credential)).Order);
+        var confirm = await ConfirmQueryAsync(admin, batch);
+        Assert.Equal(2, confirm!.Split("&jobs=").Length - 1);
+
+        // Nobody else, not without the password, and nothing that wasn't on the page.
+        var @operator = await _app.SignedInAsync(Role.Operator);
+        Assert.Contains("server-2", await @operator.GetStringAsync(batch, Ct));
+        Assert.Equal("/access-denied", (await (await _app.SignedInAsync(Role.Viewer)).GetAsync(batch, Ct)).Headers.Location?.AbsolutePath);
+        foreach (var handler in new[] { confirm, "?handler=DontWait", "?handler=Cancel", $"?handler=LeaveOut&job={jobs["server-1"].Id}" })
+            Assert.Equal((handler, "/access-denied"), (handler, (await @operator.SubmitAsync(batch, [], handler)).Headers.Location?.AbsolutePath));
+        foreach (var handler in new[] { "UpdateSecurity", "UpdateAll", "Restart" })
+            Assert.Equal((handler, "/access-denied"), (handler, (await @operator.SubmitAsync("/software", Chosen(_source.Id), $"?handler={handler}")).Headers.Location?.AbsolutePath));
+        Dictionary<string, string> password = new() { ["password"] = NexusApp.Password };
+        Assert.Contains("made this preview", await (await (await AdminAsync()).SubmitAsync(batch, password, confirm)).TextAsync());
+        Assert.Contains("password is wrong", await (await admin.SubmitAsync(batch, new() { ["password"] = "guess" }, confirm)).TextAsync());
+        Assert.Contains("nothing here to confirm", await (await admin.SubmitAsync(batch, password, $"?handler=Confirm&jobs={Guid.NewGuid()}")).TextAsync());
+        Assert.All((await JobsAsync(batch)).Values, j => Assert.NotEqual(JobState.Confirmed, j.State));
+        await admin.SubmitAsync(batch, password, $"?handler=Confirm&jobs={jobs["server-1"].Id}");
+        jobs = await JobsAsync(batch);
+        Assert.Equal((JobState.Confirmed, JobState.Planned), (jobs["server-1"].State, jobs["server-2"].State));
+
+        Assert.Equal(batch, (await admin.SubmitAsync(batch, password, (await ConfirmQueryAsync(admin, batch))!)).Headers.Location?.ToString());
+        foreach (var (credential, outcome) in new[] { (_credential, WorkOutcome.Applied), (second.Credential, WorkOutcome.Partial) })
+        {
+            var apply = (await AskAsync(credential: credential)).Order!;
+            Assert.Equal((WorkStep.Apply, Update), (apply.Step, apply.Expected!.Single()));
+            await AskAsync(new(apply.Id, outcome) { Changes = [Update], Message = outcome == WorkOutcome.Partial ? "The disk is full." : null }, credential: credential);
+        }
+        html = await admin.GetStringAsync(batch, Ct);
+        Assert.Contains("1 of 2 went well", html);
+        Assert.Contains("The disk is full", html);
+        Assert.Contains("These need a restart", html);
+        Assert.DoesNotContain("hx-trigger", html); // nothing to wait for
+        Assert.Contains(batch, await admin.GetStringAsync("/software", Ct));
+        Assert.Equal(2, await QueryAsync(db => db.Audit.CountAsync(a => a.Action == "software.confirmed", Ct)));
+    }
+
+    [Fact]
+    public async Task One_program_is_updated_wherever_it_waits()
+    {
+        await SetUpAsync();
+        var (second, closed) = (await AddMachineAsync("server-2"), await AddMachineAsync("server-3", allowed: false));
+        await AskAsync(software: Software("3.0.2-1")); // server-1 has it already
+        var admin = await AdminAsync();
+        var html = await admin.GetStringAsync("/software/updates?q=openssl", Ct);
+        Assert.DoesNotContain(">server-1<", html);
+        Assert.Contains(">server-2<", html);
+        Assert.Contains("Changes not allowed", html);
+
+        Dictionary<string, string> chosen = new() { ["Targets"] = "Package|openssl" };
+        Assert.Equal("/access-denied", (await (await _app.SignedInAsync(Role.Operator)).SubmitAsync("/software/updates", chosen)).Headers.Location?.AbsolutePath);
+        Assert.Contains("two-factor", await (await (await _app.SignedInAsync(Role.Admin)).SubmitAsync("/software/updates", chosen)).TextAsync());
+        Assert.Contains("Choose at least one program", await (await admin.SubmitAsync("/software/updates", [])).TextAsync());
+        Assert.Contains("No machine", await (await admin.SubmitAsync("/software/updates", new() { ["Targets"] = "Package|bash" })).TextAsync());
+
+        var batch = await BatchAsync(admin, "", chosen, "/software/updates");
+        Assert.Equal(["server-2"], (await JobsAsync(batch)).Keys);
+        var plan = (await AskAsync(credential: second.Credential)).Order!;
+        Assert.Equal((WorkAction.Update, new WorkTarget("openssl", SoftwareForm.Package)), (plan.Action, plan.Targets.Single()));
+        Assert.Null((await AskAsync(credential: closed.Credential)).Order);
+        await admin.SubmitAsync(batch, [], "?handler=Cancel");
+        Assert.Null((await AskAsync(credential: second.Credential)).Order);
+        Assert.Contains("Nothing was changed", await admin.GetStringAsync(batch, Ct));
+    }
+
+    [Fact]
+    public async Task A_host_is_not_restarted_together_with_what_runs_in_it()
+    {
+        await SetUpAsync();
+        var guest = await AddMachineAsync("guest-1", inside: _device.Id);
+        var other = await AddMachineAsync("server-2");
+        var admin = await AdminAsync();
+
+        // The updates go on, but the host waits with its restart.
+        var fields = Chosen(_source.Id, guest.Id, other.Id);
+        fields["MayRestart"] = "true";
+        var jobs = await JobsAsync(await BatchAsync(admin, "UpdateAll", fields));
+        Assert.Equal((false, true, true), (jobs["server-1"].MayRestart, jobs["guest-1"].MayRestart, jobs["server-2"].MayRestart));
+        Assert.Contains("guest-1 runs in server-1", string.Join(" ", jobs["server-1"].Notes));
+        await QueryAsync(db => db.SoftwareJobs.ExecuteDeleteAsync(Ct));
+
+        jobs = await JobsAsync(await BatchAsync(admin, "Restart", Chosen(_source.Id, guest.Id)));
+        Assert.Equal((JobState.Cancelled, JobState.Asked), (jobs["server-1"].State, jobs["guest-1"].State));
+
+        // What Nexus runs on still gets its updates, and is never restarted.
+        await QueryAsync(db => db.SoftwareJobs.ExecuteDeleteAsync(Ct));
+        var nexus = await AddMachineAsync("nexus-2", runsNexus: true);
+        jobs = await JobsAsync(await BatchAsync(admin, "UpdateAll", new(Chosen(nexus.Id, other.Id)) { ["MayRestart"] = "true" }));
+        Assert.Equal((JobState.Asked, false, true), (jobs["nexus-2"].State, jobs["nexus-2"].MayRestart, jobs["server-2"].MayRestart));
+        await QueryAsync(db => db.SoftwareJobs.ExecuteDeleteAsync(Ct));
+        jobs = await JobsAsync(await BatchAsync(admin, "Restart", Chosen(nexus.Id, other.Id)));
+        Assert.Equal((JobState.Cancelled, JobState.Asked), (jobs["nexus-2"].State, jobs["server-2"].State));
     }
 
     [Fact]
