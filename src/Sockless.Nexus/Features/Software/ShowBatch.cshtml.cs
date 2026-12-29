@@ -22,6 +22,8 @@ public sealed class ShowBatchModel(NexusDbContext db, SoftwareChanger changer, P
 
     /// <summary>Those that were done, and said that they still need a restart.</summary>
     public List<string> NeedRestart { get; private set; } = [];
+    /// <summary>What those that are at work said last.</summary>
+    public Dictionary<Guid, string> LastLines { get; private set; } = [];
     public bool CanChange => User.Can(Capabilities.ChangeDevices);
 
     /// <summary>Only when every preview is there. Otherwise one could appear between looking at the page and pressing the button.</summary>
@@ -107,6 +109,8 @@ public sealed class ShowBatchModel(NexusDbContext db, SoftwareChanger changer, P
         var done = Jobs.Where(j => j is { State: JobState.Applied or JobState.Partial, Restarted: false }).Select(j => j.SourceId).ToList();
         var waiting = await db.Machines.Where(m => m.RestartNeeded && done.Contains(m.SourceId)).Select(m => m.SourceId).ToListAsync(ct);
         NeedRestart = [.. Jobs.Where(j => j.SourceId is { } id && waiting.Contains(id)).Select(j => j.Machine)];
+        var busy = Jobs.Where(j => j.State is JobState.Asked or JobState.Running).Select(j => j.Id).ToList();
+        LastLines = (await db.SoftwareLogs.AsNoTracking().Where(l => busy.Contains(l.JobId)).ToListAsync(ct)).Where(l => l.Lines.Count > 0).ToDictionary(l => l.JobId, l => l.Lines[^1]);
         return Jobs.Count > 0;
     }
 }

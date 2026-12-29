@@ -19,7 +19,7 @@ partial class NexusDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261229182915_ConfigBackups";
+    public override string LastMigrationId => "20261229201825_SoftwareLogs";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -1505,6 +1505,20 @@ partial class NexusDbContextModelSnapshot : ModelSnapshot
                 b.ToTable("SoftwareJobs");
             });
 
+        modelBuilder.Entity("Sockless.Nexus.Domain.SoftwareLog", b =>
+            {
+                b.Property<Guid>("JobId")
+                    .HasColumnType("uuid");
+
+                b.PrimitiveCollection<List<string>>("Lines")
+                    .IsRequired()
+                    .HasColumnType("text[]");
+
+                b.HasKey("JobId");
+
+                b.ToTable("SoftwareLogs");
+            });
+
         modelBuilder.Entity("Sockless.Nexus.Domain.Source", b =>
             {
                 b.Property<Guid>("Id")
@@ -2016,6 +2030,15 @@ partial class NexusDbContextModelSnapshot : ModelSnapshot
                     .WithMany()
                     .HasForeignKey("SourceId")
                     .OnDelete(DeleteBehavior.SetNull);
+            });
+
+        modelBuilder.Entity("Sockless.Nexus.Domain.SoftwareLog", b =>
+            {
+                b.HasOne("Sockless.Nexus.Domain.SoftwareJob", null)
+                    .WithOne()
+                    .HasForeignKey("Sockless.Nexus.Domain.SoftwareLog", "JobId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
             });
 
         modelBuilder.Entity("Sockless.Nexus.Domain.SourceRecord", b =>

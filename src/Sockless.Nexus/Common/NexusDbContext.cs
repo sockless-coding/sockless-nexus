@@ -44,6 +44,7 @@ public sealed class NexusDbContext(DbContextOptions<NexusDbContext> options) : I
     public DbSet<MachineSoftware> Machines => Set<MachineSoftware>();
     public DbSet<SoftwareItem> Software => Set<SoftwareItem>();
     public DbSet<SoftwareJob> SoftwareJobs => Set<SoftwareJob>();
+    public DbSet<SoftwareLog> SoftwareLogs => Set<SoftwareLog>();
     public DbSet<UpdateRule> UpdateRules => Set<UpdateRule>();
     public DbSet<VulnerabilityFeed> VulnerabilityFeeds => Set<VulnerabilityFeed>();
     public DbSet<KnownVulnerability> KnownVulnerabilities => Set<KnownVulnerability>();
@@ -263,6 +264,11 @@ public sealed class NexusDbContext(DbContextOptions<NexusDbContext> options) : I
             e.Property(i => i.Form).HasConversion<string>();
             e.HasIndex(i => new { i.SourceId, i.Form, i.ItemId }).IsUnique();
             e.HasOne<Source>().WithMany().HasForeignKey(i => i.SourceId).OnDelete(DeleteBehavior.Cascade);
+        });
+        builder.Entity<SoftwareLog>(e =>
+        {
+            e.HasKey(l => l.JobId);
+            e.HasOne<SoftwareJob>().WithOne().HasForeignKey<SoftwareLog>(l => l.JobId).OnDelete(DeleteBehavior.Cascade);
         });
         builder.Entity<SoftwareJob>(e =>
         {

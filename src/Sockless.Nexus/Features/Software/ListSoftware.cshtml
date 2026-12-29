@@ -73,12 +73,12 @@
     {
         <section class="card bulk" aria-label="Change the chosen machines">
             <div class="actions">
-                <button class="btn" type="submit" asp-page-handler="UpdateSecurity">Preview security updates</button>
-                <button class="btn" type="submit" asp-page-handler="UpdateAll">Preview all updates</button>
-                <button class="btn danger" type="submit" asp-page-handler="Restart">Preview a restart</button>
+                <button class="btn" type="submit" asp-page-handler="UpdateSecurity">Install security updates…</button>
+                <button class="btn" type="submit" asp-page-handler="UpdateAll">Install all updates…</button>
+                <button class="btn danger" type="submit" asp-page-handler="Restart">Restart…</button>
                 <div class="check"><input type="checkbox" id="restart" name="MayRestart" value="true" checked="@Model.MayRestart"><label for="restart">Restart when an update needs it</label></div>
             </div>
-            <p class="hint">For the chosen machines. Each works out what would happen, and you confirm them together on the next page. Nothing changes before that.</p>
+            <p class="hint">For the chosen machines. Nothing happens right away. Each works out what would change, and you confirm them together on the next page.</p>
         </section>
     }
 </form>

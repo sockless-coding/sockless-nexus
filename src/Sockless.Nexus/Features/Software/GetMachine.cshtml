@@ -26,15 +26,20 @@
                     }
                     </tbody>
                 </table>
-                <div class="check"><input type="checkbox" id="restart" name="mayRestart" value="true"><label for="restart">Restart when an update needs it</label></div>
-                <div class="actions">
-                    <button class="btn" type="submit" asp-page-handler="Update">Preview the chosen ones</button>
-                    <button class="btn" type="submit" asp-page-handler="UpdateSecurity">Preview security updates</button>
-                    <button class="btn" type="submit" asp-page-handler="UpdateAll">Preview all</button>
-                    <button class="btn danger" type="submit" asp-page-handler="Restart">Preview a restart</button>
-                </div>
+                <div class="check"><input type="checkbox" id="restart" name="mayRestart" value="true" disabled="@(Model.NoRestart is not null)"><label for="restart">Restart when an update needs it</label></div>
             }
-            else { <div class="actions"><button class="btn" type="submit" asp-page-handler="UpdateAll">Look for updates now</button><button class="btn danger" type="submit" asp-page-handler="Restart">Preview a restart</button></div> }
+            <div class="actions">
+                @if (Model.Updates.Count > 0)
+                {
+                    <button class="btn" type="submit" asp-page-handler="Update">Install the chosen updates…</button>
+                    <button class="btn" type="submit" asp-page-handler="UpdateSecurity">Install security updates…</button>
+                    <button class="btn" type="submit" asp-page-handler="UpdateAll">Install all updates…</button>
+                }
+                else { <button class="btn" type="submit" asp-page-handler="UpdateAll">Look for updates now</button> }
+                <button class="btn danger" type="submit" asp-page-handler="Restart" disabled="@(Model.NoRestart is not null)">Restart the machine…</button>
+            </div>
+            <p class="hint">Nothing happens right away. The next page shows what would change, and you confirm it there.</p>
+            @if (Model.NoRestart is not null) { <p class="callout">Nexus can't restart this machine, but it can install updates. @Model.NoRestart <a href="/protection">Show what is protected</a></p> }
         </form>
     }
     else if (Model.Updates.Count > 0)
@@ -50,7 +55,7 @@
     <form method="post" class="card">
         <h2>Install</h2>
         <div class="field"><label for="name">@(isWindows ? "Id in winget" : "Name of the package")</label><input id="name" name="name" type="text" maxlength="128" autocomplete="off" spellcheck="false" placeholder="@(isWindows ? "Git.Git" : "htop")" required><p class="hint">@(isWindows ? "For everyone on the machine. Find the id with: winget search" : "Only from the package sources that the machine has already.")</p></div>
-        <button class="btn" type="submit" asp-page-handler="Install">Preview installing it</button>
+        <button class="btn" type="submit" asp-page-handler="Install">Install…</button>
     </form>
 }
 <section class="card">
@@ -65,7 +70,7 @@
         @foreach (var item in Model.Installed)
         {
             <tr><td>@item.Name</td><td class="mono">@item.Version</td>
-            @if (canChange) { <td class="row-actions">@if (item.IsManaged) { <form method="post" asp-page-handler="Remove"><input type="hidden" name="targets" value="@GetMachineModel.ValueOf(item)"><button class="btn danger" type="submit" aria-label="Preview removing @item.Name">Remove…</button></form> }</td> }</tr>
+            @if (canChange) { <td class="row-actions">@if (item.IsManaged) { <form method="post" asp-page-handler="Remove"><input type="hidden" name="targets" value="@GetMachineModel.ValueOf(item)"><button class="btn danger" type="submit" aria-label="Remove @item.Name">Remove…</button></form> }</td> }</tr>
         }
         @if (Model.Installed.Count == 0) { <tr><td colspan="3">Nothing found.</td></tr> }
         </tbody>

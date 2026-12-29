@@ -2,13 +2,17 @@ using System.Runtime.Versioning;
 using System.Text;
 using System.Text.Json;
 using System.Text.RegularExpressions;
+using System.Xml;
+using System.Xml.Linq;
 using Microsoft.Win32;
 using Sockless.Nexus.Protocol;
 
 namespace Sockless.Nexus.Agent;
 
 /// <summary>What the worker found, kept for the agent: only an administrator can ask for all of it.</summary>
-internal sealed record FoundOnWindows(DateTimeOffset At, List<WindowsUpdate> Updates, List<WingetPackage> Packages, string? Problem);
+/// <param name="Problem">With Windows Update.</param>
+/// <param name="PackagesProblem">With winget. The updates of Windows don't need it.</param>
+internal sealed record FoundOnWindows(DateTimeOffset At, List<WindowsUpdate> Updates, List<WingetPackage> Packages, string? Problem, string? PackagesProblem = null);
 
 /// <summary>As the script below writes it.</summary>
 internal sealed record WindowsUpdate(string Id, string Title, string Kb, bool Security);
@@ -19,7 +23,8 @@ internal sealed record WingetPackage(string Id, string Name, string Version, str
 /// Windows Update for the system, and winget for applications. As SYSTEM, winget only knows what is installed for everyone on the
 /// machine. That is all that is managed here.
 /// </summary>
-internal sealed partial class WindowsSoftware(Tool.Runner run) : ISoftwareManager
+/// <param name="say">Gets what is going on, while it is.</param>
+internal sealed partial class WindowsSoftware(Tool.Runner run, Action<string>? say = null) : ISoftwareManager
 {
     private const string CurrentVersion = @"SOFTWARE\Microsoft\Windows NT\CurrentVersion", Uninstall = @"Microsoft\Windows\CurrentVersion\Uninstall";
     private static readonly TimeSpan MaxAge = TimeSpan.FromHours(6);
@@ -27,7 +32,7 @@ internal sealed partial class WindowsSoftware(Tool.Runner run) : ISoftwareManage
 
     /// <summary>
     /// Always this same text. What to install arrives as JSON on its standard input, and is only compared with the ids that Windows
-    /// Update gives itself. Leaves out drivers, previews, and definitions of Defender, which update themselves.
+    /// Update gives itself. What it writes as an error is for whoever watches. Leaves out drivers, previews, and definitions of Defender, which update themselves.
     /// </summary>
     private const string Script = """
         $ErrorActionPreference = 'Stop'
@@ -48,11 +53,14 @@ internal sealed partial class WindowsSoftware(Tool.Runner run) : ISoftwareManage
             if ($install -contains $id) { if (-not $update.EulaAccepted) { $update.AcceptEula() }; [void]$chosen.Add($update) }
         }
         if ($chosen.Count -gt 0) {
+            [Console]::Error.WriteLine("Downloading $($chosen.Count) from Windows Update")
             $downloader = $session.CreateUpdateDownloader(); $downloader.Updates = $chosen; [void]$downloader.Download()
+            foreach ($update in $chosen) { [Console]::Error.WriteLine("Installing $($update.Title)") }
             $installer = $session.CreateUpdateInstaller(); $installer.Updates = $chosen; $installer.AllowSourcePrompts = $false
             $result = $installer.Install()
             for ($i = 0; $i -lt $chosen.Count; $i++) {
                 $one = $result.GetUpdateResult($i)
+                [Console]::Error.WriteLine("$(if ($one.ResultCode -eq 2) { 'Installed' } else { 'Failed' }): $($chosen.Item($i).Title)")
                 if ($one.ResultCode -ne 2) { $failed += "$($chosen.Item($i).Title): 0x$($one.HResult.ToString('X8'))" }
             }
         }
@@ -62,11 +70,11 @@ internal sealed partial class WindowsSoftware(Tool.Runner run) : ISoftwareManage
     /// <summary>Installed in this run. Windows only finishes some of them with a restart, and until then still offers a few.</summary>
     private readonly HashSet<string> _installed = [];
 
-    private static UpdateAnswer WindowsUpdates(IEnumerable<string> install)
+    private UpdateAnswer WindowsUpdates(IEnumerable<string> install)
     {
         var powershell = Path.Combine(Environment.SystemDirectory, @"WindowsPowerShell\v1.0\powershell.exe");
         var ids = $$"""{"Install":[{{string.Join(",", install.Select(i => $"\"{Guid.Parse(i)}\""))}}]}""";
-        var result = Tool.RunWith(ids, powershell, "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-EncodedCommand", Convert.ToBase64String(Encoding.Unicode.GetBytes(Script)));
+        var result = Tool.RunWith(new(ids, Error: say), powershell, "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-EncodedCommand", Convert.ToBase64String(Encoding.Unicode.GetBytes(Script)));
         return result.Code == 0 && result.Output.IndexOf('{') is var start and >= 0 ? JsonSerializer.Deserialize(result.Output[start..], AgentJson.Default.UpdateAnswer)! : throw new AgentException($"Windows Update could not be asked: {result.Reason()}");
     }
 
@@ -88,12 +96,39 @@ internal sealed partial class WindowsSoftware(Tool.Runner run) : ISoftwareManage
         }
     }
 
-    private List<WingetPackage> Packages()
+    /// <summary>
+    /// Windows gives a packaged program the folders of the packages it needs, but not when SYSTEM starts it by its path. Then winget
+    /// ends at once with <see cref="PartMissing"/>, unless somebody installed the runtime of Visual C++. So these folders go on its
+    /// path. Only an installation by Windows itself can write to them, or to the manifest that names them.
+    /// </summary>
+    internal static List<string> PartsOf(string program)
     {
-        if (Winget is not { } winget)
-            throw new AgentException("winget is not there, so applications can't be updated.");
+        if (!Path.GetFileName(program).Equals("winget.exe", StringComparison.OrdinalIgnoreCase) || Path.GetDirectoryName(program) is not { } folder
+            || Path.GetDirectoryName(folder) is not { } apps || Path.GetFileName(folder).Split('_') is not [_, _, var architecture, _, _])
+            return [];
+        try
+        {
+            return [.. from needed in XDocument.Load(Path.Combine(folder, "AppxManifest.xml")).Descendants().Where(e => e.Name.LocalName == "PackageDependency")
+                       let name = needed.Attribute("Name")?.Value where name is not null && WingetId().IsMatch(name)
+                       let newest = Directory.GetDirectories(apps, $"{name}_*_{architecture}__8wekyb3d8bbwe").MaxBy(d => Version.TryParse(Path.GetFileName(d).Split('_')[1], out var v) ? v : new())
+                       where newest is not null select newest];
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or XmlException)
+        {
+            return [];
+        }
+    }
+
+    /// <summary>STATUS_DLL_NOT_FOUND: it never started.</summary>
+    internal const int PartMissing = unchecked((int)0xC0000135);
+
+    private static string WhyNot(ToolResult result) => result.Code == PartMissing
+        ? "it doesn't start, because a part of Windows that it needs is missing. Installing the Microsoft Visual C++ Redistributable on this machine mostly helps." : result.Reason();
+
+    private List<WingetPackage> Packages(string winget)
+    {
         var result = run(winget, "list", "--source", "winget", "--accept-source-agreements", "--disable-interactivity");
-        return ParseWinget(result.Output) is { Count: > 0 } packages || result.Code == 0 ? ParseWinget(result.Output) : throw new AgentException($"winget could not be asked: {result.Reason()}");
+        return ParseWinget(result.Output) is { Count: > 0 } packages || result.Code == 0 ? ParseWinget(result.Output) : throw new AgentException($"winget could not be asked: {WhyNot(result)}");
     }
 
     /// <summary>
@@ -111,21 +146,27 @@ internal sealed partial class WindowsSoftware(Tool.Runner run) : ISoftwareManage
 
     public void Refresh()
     {
-        List<string> problems = [];
-        T Try<T>(Func<T> read, T nothing)
+        static (List<T> Found, string? Problem) Try<T>(Func<List<T>> read)
         {
             try
             {
-                return read();
+                return (read(), null);
             }
             catch (Exception e) when (e is AgentException or JsonException)
             {
-                problems.Add(e.Message);
-                return nothing;
+                return ([], e.Message);
             }
         }
-        var found = new FoundOnWindows(DateTimeOffset.UtcNow, Try(() => WindowsUpdates([]).Updates, []), Try(Packages, []), null);
-        File.WriteAllText(FoundPath, JsonSerializer.Serialize(found with { Problem = problems.Count == 0 ? null : string.Join(" ", problems) }, AgentJson.Default.FoundOnWindows));
+        say?.Invoke("Asking Windows Update what there is. That can take some minutes.");
+        var (updates, problem) = Try(() => WindowsUpdates([]).Updates);
+        // Many servers have no winget, such as Server Core. That is no problem: they only get the updates of Windows.
+        (List<WingetPackage> packages, string? packagesProblem) = ([], null);
+        if (Winget is { } winget)
+        {
+            say?.Invoke("Asking winget which programs have an update.");
+            (packages, packagesProblem) = Try(() => Packages(winget));
+        }
+        File.WriteAllText(FoundPath, JsonSerializer.Serialize(new(DateTimeOffset.UtcNow, updates, packages, problem, packagesProblem), AgentJson.Default.FoundOnWindows));
     }
 
     private static FoundOnWindows? Found()
@@ -165,8 +206,8 @@ internal sealed partial class WindowsSoftware(Tool.Runner run) : ISoftwareManage
         var found = Found();
         if (found is null)
             notes.Add("Updates were not looked up yet. That happens within a few minutes after installing.");
-        else if (found.Problem is { } problem)
-            notes.Add(problem);
+        else
+            notes.AddRange(new[] { found.Problem, found.PackagesProblem }.OfType<string>());
         using var system = Registry.LocalMachine.OpenSubKey(CurrentVersion);
         var packages = (found?.Packages ?? []).ToLookup(p => p.Name);
         var programs = Programs();
@@ -185,15 +226,19 @@ internal sealed partial class WindowsSoftware(Tool.Runner run) : ISoftwareManage
         };
     }
 
-    public List<PlannedChange> Plan(WorkOrder order)
+    // The last look, which is from just before a preview. Asking again takes minutes.
+    public List<PlannedChange> Plan(WorkOrder order) => Plan(order, Found() ?? throw new AgentException("Updates were not looked up yet."));
+
+    public string? LeftOut(WorkOrder order) => order is { Action: WorkAction.UpdateAll, SecurityOnly: false } && Found()?.PackagesProblem is { } problem ? $"Without programs from winget: {problem}" : null;
+
+    internal List<PlannedChange> Plan(WorkOrder order, FoundOnWindows found)
     {
-        // The last look, which is from just before a preview. Asking again takes minutes.
-        var found = Found() ?? throw new AgentException("Updates were not looked up yet.");
-        if (order.Action == WorkAction.UpdateAll && found.Problem is { } problem)
+        // A broken winget doesn't keep Windows from its updates. But without any, "nothing to do" would be wrong.
+        if (order.Action == WorkAction.UpdateAll && (found.Problem ?? (order.SecurityOnly || found.Updates.Count > 0 ? null : found.PackagesProblem)) is { } problem)
             throw new AgentException(problem);
         PlannedChange Update(WindowsUpdate u) => new(u.Id, u.Title, SoftwareForm.SystemUpdate, null, u.Kb) { IsSecurity = u.Security };
         PlannedChange To(WingetPackage p, string? version) => new(p.Id, p.Name, SoftwareForm.Application, p.Version, version);
-        WingetPackage Installed(WorkTarget t) => found.Packages.Find(p => p.Id == t.Id) ?? throw new AgentException($"winget doesn't know {t.Id} as installed for everyone on this machine.");
+        WingetPackage Installed(WorkTarget t) => found.Packages.Find(p => p.Id == t.Id) ?? throw new AgentException(found.PackagesProblem ?? $"winget doesn't know {t.Id} as installed for everyone on this machine.");
         return [.. (order.Action switch
         {
             WorkAction.UpdateAll => [.. found.Updates.Where(u => u.Security || !order.SecurityOnly).Select(Update), .. found.Packages.Where(p => p.Available is not null && !order.SecurityOnly).Select(p => To(p, p.Available))],
@@ -208,7 +253,7 @@ internal sealed partial class WindowsSoftware(Tool.Runner run) : ISoftwareManage
     private PlannedChange Look(WorkTarget target)
     {
         if (Winget is not { } winget)
-            throw new AgentException("winget is not there, so applications can't be installed.");
+            throw new AgentException("This machine has no winget, so programs can't be installed from here. The updates of Windows don't need it.");
         if (Found()!.Packages.Exists(p => p.Id == target.Id))
             throw new AgentException($"{target.Id} is installed already.");
         var result = run(winget, "show", "--id", Checked(target.Id), "--exact", "--source", "winget", "--accept-source-agreements", "--disable-interactivity");
@@ -231,6 +276,7 @@ internal sealed partial class WindowsSoftware(Tool.Runner run) : ISoftwareManage
         List<string> problems = [];
         foreach (var change in changes.Where(c => c.Form == SoftwareForm.Application))
         {
+            say?.Invoke($"{(change.To is null ? "Removing" : change.From is null ? "Installing" : "Updating")} {change.Name}");
             string[] what = (change.From, change.To) switch
             {
                 (_, null) => ["uninstall"],
@@ -239,7 +285,10 @@ internal sealed partial class WindowsSoftware(Tool.Runner run) : ISoftwareManage
             };
             var result = run(Winget ?? throw new AgentException("winget is not there."), [.. what, "--id", Checked(change.Id), "--exact", "--source", "winget", "--silent", "--accept-source-agreements", "--disable-interactivity"]);
             if (result.Code != 0)
+            {
                 problems.Add($"{change.Name}: winget ended with 0x{result.Code:X8}.");
+                say?.Invoke(problems[^1]);
+            }
         }
         if (changes.Where(c => c.Form == SoftwareForm.SystemUpdate).Select(c => c.Id).ToList() is { Count: > 0 } updates)
         {

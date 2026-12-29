@@ -8,7 +8,8 @@ namespace Sockless.Nexus.Agent;
 /// apt checks their signatures.
 /// </summary>
 /// <param name="root">Another folder in tests.</param>
-internal sealed partial class Apt(Tool.Runner run, string root = "/") : ISoftwareManager
+/// <param name="loud">Runs what somebody may want to watch.</param>
+internal sealed partial class Apt(Tool.Runner run, string root = "/", Tool.Runner? loud = null) : ISoftwareManager
 {
     /// <summary>Keep settings that a person changed, wait for another apt, and never remove essential packages.</summary>
     private static readonly string[] Unattended = ["-y", "-q", "-o", "Dpkg::Options::=--force-confdef", "-o", "Dpkg::Options::=--force-confold", "-o", "DPkg::Lock::Timeout=300"];
@@ -61,7 +62,7 @@ internal sealed partial class Apt(Tool.Runner run, string root = "/") : ISoftwar
 
     public void Refresh()
     {
-        var update = run("apt-get", "update", "-q", "-o", "DPkg::Lock::Timeout=300");
+        var update = (loud ?? run)("apt-get", "update", "-q", "-o", "DPkg::Lock::Timeout=300");
         if (update.Code != 0)
             throw new AgentException($"The package lists could not be brought up to date: {update.Reason()}");
     }
@@ -74,7 +75,7 @@ internal sealed partial class Apt(Tool.Runner run, string root = "/") : ISoftwar
 
     public string? Apply(WorkOrder order, List<PlannedChange> changes)
     {
-        var result = run("apt-get", [.. Unattended, .. changes.Exists(c => c.To is null) ? (string[])[] : ["--no-remove"], .. Arguments(order)]);
+        var result = (loud ?? run)("apt-get", [.. Unattended, .. changes.Exists(c => c.To is null) ? (string[])[] : ["--no-remove"], .. Arguments(order)]);
         return result.Code == 0 ? null : result.Reason();
     }
 

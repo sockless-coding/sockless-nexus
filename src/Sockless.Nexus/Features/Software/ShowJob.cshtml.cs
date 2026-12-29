@@ -15,6 +15,7 @@ public sealed class ShowJobModel(NexusDbContext db, SoftwareChanger changer, Pas
 {
     [BindProperty(SupportsGet = true)] public Guid Id { get; set; }
     public SoftwareJob Job { get; private set; } = null!;
+    public List<string> Lines { get; private set; } = [];
     public bool MayConfirm => Job.State == JobState.Planned && Job.By == User.Identity!.Name && User.Can(Capabilities.ChangeDevices);
     public bool MayCancel => Job.State is JobState.Asked or JobState.Planned or JobState.Confirmed && User.Can(Capabilities.ChangeDevices);
 
@@ -49,6 +50,7 @@ public sealed class ShowJobModel(NexusDbContext db, SoftwareChanger changer, Pas
         if (await db.SoftwareJobs.AsNoTracking().FirstOrDefaultAsync(j => j.Id == Id, ct) is not { } job)
             return false;
         Job = job;
+        Lines = await db.SoftwareLogs.AsNoTracking().Where(l => l.JobId == Id).Select(l => l.Lines).FirstOrDefaultAsync(ct) ?? [];
         return true;
     }
 }

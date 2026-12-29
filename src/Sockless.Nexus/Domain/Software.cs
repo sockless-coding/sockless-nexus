@@ -115,6 +115,18 @@ public sealed class SoftwareJob
     private string NameOf(WorkTarget target) => Changes.Find(c => c.Id == target.Id)?.Name ?? (target.Form == SoftwareForm.SystemUpdate ? "an update of Windows" : target.Id);
 }
 
+/// <summary>What a machine said while it was at work on a job, for people to read. Apart from the job, because lists of those don't need it.</summary>
+public sealed class SoftwareLog
+{
+    /// <summary>Only the end is kept.</summary>
+    public const int MaxLines = 500;
+
+    public Guid JobId { get; init; }
+    public List<string> Lines { get; set; } = [];
+
+    public void Add(IEnumerable<string> lines) => Lines = [.. Lines.Concat(lines).TakeLast(MaxLines)];
+}
+
 /// <summary>
 /// When machines install updates by themselves. Only updates: installing and removing always takes a person. It does nothing until an
 /// Admin confirmed it, and any change to it takes that back.

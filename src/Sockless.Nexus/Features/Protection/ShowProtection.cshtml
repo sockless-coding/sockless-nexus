@@ -30,10 +30,18 @@
     @if (canManage)
     {
         <form method="post" class="actions">
-            <div class="field"><label for="device">Device</label><select id="device" name="device">@foreach (var device in Model.Devices) { <option value="@device.Id">@device.Name</option> }</select></div>
+            <div class="field"><label for="device">Device</label><select id="device" name="device">@foreach (var device in Model.Devices) { <option value="@device.Id">@Model.Describe(device)</option> }</select></div>
             <button class="btn" type="submit" asp-page-handler="Nexus">Nexus runs here</button>
             <button class="btn" type="submit" asp-page-handler="Admin">An Admin works here</button>
         </form>
+        <p class="hint">When Nexus runs in a container, choose the machine that the container is on. Nexus can still install updates there. It only never restarts it, and never cuts it off.</p>
+        @if (Model.SameName.Count > 0)
+        {
+            <details><summary>Some devices have the same name</summary>
+                <p>When two of them are the same machine, open one and merge the other into it. Otherwise the part that you don't choose here isn't protected.</p>
+                <ul class="notes">@foreach (var device in Model.SameName) { <li><a href="/devices/@device.Id">@Model.Describe(device)</a></li> }</ul>
+            </details>
+        }
     }
 </section>
 <section class="card">

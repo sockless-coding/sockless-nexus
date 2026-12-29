@@ -18,6 +18,9 @@ internal interface ISoftwareManager
     /// <exception cref="AgentException">It can't be done.</exception>
     List<PlannedChange> Plan(WorkOrder order);
 
+    /// <summary>What is missing in what <see cref="Plan"/> said, and why, for people.</summary>
+    string? LeftOut(WorkOrder order) => null;
+
     /// <summary>Does what <see cref="Plan"/> said just before.</summary>
     /// <returns>What went wrong, for people. What was done is read back by the caller.</returns>
     string? Apply(WorkOrder order, List<PlannedChange> changes);
@@ -31,8 +34,11 @@ internal interface ISoftwareManager
 internal static class SoftwareReader
 {
     /// <summary>Null where there is nothing that Nexus knows how to use, and in a container for one application.</summary>
-    public static ISoftwareManager? Manager => Environment.GetEnvironmentVariable("NEXUS_AGENT_DATA") is not null ? null
-        : OperatingSystem.IsWindows() ? new WindowsSoftware(Tool.Run) : File.Exists("/usr/bin/apt-get") && File.Exists("/usr/bin/dpkg-query") ? new Apt(Tool.Run) : null;
+    public static ISoftwareManager? Manager => ManagerFor(null);
+
+    /// <param name="say">Gets what the package manager says while it is at work.</param>
+    public static ISoftwareManager? ManagerFor(Action<string>? say) => Environment.GetEnvironmentVariable("NEXUS_AGENT_DATA") is not null ? null
+        : OperatingSystem.IsWindows() ? new WindowsSoftware(Tool.Run, say) : File.Exists("/usr/bin/apt-get") && File.Exists("/usr/bin/dpkg-query") ? new Apt(Tool.Run, loud: say is null ? null : Tool.Telling(say)) : null;
 
     /// <summary>A problem here is only a note: Nexus keeps the list that it had, and no device counts as missing.</summary>
     public static AgentReport Add(AgentReport report, string? known)

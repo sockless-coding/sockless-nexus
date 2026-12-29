@@ -72,6 +72,7 @@ dl { display: grid; grid-template-columns: 10rem 1fr; gap: var(--sl-space-sm) va
 dt { color: var(--sl-text-secondary); }
 dd { margin: 0; min-width: 0; overflow-wrap: anywhere; }
 pre { margin: var(--sl-space-sm) 0 0; padding: var(--sl-space-sm); white-space: pre-wrap; overflow-wrap: anywhere; background: var(--sl-raised); border-radius: var(--sl-radius-sm); font: 0.75rem/1.5 var(--sl-font-mono); }
+.log { max-height: 24rem; overflow-y: auto; }
 summary { cursor: pointer; color: var(--sl-accent); }
 .empty { padding: var(--sl-space-3xl) var(--sl-space-lg); text-align: center; }
 .empty .icon { width: 3rem; height: 3rem; stroke-width: 1.5; color: var(--sl-text-secondary); }
@@ -88,6 +89,7 @@ summary { cursor: pointer; color: var(--sl-accent); }
 /* Buttons */
 .btn { --tone: var(--sl-accent); display: inline-flex; align-items: center; gap: 0.375rem; padding: 0.375rem 0.75rem; font: 500 0.75rem/1.2 var(--sl-font-body); color: var(--tone); background: color-mix(in srgb, var(--tone) 10%, transparent); border: 1px solid color-mix(in srgb, var(--tone) 30%, transparent); border-radius: var(--sl-radius-sm); cursor: pointer; transition: background var(--sl-duration-fast) var(--sl-ease); }
 .btn:hover { color: var(--tone); text-decoration: none; background: color-mix(in srgb, var(--tone) 20%, transparent); }
+.btn:disabled { opacity: 0.5; cursor: not-allowed; }
 .btn.danger { --tone: var(--sl-danger); }
 .btn.primary { padding: 0.625rem 1.25rem; font: 400 0.875rem/1 var(--sl-font-heading); text-transform: uppercase; letter-spacing: 0.15em; color: var(--sl-bg); background: linear-gradient(180deg, var(--sl-accent), var(--sl-accent-line)); border: 2px solid var(--sl-accent-2); box-shadow: var(--sl-highlight); }
 .btn.primary:hover { background: var(--sl-accent); }

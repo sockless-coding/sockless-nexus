@@ -1,3 +1,4 @@
+using System.Net.Sockets;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.RazorPages;
@@ -17,6 +18,10 @@ public sealed class ShowProtectionModel(NexusDbContext db, TopologyReader reader
     public List<(Domain.Protection Start, Device Device)> Starts { get; private set; } = [];
     public List<Row> Ports { get; private set; } = [];
     public List<Device> Devices { get; private set; } = [];
+
+    /// <summary>Often one machine that two sources know, and that nobody merged yet.</summary>
+    public List<Device> SameName { get; private set; } = [];
+    private ILookup<Guid, string> _sources = null!;
     public List<(Device Device, List<NetworkInterface> Ports)> Choices { get; private set; } = [];
 
     public async Task OnGetAsync(CancellationToken ct)
@@ -28,7 +33,19 @@ public sealed class ShowProtectionModel(NexusDbContext db, TopologyReader reader
         Ports = [.. from device in all.Devices.Values from port in device.Interfaces where Paths.Ports.ContainsKey(port.Id)
                     orderby device.Name, Labels.SortKey(port.Name) select new Row(device, port, Paths.Ports[port.Id], entered.Find(p => p.InterfaceId == port.Id)?.Id)];
         Devices = [.. all.Devices.Values.Where(d => d is { Status: not DeviceStatus.Retired, IsTransient: false }).OrderBy(d => d.Name, StringComparer.CurrentCultureIgnoreCase)];
+        SameName = [.. Devices.GroupBy(d => d.Name, StringComparer.OrdinalIgnoreCase).Where(g => g.Count() > 1).SelectMany(g => g)];
+        var names = await db.Sources.AsNoTracking().ToDictionaryAsync(s => s.Id, s => s.Kind == SourceKind.Agent ? $"the agent {s.Name}" : s.Name, ct);
+        _sources = all.Records.Where(r => names.ContainsKey(r.SourceId)).ToLookup(r => r.DeviceId!.Value, r => names[r.SourceId]);
         Choices = [.. Devices.Where(d => d.Kind is DeviceKind.Switch).Select(d => (d, d.Interfaces.Where(i => i.Kind == InterfaceKind.Physical && !entered.Exists(p => p.InterfaceId == i.Id)).OrderBy(i => Labels.SortKey(i.Name), StringComparer.Ordinal).ToList())).Where(c => c.Item2.Count > 0)];
+    }
+
+    /// <summary>Enough to tell two with the same name apart.</summary>
+    public string Describe(Device device)
+    {
+        var addresses = device.Interfaces.SelectMany(i => i.Addresses).Select(a => a.Ip).Where(ip => ip.AddressFamily == AddressFamily.InterNetwork).Select(ip => ip.ToString()).Distinct().ToList();
+        var sources = _sources[device.Id].Distinct().Order(StringComparer.CurrentCultureIgnoreCase).ToList();
+        string[] parts = [device.Kind.Label().ToLowerInvariant(), string.Join(", ", addresses.Take(3)), sources.Count == 0 ? "entered by hand" : $"from {string.Join(" and ", sources)}"];
+        return $"{device.Name} ({string.Join("; ", parts.Where(p => p != ""))})";
     }
 
     public Task<IActionResult> OnPostNexusAsync(Guid device, CancellationToken ct) => AddAsync(device, null, true, ct);

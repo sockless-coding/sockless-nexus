@@ -31,6 +31,7 @@ Last updated: 2026-12-29. Read this first when picking the work up again, and up
 - Added after release 2026.12.5: the password is asked in a dialog, and only when it wasn't entered in the last 30 minutes
 - Added after release 2026.12.5: software of several machines at once, with one page for all previews, and updates by program
 - Added after release 2026.12.5: `NEXUS_CHANGES_NEED_TWO_FACTOR=false` allows changes by an Admin without two-factor sign-in
+- Added after release 2026.12.6: what a machine says while it installs updates, live on the page; the updates of Windows go on when winget doesn't work; and devices with the same name can be told apart under Protected paths
 - Phase 16: what stops when a device goes down, an order to shut down in, a list of weak points, and the same in the preview of a change
 - Release 2026.12.6, with phase 16 and the three points above it in it
 - Phase 17: a copy of the configuration of pfSense and Juniper every day, with what changed. Not in a release yet
@@ -64,7 +65,7 @@ The security review looked at role checks, secrets, certificates and host keys, 
 - Agent: it never ran on a physical server. The Windows service is only installed in the CI, against a stand-in for Nexus
 - Updates of agents: tried on systemd in a container with made-up releases, not yet with a real one. On Windows only the CI does it. Agents of 2026.12.3 and older need one last update by hand
 - Software on Linux: installing, removing and 35 updates at once worked on Debian 12 with systemd in a container, with the real agent. Never on Ubuntu, on Proxmox or on a real machine. Restarting was never tried
-- Software on Windows: reading updates and the list of winget was tried. Installing an update, winget as SYSTEM, and restarting were not. The CI only checks that the worker runs and asks
+- Software on Windows: reading updates and the list of winget was tried. Installing an update, winget as SYSTEM, and restarting were not. The CI only checks that the worker runs and asks. On a real machine winget as SYSTEM failed with `0xC0000135`. The agent now gives it the folders it needs, which was only checked against the list of what winget loads
 - Several machines at once: only in the tests, and in a browser with made-up machines
 - Update rules: only in the tests, not through a night on a machine
 - Vulnerabilities: the real lists were read, and Debian was compared with a real machine. Ubuntu and Windows only in the tests
@@ -76,6 +77,8 @@ The security review looked at role checks, secrets, certificates and host keys, 
 ## Things that are easy to get wrong
 
 - A part of a page that loads itself again: put `hx-get` on an element without links or forms in it, because those inherit `hx-target`, and give it `hx-sync="closest .shell:drop"`, so that it never cuts off what somebody just pressed. Don't use `hx-preserve`: with the focus inside, the page jumps.
+- What follows something by itself has `data-live`. Only then a failed request is no reason to leave the page, which matters when an update restarts Nexus. For software it also listens to `moved`, which `live.js` passes on from `SoftwareHub`. Call `TellAsync` after the transaction, or pages load what was there before.
+- `wwwroot/js/signalr.min.js` is the file of `@microsoft/signalr` 11.0.0, the same as in Port.
 - `PasswordCheck.IsConfirmedAsync` has to come after the checks for role and two-factor, and before anything is changed. When it says no, return the page: the layout shows the dialog, which posts only the password to the same handler. A form with other fields would lose them.
 - The worker of the agent runs from the installed program. On Windows that file can then be renamed, but not written to.
 - Nexus gives an order to apply once. Anything that asks for work with the credential of an agent, such as a second worker, makes it look lost.
