@@ -645,6 +645,28 @@ Something installable is useful much earlier: the release workflow can be moved 
 - Not OSV: its files for each release of Debian and Ubuntu were out of date, and the complete ones are too large.
 - A container image of the agent only reports. It has no part that changes software.
 
+### Phase 16: What stops without it
+
+- [x] What goes off with a device: what runs on it, and what gets its power from it, also over the network cable
+- [x] What loses the network, with other ways taken into account, and patch panels
+- [x] The sites and containers that stop with it
+- [x] An order to shut down in
+- [x] What Nexus can't tell, on the same page
+- [ ] A list of all devices by how much needs them, to find the weak points
+- [ ] The same summary in the preview of a change that restarts or cuts off something
+
+**Done when:** the page of a switch, host or UPS leads to a list of everything that needs it, with the reason for each, and it is right for the real lab.
+
+**Status: the first part is built.** Not compared with a real network yet. Notes:
+
+- Worked out each time from the topology, the hosts and the power cables (`Domain/Outage.cs`). Nothing is stored, and nothing is changed.
+- **Off and cut off are different.** Something with two power supplies goes off with the last one. Behind a UPS, the page says that it lasts until the battery is empty.
+- **Only what passes on traffic is a way:** routers, switches, access points, and what others are plugged into. A server with a cable in two switches doesn't keep them connected.
+- **Without the router**, the largest piece that still has a switch counts as the network. The page says that networks may not reach each other or the internet.
+- Virtual machines that are shut down are left out, and phones that make up an address are only counted.
+- Network cables that a person entered only count for what goes through a patch panel or wall outlet, because the topology doesn't use them.
+- **Not followed:** DNS, DHCP, shared files, and other programs that need each other. The page says so.
+
 ## Design guideline work
 
 The guidelines cover the shell, tables, forms, badges and charts. They say nothing about **rack elevations, port layouts, topology drawings, floor map pins or change previews**. As the guideline asks, these are added there first instead of being invented here: a minor release of the theme, under `components.md` or as a sub-document. To settle:

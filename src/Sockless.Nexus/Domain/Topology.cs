@@ -114,7 +114,10 @@ public sealed class Topology
     }
 
     /// <summary>The router, or else whatever has the most connections.</summary>
-    public Guid? Root => _byDevice.Where(g => _devices.ContainsKey(g.Key)).OrderBy(g => _devices[g.Key].Kind != DeviceKind.Router).ThenBy(g => !IsInfrastructure(g.Key)).ThenByDescending(g => g.Count()).ThenBy(g => g.Key).Select(g => (Guid?)g.Key).FirstOrDefault();
+    public Guid? Root => Top(_byDevice.Select(g => g.Key));
+
+    /// <summary>The one of these that the others hang from.</summary>
+    public Guid? Top(IEnumerable<Guid> devices) => devices.Where(_devices.ContainsKey).OrderBy(d => _devices[d].Kind != DeviceKind.Router).ThenBy(d => !IsInfrastructure(d)).ThenByDescending(d => _byDevice[d].Count()).ThenBy(d => d).Select(d => (Guid?)d).FirstOrDefault();
 
     private void Read(List<SourceRecord> records)
     {

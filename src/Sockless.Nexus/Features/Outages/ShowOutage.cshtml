@@ -1,0 +1,94 @@
+@page "/devices/{id:guid}/outage"
+@model ShowOutageModel
+@using Sockless.Nexus.Features.Outages
+@{
+    var (device, outage) = (Model.Device, Model.Outage);
+    ViewData["Title"] = "Without " + device.Name;
+    ViewData["Section"] = "Devices";
+    var isAlone = outage.Off.Count + outage.CutOff.Count + outage.Phones + Model.Sites.Count + Model.Containers.Count == 0;
+}
+<p class="breadcrumbs"><a href="/devices">Devices</a> / <a href="/devices/@device.Id">@device.Name</a> / Without it</p>
+<div class="page-header"><div><h1>Without @device.Name</h1><p>What stops when it goes down, as far as Nexus knows. Looking at this changes nothing.</p></div></div>
+@if (outage.Routers.Count > 0)
+{
+    <p class="callout warning">@string.Join(" and ", outage.Routers.Select(r => r.Name)) @(outage.Routers.Count == 1 ? "is a router" : "are routers"). Without it, networks may not reach each other or the internet, also for devices that are not listed here.</p>
+}
+@if (Model.TakesNexus) { <p class="callout warning">Nexus itself is gone too. It can't collect or send alerts until this is back.</p> }
+<div class="stats">
+    <div class="stat"><span>Go off with it</span><strong>@outage.Off.Count</strong></div>
+    <div class="stat"><span>Lose the network</span><strong>@outage.CutOff.Count</strong></div>
+    <div class="stat"><span>Sites that stop</span><strong>@Model.Sites.DistinctBy(e => e.Site.Id).Count()</strong></div>
+</div>
+@if (isAlone)
+{
+    <section class="card"><p>Nothing else that Nexus knows of needs it.</p></section>
+}
+@foreach (var (title, losses) in new[] { ("Goes off with it", outage.Off), ("Loses the network", outage.CutOff) })
+{
+    if (losses.Count > 0)
+    {
+        <section class="card">
+            <h2>@title</h2>
+            <table>
+                <thead><tr><th>Device</th><th>Kind</th><th>Why</th></tr></thead>
+                <tbody>
+                @foreach (var loss in losses)
+                {
+                    <tr>
+                        <td><a href="/devices/@loss.Device.Id">@loss.Device.Name</a></td>
+                        <td>@loss.Device.Kind.Label()</td>
+                        <td>@ShowOutageModel.Why(loss) <a href="/devices/@loss.Cause.Id">@loss.Cause.Name</a>@(loss.AfterBattery ? ", when the battery of the UPS is empty" : "")</td>
+                    </tr>
+                }
+                </tbody>
+            </table>
+        </section>
+    }
+}
+@if (outage.Phones > 0) { <p class="secondary">Also @outage.Phones that made up their address, as phones do.</p> }
+@if (Model.Sites.Count > 0)
+{
+    <section class="card">
+        <h2>Sites that stop</h2>
+        <table>
+            <thead><tr><th>Address</th><th>Leads to</th></tr></thead>
+            <tbody>@foreach (var entry in Model.Sites) { <tr><td><a href="/exposures/@entry.Site.Id">@entry.Site.Facts.Address</a>@entry.Path</td><td>@(entry.Destination!.Container is { } container ? container.Name + " on " : "")<a href="/devices/@entry.Destination.Device!.Id">@entry.Destination.Device.Name</a>@(entry.Destination.IsByAddress ? ", only known by its address" : "")</td></tr> }</tbody>
+        </table>
+    </section>
+}
+@if (Model.Containers.Count > 0)
+{
+    <section class="card">
+        <h2>Containers that stop</h2>
+        <table>
+            <thead><tr><th>Container</th><th>Runs on</th></tr></thead>
+            <tbody>@foreach (var (on, container) in Model.Containers) { <tr><td>@container.Name</td><td><a href="/devices/@on.Id">@on.Name</a></td></tr> }</tbody>
+        </table>
+    </section>
+}
+@if (outage.Weakened.Count > 0)
+{
+    <section class="card">
+        <h2>Stays on with less behind it</h2>
+        <ul class="notes">@foreach (var (weakened, left, of) in outage.Weakened) { <li><a href="/devices/@weakened.Id">@weakened.Name</a> keeps @left of its @of power supplies</li> }</ul>
+    </section>
+}
+@if (Model.Order.Count > 1)
+{
+    <section class="card">
+        <h2>To shut it down on purpose</h2>
+        <p class="secondary">Shut down in this order, and start in the opposite one.</p>
+        <ol>@foreach (var group in Model.Order) { <li>@foreach (var (at, item) in group.Index()) { @(at == 0 ? "" : ", ")<a href="/devices/@item.Id">@item.Name</a> }</li> }</ol>
+        <p class="secondary">This follows from what runs on what, and from power. Nexus doesn't know which programs need each other, such as a server that keeps its files on another.</p>
+    </section>
+}
+<section class="card">
+    <h2>What Nexus can't tell</h2>
+    <ul class="notes">
+        @if (!Model.KnowsPower) { <li>No power cables have been entered, so only power over network cables is taken into account. Add them under "Place and cables" on the page of a device.</li> }
+        else { <li>Power is only taken into account where it was entered, or where a switch gives it.</li> }
+        @if (Model.Strangers.Count > 0) { <li>Something that isn't in the inventory is plugged in here: @string.Join(", ", Model.Strangers)</li> }
+        @if (outage.Unplaced.Count > 0) { <li><a href="/topology?view=unplaced">@outage.Unplaced.Count @(outage.Unplaced.Count == 1 ? "device has" : "devices have")</a> no known place in the network, and may be affected too.</li> }
+        <li>Services that others use, such as DNS, DHCP or shared files, are not followed.</li>
+    </ul>
+</section>
