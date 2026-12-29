@@ -9,7 +9,7 @@ using Sockless.Nexus.Domain;
 namespace Sockless.Nexus.Features.Auth;
 
 [Authorize(Capabilities.View)]
-public sealed class ChangePasswordModel(UserManager<NexusUser> users, SignInManager<NexusUser> signIn, NexusDbContext db) : PageModel
+public sealed class ChangePasswordModel(UserManager<NexusUser> users, SignInManager<NexusUser> signIn, NexusDbContext db, PasswordCheck passwords) : PageModel
 {
     public sealed class PasswordInput
     {
@@ -51,6 +51,7 @@ public sealed class ChangePasswordModel(UserManager<NexusUser> users, SignInMana
         db.Audit.Add(AuditEntry.For(user.UserName!, "user.password-changed", user.UserName!, null, null));
         await db.SaveChangesAsync(ct);
         await signIn.RefreshSignInAsync(user);
+        passwords.Remember(HttpContext, user);
         this.Notify("Password changed. Other sessions were signed out.");
         return Redirect("/account/password");
     }

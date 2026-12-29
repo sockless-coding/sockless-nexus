@@ -18,8 +18,22 @@
     document.querySelector('.topbar').replaceChildren(...page.querySelector('.topbar').childNodes);
   };
 
+  // The server sends a dialog open, for browsers without scripts. The page behind it stays where it was.
+  let scrolled = 0;
+  const showDialog = () => {
+    const main = document.getElementById('main-content');
+    const dialog = main?.querySelector('dialog[open]');
+    if (!dialog) return false;
+    main.scrollTop = scrolled;
+    dialog.addEventListener('close', () => main.focus({ preventScroll: true }));
+    dialog.removeAttribute('open');
+    dialog.showModal();
+    return true;
+  };
+
   // As after a normal page load: at the top, and the next Tab goes into the new content.
   const start = () => {
+    if (showDialog()) return;
     window.scrollTo(0, 0);
     const main = document.getElementById('main-content');
     main.scrollTop = 0;
@@ -29,6 +43,7 @@
 
   const fail = message => {
     const main = document.getElementById('main-content');
+    main.querySelector('dialog[open]')?.close(); // it would cover the message
     main.querySelector('.request-error')?.remove();
     const callout = document.createElement('p');
     callout.className = 'callout danger request-error';
@@ -40,6 +55,7 @@
 
   document.addEventListener('htmx:beforeSwap', event => {
     const { xhr, requestConfig, pathInfo } = event.detail;
+    scrolled = document.getElementById('main-content').scrollTop;
     const isGet = requestConfig.verb === 'get';
     if (xhr.status >= 400) {
       if (isGet) location.assign(xhr.responseURL);
@@ -85,4 +101,5 @@
   });
   document.addEventListener('htmx:historyCacheMissLoadError', () => location.reload());
   document.addEventListener('htmx:historyRestore', start);
+  showDialog();
 })();

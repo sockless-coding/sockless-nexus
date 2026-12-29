@@ -79,6 +79,7 @@ services.AddOptions<KeyManagementOptions>().Configure<IOptions<NexusOptions>, IL
 services.AddAuthentication(IdentityConstants.ApplicationScheme).AddIdentityCookies();
 services.AddOidc(builder.Configuration);
 services.AddScoped<ExternalAccounts>();
+services.AddScoped<PasswordCheck>();
 services.AddIdentityCore<NexusUser>(identity =>
     {
         identity.Password.RequiredLength = 12;

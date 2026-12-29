@@ -71,6 +71,7 @@
                 <p class="callout success" role="status">@notice</p>
             }
             @RenderBody()
+            @if (ViewData[PasswordPrompt.Key] is PasswordPrompt prompt) { <partial name="/Common/Layout/_PasswordDialog.cshtml" model="prompt" /> }
         </main>
     </div>
 </div>

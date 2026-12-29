@@ -45,7 +45,6 @@
     if (Model.MayConfirm)
     {
         <form method="post" class="card">
-            @if (change.Request.IsRisky) { <div class="field"><label for="password">Your password</label><input id="password" name="password" type="password" autocomplete="current-password" required><p class="hint">Asked again, because someone can lose their connection.</p></div> }
             <div class="actions"><button class="btn @(change.Request.IsRisky ? "danger" : "primary")" type="submit" asp-page-handler="Confirm">@change.Summary</button>@if (change.DeviceId is not null) { <a class="btn" href="/devices/@change.DeviceId">Cancel</a> }</div>
         </form>
     }

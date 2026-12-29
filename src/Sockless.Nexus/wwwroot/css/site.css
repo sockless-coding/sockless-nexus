@@ -154,6 +154,11 @@ fieldset { margin: 0; padding: 0; border: 0; min-width: 0; }
 .confirm[open] > summary { display: none; }
 .confirm .callout > * + * { margin-top: var(--sl-space-sm); }
 
+/* The password, asked in between. The guideline gives the scrim as a value, without a token. */
+.content > .dialog { position: fixed; inset: 0; width: min(28rem, calc(100vw - 2rem)); max-width: none; height: fit-content; margin: auto; padding: var(--sl-space-lg); color: var(--sl-text); background: var(--sl-surface); border: 1px solid var(--sl-border); border-radius: var(--sl-radius-lg); }
+.dialog::backdrop { background: rgba(0, 0, 0, 0.7); }
+.dialog h2 { text-transform: uppercase; }
+
 .tree-1 { padding-left: 1.5rem; } .tree-2 { padding-left: 3rem; } .tree-3 { padding-left: 4.5rem; } .tree-4 { padding-left: 6rem; }
 .tags { display: flex; flex-wrap: wrap; gap: var(--sl-space-xs); }
 

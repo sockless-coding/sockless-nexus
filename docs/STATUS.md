@@ -1,6 +1,6 @@
 # Where the project stands
 
-Last updated: 2026-12-28. Read this first when picking the work up again, and update it at the end of a session.
+Last updated: 2026-12-29. Read this first when picking the work up again, and update it at the end of a session.
 
 ## Done
 
@@ -28,6 +28,7 @@ Last updated: 2026-12-28. Read this first when picking the work up again, and up
 - Release 2026.12.5, with all of phase 15 so far. It is the first one that agents can update themselves to
 - Phase 15: software on machines with an agent: inventory, install, update, remove, updates of Windows, rules that update at night, and known vulnerabilities
 - Added to phase 15: severities from NVD, scans of container images from Sockless Port, and advisories of CERT-EU and CERT-SE
+- After release 2026.12.5: the password is asked in a dialog, and only when it wasn't entered in the last 30 minutes
 - Phase 13, except for the trial: the first release (2026.12.1), release workflow, backup and restore, README with setup per vendor, and a security review
 
 The security review looked at role checks, secrets, certificates and host keys, commands and scripts, what agents and devices send, uploads, CSV, logs, the containers and known problems in packages. It found one thing: on Windows, any local user could prepare the folder for the agent's credential and read it later. It is in Program Files now.
@@ -66,6 +67,7 @@ The security review looked at role checks, secrets, certificates and host keys, 
 
 ## Things that are easy to get wrong
 
+- `PasswordCheck.IsConfirmedAsync` has to come after the checks for role and two-factor, and before anything is changed. When it says no, return the page: the layout shows the dialog, which posts only the password to the same handler. A form with other fields would lose them.
 - The worker of the agent runs from the installed program. On Windows that file can then be renamed, but not written to.
 - Nexus gives an order to apply once. Anything that asks for work with the credential of an agent, such as a second worker, makes it look lost.
 - `VulnerabilityLists` may only fetch whole lists. An address with a CVE or package in it would tell somebody what is here.

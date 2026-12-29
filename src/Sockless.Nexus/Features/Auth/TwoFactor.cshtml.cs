@@ -10,10 +10,10 @@ namespace Sockless.Nexus.Features.Auth;
 
 /// <summary>
 /// Turns two-factor sign-in on and off for the signed-in user. Every step that changes something asks for the password,
-/// so someone at an unlocked computer can't do it.
+/// every time, so someone at an unlocked computer can't do it.
 /// </summary>
 [Authorize(Capabilities.View)]
-public sealed class TwoFactorModel(UserManager<NexusUser> users, SignInManager<NexusUser> signIn, NexusDbContext db) : PageModel
+public sealed class TwoFactorModel(UserManager<NexusUser> users, SignInManager<NexusUser> signIn, NexusDbContext db, PasswordCheck passwords) : PageModel
 {
     private const string Issuer = "Sockless Nexus";
     private const int CodeCount = 10;
@@ -36,7 +36,7 @@ public sealed class TwoFactorModel(UserManager<NexusUser> users, SignInManager<N
         return user.IsExternal ? Redirect("/account/password") : await ShowAsync(user);
     }
 
-    public async Task<IActionResult> OnPostStartAsync(string? password, CancellationToken ct) => await WithPasswordAsync(password, async user =>
+    public async Task<IActionResult> OnPostStartAsync(string? password) => await WithPasswordAsync(password, "Set up two-factor sign-in", isDanger: false, async user =>
     {
         if (!user.TwoFactorEnabled)
         {
@@ -45,7 +45,7 @@ public sealed class TwoFactorModel(UserManager<NexusUser> users, SignInManager<N
         }
 
         return Redirect("/account/two-factor");
-    }, ct);
+    });
 
     public async Task<IActionResult> OnPostConfirmAsync(string? code, CancellationToken ct)
     {
@@ -65,32 +65,25 @@ public sealed class TwoFactorModel(UserManager<NexusUser> users, SignInManager<N
         return await ShowNewCodesAsync(user, "user.two-factor-on", ct);
     }
 
-    public async Task<IActionResult> OnPostCodesAsync(string? password, CancellationToken ct) => await WithPasswordAsync(password, async user =>
-        user.TwoFactorEnabled ? await ShowNewCodesAsync(user, "user.recovery-codes-replaced", ct) : Redirect("/account/two-factor"), ct);
+    public async Task<IActionResult> OnPostCodesAsync(string? password, CancellationToken ct) => await WithPasswordAsync(password, "Make new recovery codes", isDanger: false, async user =>
+        user.TwoFactorEnabled ? await ShowNewCodesAsync(user, "user.recovery-codes-replaced", ct) : Redirect("/account/two-factor"));
 
-    public async Task<IActionResult> OnPostOffAsync(string? password, CancellationToken ct) => await WithPasswordAsync(password, async user =>
+    public async Task<IActionResult> OnPostOffAsync(string? password, CancellationToken ct) => await WithPasswordAsync(password, "Turn off two-factor sign-in", isDanger: true, async user =>
     {
         await users.TurnOffTwoFactorAsync(user);
         await AuditAsync(user, "user.two-factor-off", ct);
         await signIn.RefreshSignInAsync(user);
         this.Notify("Two-factor sign-in is off.");
         return Redirect("/account/two-factor");
-    }, ct);
+    });
 
-    private async Task<IActionResult> WithPasswordAsync(string? password, Func<NexusUser, Task<IActionResult>> action, CancellationToken ct)
+    private async Task<IActionResult> WithPasswordAsync(string? password, string what, bool isDanger, Func<NexusUser, Task<IActionResult>> action)
     {
         if (await users.GetUserAsync(User) is not { } user)
             return Challenge();
         if (user.IsExternal)
             return Redirect("/account/password");
-
-        // Counts like a failed sign-in, so this page can't be used to guess the password.
-        var result = await signIn.CheckPasswordSignInAsync(user, password ?? "", lockoutOnFailure: true);
-        if (result.Succeeded)
-            return await action(user);
-
-        ModelState.AddModelError("", result.IsLockedOut ? "Too many wrong passwords. Try again in 15 minutes." : "The password is wrong.");
-        return await ShowAsync(user);
+        return await passwords.IsConfirmedAsync(this, password, what, isDanger, always: true) ? await action(user) : await ShowAsync(user);
     }
 
     private async Task<IActionResult> ShowNewCodesAsync(NexusUser user, string action, CancellationToken ct)
