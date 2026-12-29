@@ -45,9 +45,10 @@
                 }
                 else { <button class="btn" type="submit" asp-page-handler="UpdateAll">Look for updates now</button> }
                 <button class="btn danger" type="submit" asp-page-handler="Restart" disabled="@(Model.NoRestart is not null)">Restart the machine…</button>
+                <button class="btn danger" type="submit" asp-page-handler="ShutDown" disabled="@(Model.NoRestart is not null)">Shut down the machine…</button>
             </div>
             <p class="hint">Nothing happens right away. The next page shows what would change, and you confirm it there.</p>
-            @if (Model.NoRestart is not null) { <p class="callout">Nexus can't restart this machine, but it can install updates. @Model.NoRestart <a href="/protection">Show what is protected</a></p> }
+            @if (Model.NoRestart is not null) { <p class="callout">Nexus can't restart or shut down this machine, but it can install updates. @Model.NoRestart <a href="/protection">Show what is protected</a></p> }
         </form>
     }
     else if (Model.Updates.Count > 0)
@@ -101,13 +102,13 @@
         <div class="card-header"><h2>Changes</h2><span class="badge @(source.ChangesEnabled ? "warning" : "")">@(source.ChangesEnabled ? "Allowed" : "Not allowed")</span></div>
         @if (source.ChangesEnabled)
         {
-            <p>Admins can install, update and remove software here, after they confirmed a preview. Update rules work here too.</p>
+            <p>Admins can install, update and remove software here, restart it and shut it down, and have it wake other devices in its network, after they confirmed a preview. Update rules work here too.</p>
             <button class="btn" type="submit" asp-page-handler="StopChanges">Stop allowing changes</button>
         }
         else if (!Model.HasWorker) { <p>Nexus only reads. The agent has no part that can change software: it is too old, runs in a container, or didn't ask yet. That takes a few minutes after installing.</p> }
         else
         {
-            <p>Nexus only reads. When you allow changes, Admins can have this machine install, update and remove software, and restart it.</p>
+            <p>Nexus only reads. When you allow changes, Admins can have this machine install, update and remove software, restart it and shut it down. It can also wake other devices in its network.</p>
             <p class="callout warning">From then on, whoever takes over Nexus can install software on this machine with all rights. It only comes from the sources that the machine has, but that is a lot. Allow it where that is worth it.</p>
             <button class="btn" type="submit" asp-page-handler="AllowChanges">Allow changes</button>
         }

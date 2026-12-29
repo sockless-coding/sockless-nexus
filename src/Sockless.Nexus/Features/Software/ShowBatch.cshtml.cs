@@ -38,6 +38,8 @@ public sealed class ShowBatchModel(NexusDbContext db, SoftwareChanger changer, P
     {
         if (job.Action == WorkAction.Restart)
             return "Restart";
+        if (job.Action == WorkAction.ShutDown)
+            return "Shut down";
         var (updated, security) = (job.Changes.Count(c => c is { From: not null, To: not null }), job.Changes.Count(c => c is { IsSecurity: true, To: not null }));
         string[] parts = [updated > 0 ? $"{updated} {(updated == 1 ? "update" : "updates")}" : "", security > 0 ? $"{security} for security" : "", job.Changes.Count(c => c.From is null) is > 0 and var added ? $"{added} new" : "", job.Changes.Count(c => c.To is null) is > 0 and var removed ? $"{removed} removed" : ""];
         return string.Join(", ", parts.Where(p => p != ""));
@@ -106,7 +108,7 @@ public sealed class ShowBatchModel(NexusDbContext db, SoftwareChanger changer, P
     private async Task<bool> LoadAsync(CancellationToken ct)
     {
         Jobs = [.. (await db.SoftwareJobs.AsNoTracking().Where(j => j.BatchId == Id).ToListAsync(ct)).OrderBy(j => Labels.SortKey(j.Machine), StringComparer.Ordinal)];
-        var done = Jobs.Where(j => j is { State: JobState.Applied or JobState.Partial, Restarted: false }).Select(j => j.SourceId).ToList();
+        var done = Jobs.Where(j => j is { State: JobState.Applied or JobState.Partial, Restarted: false, Action: not WorkAction.ShutDown }).Select(j => j.SourceId).ToList();
         var waiting = await db.Machines.Where(m => m.RestartNeeded && done.Contains(m.SourceId)).Select(m => m.SourceId).ToListAsync(ct);
         NeedRestart = [.. Jobs.Where(j => j.SourceId is { } id && waiting.Contains(id)).Select(j => j.Machine)];
         var busy = Jobs.Where(j => j.State is JobState.Asked or JobState.Running).Select(j => j.Id).ToList();

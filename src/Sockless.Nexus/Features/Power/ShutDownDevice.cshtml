@@ -1,0 +1,8 @@
+@page "/devices/{deviceId:guid}/shut-down"
+@model ShutDownDeviceModel
+@using Sockless.Nexus.Features.Power
+@{ ViewData["Title"] = "Shut down"; ViewData["Section"] = "Devices"; }
+<p class="breadcrumbs"><a href="/devices">Devices</a> / <a href="/devices/@Model.DeviceId">@Model.Device.Name</a> / Shut down</p>
+<div class="page-header"><div><h1>Shut down @Model.Device.Name</h1><p>First you see who is affected. Nothing happens before you confirm it.</p></div></div>
+<partial name="/Common/Layout/_Errors.cshtml" />
+<form method="post" class="actions"><button class="btn danger" type="submit">Preview shutting it down</button><a class="btn" href="/devices/@Model.DeviceId">Cancel</a></form>

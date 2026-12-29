@@ -9,6 +9,8 @@
         @if (device.Status != DeviceStatus.Retired) { <a class="btn" href="/devices/@device.Id/outage">What stops without it</a> }
         @if (Model.CanChangeGuest) { <a class="btn" href="/devices/@device.Id/machine">Change machine</a> }
         @if (Model.CanRestart) { <a class="btn" href="/devices/@device.Id/restart">Restart</a> }
+        @if (Model.CanWake) { <a class="btn" href="/devices/@device.Id/wake">Wake</a> }
+        @if (Model.CanShutDown) { <a class="btn" href="/devices/@device.Id/shut-down">Shut down</a> }
         @if (canEdit && device.NewSince is not null) { <form method="post" asp-page-handler="Known"><button class="btn" type="submit">I know this device</button></form> }
         @if (canEdit) { <a class="btn" href="/devices/@device.Id/edit">Edit</a> }
     </div>

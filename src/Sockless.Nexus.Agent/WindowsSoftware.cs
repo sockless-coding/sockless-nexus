@@ -319,6 +319,7 @@ internal sealed partial class WindowsSoftware(Tool.Runner run, Action<string>? s
     }
 
     public void Restart() => run(Path.Combine(Environment.SystemDirectory, "shutdown.exe"), "/r", "/t", "60", "/c", "Restart asked for in Sockless Nexus");
+    public void ShutDown() => run(Path.Combine(Environment.SystemDirectory, "shutdown.exe"), "/s", "/t", "60", "/c", "Shutdown asked for in Sockless Nexus");
 
     private static string Checked(string id) => WingetId().IsMatch(id) ? id : throw new AgentException($"\"{id}\" is not an id of winget.");
     private static string CheckedVersion(string version) => WingetVersion().IsMatch(version) ? version : throw new AgentException($"\"{version}\" is not a version.");

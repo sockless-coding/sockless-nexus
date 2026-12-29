@@ -38,7 +38,8 @@ public sealed record SoftwareItemReport(string Id, string Name, SoftwareForm For
     public bool IsManaged { get; init; }
 }
 
-public enum WorkAction { Install, Update, Remove, UpdateAll, Restart }
+/// <summary>The last two are only understood by a worker that says <see cref="WorkRequest.KnowsPower"/>.</summary>
+public enum WorkAction { Install, Update, Remove, UpdateAll, Restart, ShutDown, Wake }
 public enum WorkStep { Plan, Apply }
 
 /// <summary>
@@ -60,7 +61,14 @@ public sealed record WorkOrder(Guid Id, WorkStep Step, WorkAction Action)
 
     /// <summary>After this, it doesn't start any more.</summary>
     public DateTimeOffset? Until { get; init; }
+
+    /// <summary>Only for <see cref="WorkAction.Wake"/>.</summary>
+    public WakeTarget? Wake { get; init; }
 }
+
+/// <summary>Another device, to be woken over the network. This is the only order that isn't about the machine itself.</summary>
+/// <param name="Network">Where to send it. The worker refuses one that it isn't in.</param>
+public sealed record WakeTarget(string Mac, string Network);
 
 public sealed record WorkTarget(string Id, SoftwareForm Form);
 
@@ -86,6 +94,9 @@ public sealed record WorkResult(Guid Id, WorkOutcome Outcome)
 
     /// <summary>The machine restarts as soon as Nexus has heard this.</summary>
     public bool Restarting { get; init; }
+
+    /// <summary>The same, but it stays off.</summary>
+    public bool ShuttingDown { get; init; }
 }
 
 /// <param name="LocalTime">With the offset of the machine, because rules follow its clock.</param>
@@ -95,6 +106,9 @@ public sealed record WorkRequest(string Version, DateTimeOffset LocalTime, WorkR
     /// <summary>After it changed something, so that nobody has to wait for the next report.</summary>
     public SoftwareReport? Software { get; init; }
     public string? SoftwareHash { get; init; }
+
+    /// <summary>It can shut down and wake others. An older one can't even read such an order.</summary>
+    public bool KnowsPower { get; init; }
 }
 
 /// <param name="WaitSeconds">Ask again after this, because a person is looking at a preview. Null: there is nothing to do.</param>

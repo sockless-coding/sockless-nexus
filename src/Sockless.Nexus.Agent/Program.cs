@@ -12,7 +12,8 @@ internal static class Program
     {
         const string Usage = """
             sockless-nexus-agent: tells Sockless Nexus what this machine is. A part of it, apart from the
-            rest, installs the version of itself that Nexus asks for, and changes software once an Admin turned that on in Nexus.
+            rest, installs the version of itself that Nexus asks for. Another one changes software, shuts the machine down
+            and wakes other devices, once an Admin turned that on in Nexus.
 
               install --server <https://…> --token <token> [--pin <fingerprint>]   enrol, and run as a service
               install                                                          the same for one that is enrolled: an update

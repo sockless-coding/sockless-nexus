@@ -1,0 +1,26 @@
+@page "/devices/{deviceId:guid}/wake"
+@model WakeDeviceModel
+@using Sockless.Nexus.Features.Power
+@{ ViewData["Title"] = "Wake"; ViewData["Section"] = "Devices"; }
+<p class="breadcrumbs"><a href="/devices">Devices</a> / <a href="/devices/@Model.DeviceId">@Model.Device.Name</a> / Wake</p>
+<div class="page-header"><div><h1>Wake @Model.Device.Name</h1><p>A machine in the same network sends it a Wake-on-LAN packet. First you see a preview.</p></div></div>
+<partial name="/Common/Layout/_Errors.cshtml" />
+@if (Model.Ways.Count == 0)
+{
+    <p class="callout warning">No machine can do that now. It takes one in the same network with an agent that is up to date and running, not in a container, and for which changes are allowed. <a href="/software">Show the machines</a></p>
+}
+else
+{
+    <form method="post" class="form">
+        <section class="card stack">
+            <div class="field">
+                <label for="Way">Send it from</label>
+                <select id="Way" name="Way">
+                    @foreach (var way in Model.Ways) { <option value="@way.Value" selected="@(way.Value == Model.Way)">@way.Sender, to @way.Target.Mac in @way.Target.Network</option> }
+                </select>
+                <p class="hint">@(Model.Ways[0].IsSure ? "These are in a network where it has an address." : "Nexus doesn't know its address, so choose the network that it is in.") Wake-on-LAN has to be turned on in the device itself, mostly in its firmware.</p>
+            </div>
+        </section>
+        <div class="actions"><button class="btn primary" type="submit">Preview waking it</button><a class="btn" href="/devices/@Model.DeviceId">Cancel</a></div>
+    </form>
+}

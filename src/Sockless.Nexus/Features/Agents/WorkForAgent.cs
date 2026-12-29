@@ -56,6 +56,7 @@ public static class WorkForAgent
             return Results.Unauthorized(); // removed in the meantime
         if (request.Software is { } software)
             await SoftwareOfAgent.SaveAsync(db, agent.SourceId, software, request.SoftwareHash, ct);
+        agent.KnowsPower = request.KnowsPower;
         var answer = await changer.NextAsync(agent, request.LocalTime, SoftwareOfAgent.Clean(request.Result), ct);
         await transaction.CommitAsync(ct);
         if (request.Result is not null || answer.Order is not null)

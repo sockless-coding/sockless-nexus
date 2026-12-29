@@ -54,7 +54,7 @@ internal static class SoftwareOfAgent
 
     public static WorkResult? Clean(WorkResult? result) => result is null || !Enum.IsDefined(result.Outcome) ? null : new(result.Id, result.Outcome)
     {
-        Message = AgentRequest.Clean(result.Message), Restarting = result.Restarting,
+        Message = AgentRequest.Clean(result.Message), Restarting = result.Restarting, ShuttingDown = result.ShuttingDown,
         Changes = [.. result.Changes.OfType<PlannedChange>().Take(MaxChanges).Where(c => Enum.IsDefined(c.Form)).Select(c =>
             new PlannedChange(AgentRequest.Clean(c.Id) ?? "?", AgentRequest.Clean(c.Name) ?? "?", c.Form, AgentRequest.Clean(c.From), AgentRequest.Clean(c.To)) { IsSecurity = c.IsSecurity })],
     };

@@ -11,6 +11,7 @@ A self-hosted inventory of every device in a home lab: what it is, what it is co
 - **Racks and floor maps:** draw where everything is, and print labels with a QR code.
 - **Changes on devices**, such as a DHCP reservation or a VLAN on a port: with a preview, a password, a check afterwards and a way back. Off until you allow it.
 - **Software:** what is installed on Debian, Ubuntu, Proxmox and Windows, which updates are waiting, and what has a known vulnerability. Install, update and remove from Nexus, or let machines update at night. Off until you allow it.
+- **Power:** shut down machines with an agent, and wake devices over the network. Off until you allow it.
 - **Backups of configurations** of pfSense and Juniper every day, encrypted, with what changed since the last one. Off until you allow it.
 - **History and alerts** by webhook or email, for example for a device that nobody knows.
 - **Roles and audit log:** Viewer, Operator and Admin, and a record of every change.
@@ -142,6 +143,12 @@ Under **Software**, open a machine and press **Allow changes**. The agent needs 
 Nexus compares versions with public lists of vulnerabilities. It downloads them once a day from Debian, Ubuntu, Microsoft, CISA and NVD, always as whole lists. They can see which systems you have, but not which software. The first time, NVD is some 250 MB. **Container images** shows what Sockless Port found when it scanned them, and **Advisories** has the news of CERT-EU and CERT-SE. To turn it off, set `NEXUS_VULNERABILITY_FEEDS=false` in `.env`. Applications on Windows are not compared.
 
 Nexus also says when a newer release of Debian, Ubuntu or Proxmox VE is available, and warns 90 days before the support of a release ends. The lists come from Debian, Ubuntu and endoflife.date, and are always read for all three. Going to another release is up to you: Nexus only links to the guide.
+
+### Shut down and wake
+
+Once changes are allowed for a machine with an agent, its page under **Devices** has **Shut down**. For several at once, choose them under **Software**. Nexus refuses what it needs itself, and what is on the way to it.
+
+**Wake** is on the page of every device with a network card that Nexus knows the MAC address of. Another machine in the same network sends the packet, so you need one there with an agent, where changes are allowed, that stays on. Turn on Wake-on-LAN in the device first, mostly in its firmware, and sometimes in its system too. Nothing answers such a packet, so Nexus can only say that it was sent.
 
 ## Back up, restore and update
 

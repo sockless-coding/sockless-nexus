@@ -1,3 +1,6 @@
+using System.Net;
+using System.Net.NetworkInformation;
+using System.Net.Sockets;
 using System.Security.Claims;
 using System.Text.RegularExpressions;
 using Microsoft.EntityFrameworkCore;
@@ -16,8 +19,16 @@ public sealed record SoftwareRequest(Guid SourceId, WorkAction Action)
     public bool MayRestart { get; init; }
 }
 
+/// <summary>How a device can be woken: a machine with an agent in the same network sends the packet.</summary>
+/// <param name="IsSure">The device has an address in that network. Otherwise its address isn't known, and this is worth a try.</param>
+public sealed record WakeWay(Guid SourceId, string Sender, WakeTarget Target, bool IsSure)
+{
+    /// <summary>For a form.</summary>
+    public string Value => $"{SourceId}|{Target.Mac}|{Target.Network}";
+}
+
 /// <summary>
-/// The only way in which Nexus changes the software of a machine. It takes the same steps as <see cref="DeviceChanger"/>, but Nexus
+/// The only way in which Nexus changes the software of a machine, shuts it down, or has it wake another device. It takes the same steps as <see cref="DeviceChanger"/>, but Nexus
 /// can't reach the machine: its worker comes to ask. So the machine works out the preview, and compares it again before it starts.
 /// </summary>
 public sealed partial class SoftwareChanger(NexusDbContext db, TopologyReader topology, OutageReader outages, IOptions<NexusOptions> options)
@@ -90,21 +101,18 @@ public sealed partial class SoftwareChanger(NexusDbContext db, TopologyReader to
     {
         var (sourceId, action, targets, mayRestart) = (request.SourceId, request.Action, request.Targets, request.MayRestart);
         var source = await SourceAsync(sourceId, ct);
-        if (await db.Agents.AsNoTracking().FirstOrDefaultAsync(a => a.SourceId == sourceId, ct) is not { WorkAskedAt: { } asked } || DateTimeOffset.UtcNow - asked > Reachable)
-            throw new ChangeRefusedException($"{source.Name} didn't ask for work lately. It may be off.");
-        var other = (await OpenAsync(sourceId, ct)).FirstOrDefault();
-        // Somebody walked away from a preview. That must not block the machine.
-        if (other is not null && (other.State != JobState.Planned || (other.By != user.Identity!.Name && DateTimeOffset.UtcNow - other.PlannedAt < LookingAt)))
-            throw new ChangeRefusedException($"Something else is going on there already: {other.Summary}, by {other.By}.");
+        var other = await CheckFreeAsync(user, source, needsPower: action == WorkAction.ShutDown, ct);
         if (action is WorkAction.Install or WorkAction.Update or WorkAction.Remove)
             await CheckTargetsAsync(sourceId, action, targets, ct);
         Device? device;
         List<string> notes;
-        if (batch is null || action == WorkAction.Restart)
+        if (batch is null || SoftwareJob.IsPowerOff(action))
         {
-            if (action == WorkAction.Restart)
-                CheckInside(DeviceOf(sourceId, ways.All), chosen, ways.All);
-            (device, notes) = About(sourceId, stops: action == WorkAction.Restart || mayRestart, ways);
+            if (SoftwareJob.IsPowerOff(action))
+                CheckInside(DeviceOf(sourceId, ways.All), chosen, ways.All, action);
+            (device, notes) = About(sourceId, stops: SoftwareJob.IsPowerOff(action) || mayRestart, ways, isShort: action != WorkAction.ShutDown);
+            if (action == WorkAction.ShutDown && device is not null)
+                notes.Add(await BackOnAsync(device, ct));
         }
         else
             (mayRestart, device, notes) = AboutUpdate(sourceId, mayRestart, chosen, ways);
@@ -113,20 +121,98 @@ public sealed partial class SoftwareChanger(NexusDbContext db, TopologyReader to
         var job = new SoftwareJob
         {
             SourceId = sourceId, DeviceId = device?.Id, BatchId = batch, Machine = device?.Name ?? source.Name, By = user.Identity!.Name!, Action = action, SecurityOnly = request.SecurityOnly, MayRestart = mayRestart,
-            Targets = action is WorkAction.UpdateAll or WorkAction.Restart ? [] : [.. targets], Notes = notes,
+            Targets = action == WorkAction.UpdateAll || SoftwareJob.IsPowerOff(action) ? [] : [.. targets], Notes = notes,
         };
         db.SoftwareJobs.Add(job);
         return job;
     }
 
-    /// <summary>A machine that restarts would cut off the others that run in it, maybe in the middle of an update.</summary>
-    private static void CheckInside(Device? device, List<Device> chosen, TopologyReader.Result all)
+    /// <summary>Whether the machine is there and has nothing else to do.</summary>
+    /// <returns>A preview that nobody confirmed, which has to end when another one takes its place.</returns>
+    /// <exception cref="ChangeRefusedException" />
+    private async Task<SoftwareJob?> CheckFreeAsync(ClaimsPrincipal user, Source source, bool needsPower, CancellationToken ct)
+    {
+        if (await db.Agents.AsNoTracking().FirstOrDefaultAsync(a => a.SourceId == source.Id, ct) is not { WorkAskedAt: { } asked } agent || DateTimeOffset.UtcNow - asked > Reachable)
+            throw new ChangeRefusedException($"{source.Name} didn't ask for work lately. It may be off.");
+        if (needsPower && !agent.KnowsPower)
+            throw new ChangeRefusedException($"The agent on {source.Name} is too old for this. Update it first.");
+        var other = (await OpenAsync(source.Id, ct)).FirstOrDefault();
+        // Somebody walked away from a preview. That must not block the machine.
+        if (other is not null && (other.State != JobState.Planned || (other.By != user.Identity!.Name && DateTimeOffset.UtcNow - other.PlannedAt < LookingAt)))
+            throw new ChangeRefusedException($"Something else is going on there already: {other.Summary}, by {other.By}.");
+        return other;
+    }
+
+    /// <summary>Whether this is a device that could be woken. A virtual machine is started by its host instead.</summary>
+    public static bool CanBeWoken(Device device) => device is { HostId: null, Status: not DeviceStatus.Retired } && CardsOf(device).Any();
+
+    /// <summary>With an address that was made up by software, it is a phone that hides itself.</summary>
+    private static IEnumerable<PhysicalAddress> CardsOf(Device device) =>
+        device.Interfaces.Where(i => i is { Kind: InterfaceKind.Physical, Mac: { } mac } && !MacAddress.IsShared(mac) && !MacAddress.IsLocal(mac)).Select(i => i.Mac!).Distinct();
+
+    /// <summary>
+    /// Through which machines a device can be woken, the best first. It goes by the networks that agents say they are in: when one is
+    /// wrong, the packet goes nowhere.
+    /// </summary>
+    public async Task<List<WakeWay>> WaysToWakeAsync(Device device, CancellationToken ct)
+    {
+        if (!CanBeWoken(device))
+            return [];
+        var since = DateTimeOffset.UtcNow - Reachable;
+        var senders = await db.Agents.AsNoTracking().Where(a => a.KnowsPower && a.WorkAskedAt > since && !db.Records.Any(r => r.SourceId == a.SourceId && r.Key == "host" && r.DeviceId == device.Id))
+            .Join(db.Sources.Where(s => s.Enabled && s.ChangesEnabled), a => a.SourceId, s => s.Id, (a, s) => new { s.Id, s.Name, a.Networks }).ToListAsync(ct);
+        List<WakeWay> ways = [];
+        foreach (var mac in CardsOf(device))
+        {
+            // A bridge has the address of the card below it, and then the IP addresses too.
+            var addresses = device.Interfaces.Where(i => mac.Equals(i.Mac)).SelectMany(i => i.Addresses).Select(a => a.Ip).Where(a => a.AddressFamily == AddressFamily.InterNetwork).ToList();
+            foreach (var sender in senders)
+                foreach (var text in sender.Networks)
+                    if (IPNetwork.TryParse(text, out var network) && (addresses.Count == 0 || addresses.Exists(network.Contains)))
+                        ways.Add(new(sender.Id, sender.Name, new(MacAddress.Format(mac), text), addresses.Count > 0));
+        }
+        return [.. ways.OrderByDescending(w => w.IsSure).ThenBy(w => w.Sender, StringComparer.CurrentCultureIgnoreCase).ThenBy(w => w.Value, StringComparer.Ordinal)];
+    }
+
+    /// <summary>A preview of waking a device. There is nothing to read first, so it can be confirmed right away.</summary>
+    /// <param name="way">The <see cref="WakeWay.Value"/> of the one that was chosen.</param>
+    /// <exception cref="ChangeRefusedException" />
+    public async Task<SoftwareJob> WakeAsync(ClaimsPrincipal user, Guid deviceId, string? way, CancellationToken ct)
+    {
+        await ChangeRules.CheckAccountAsync(db, options.Value, user, ct);
+        await using var transaction = await db.Database.BeginTransactionAsync(ct);
+        await db.LockAsync(NexusLock.Changes, ct);
+        if (await ToWakeAsync(deviceId, ct) is not { } device || (await WaysToWakeAsync(device, ct)).Find(w => w.Value == way) is not { } chosen)
+            throw new ChangeRefusedException("It can't be woken like that now. Choose another way.");
+        if (await CheckFreeAsync(user, await SourceAsync(chosen.SourceId, ct), needsPower: true, ct) is { } other)
+            End(other, JobState.Cancelled, "Another preview was asked for.");
+        var job = new SoftwareJob
+        {
+            SourceId = chosen.SourceId, DeviceId = device.Id, Machine = chosen.Sender, By = user.Identity!.Name!, Action = WorkAction.Wake, Wake = chosen.Target, State = JobState.Planned, PlannedAt = DateTimeOffset.UtcNow,
+            Changes = [new("wake", device.Name, SoftwareForm.SystemUpdate, "off or asleep", "woken")],
+        };
+        db.SoftwareJobs.Add(job);
+        await db.SaveChangesAsync(ct);
+        await transaction.CommitAsync(ct);
+        return job;
+    }
+
+    /// <summary>For the preview of shutting a machine down: how it comes back.</summary>
+    private async Task<string> BackOnAsync(Device device, CancellationToken ct) =>
+        device.HostId is not null ? "To start it again, use what it runs in."
+        : (await WaysToWakeAsync(device, ct)).Find(w => w.IsSure) is { } way ? $"Nexus can try to wake it again through {way.Sender}. That only works when Wake-on-LAN is turned on in {device.Name}, which Nexus can't see."
+        : "Nexus has no way to wake it again. Somebody has to turn it on by hand.";
+
+    private Task<Device?> ToWakeAsync(Guid? id, CancellationToken ct) => db.Devices.AsNoTracking().Include(d => d.Interfaces).ThenInclude(i => i.Addresses).FirstOrDefaultAsync(d => d.Id == id, ct);
+
+    /// <summary>A machine that goes off would cut off the others that run in it, maybe in the middle of an update.</summary>
+    private static void CheckInside(Device? device, List<Device> chosen, TopologyReader.Result all, WorkAction action = WorkAction.Restart)
     {
         if (device is null)
             return;
         var inside = chosen.Where(d => d.Id != device.Id && IsInside(d)).Select(d => d.Name).Order(StringComparer.CurrentCultureIgnoreCase).ToList();
         if (inside.Count > 0)
-            throw new ChangeRefusedException($"{string.Join(", ", inside)} {(inside.Count == 1 ? "runs" : "run")} in {device.Name} and {(inside.Count == 1 ? "was" : "were")} chosen too. Restart {device.Name} by itself, when the others are done.");
+            throw new ChangeRefusedException($"{string.Join(", ", inside)} {(inside.Count == 1 ? "runs" : "run")} in {device.Name} and {(inside.Count == 1 ? "was" : "were")} chosen too. {(action == WorkAction.ShutDown ? "Shut down" : "Restart")} {device.Name} by itself, when the others are done.");
 
         bool IsInside(Device at)
         {
@@ -200,9 +286,12 @@ public sealed partial class SoftwareChanger(NexusDbContext db, TopologyReader to
         if (DateTimeOffset.UtcNow - job.PlannedAt > SoftwareJob.Lifetime)
             throw new ChangeRefusedException("This preview is too old. Make a new one.");
         await SourceAsync(sourceId, ct);
-        About(sourceId, stops: job.Action == WorkAction.Restart || job.MayRestart, ways);
+        if (job.Action != WorkAction.Wake)
+            About(sourceId, job.StopsMachine, ways);
+        else if (await ToWakeAsync(job.DeviceId, ct) is not { } device || !(await WaysToWakeAsync(device, ct)).Exists(w => w.SourceId == sourceId && w.Target == job.Wake))
+            throw new ChangeRefusedException("It can't be woken like that any more. Make a new preview.");
         (job.State, job.ConfirmedAt, job.Until) = (JobState.Confirmed, DateTimeOffset.UtcNow, DateTimeOffset.UtcNow + SoftwareJob.Lifetime);
-        db.Record(user, "software.confirmed", job.Machine, null, new { job.Summary, Changes = job.Changes.Count });
+        db.Record(user, "software.confirmed", job.Subject, null, new { job.Summary, Changes = job.Changes.Count });
     }
 
     /// <summary>Works as long as the machine hasn't started.</summary>
@@ -214,7 +303,7 @@ public sealed partial class SoftwareChanger(NexusDbContext db, TopologyReader to
         if (!user.Can(Capabilities.ChangeDevices) || await db.SoftwareJobs.FirstOrDefaultAsync(j => j.Id == id, ct) is not { State: JobState.Asked or JobState.Planned or JobState.Confirmed } job)
             throw new ChangeRefusedException("It has started already, or is over.");
         End(job, JobState.Cancelled, $"Cancelled by {user.Identity!.Name}.");
-        db.Record(user, "software.cancelled", job.Machine, null, new { job.Summary });
+        db.Record(user, "software.cancelled", job.Subject, null, new { job.Summary });
         await db.SaveChangesAsync(ct);
         await transaction.CommitAsync(ct);
     }
@@ -235,6 +324,8 @@ public sealed partial class SoftwareChanger(NexusDbContext db, TopologyReader to
                 Finish(job, JobState.Failed, "It never arrived at the machine. Nothing was changed.");
         await db.SaveChangesAsync(ct);
 
+        if (result is { Restarting: true } or { ShuttingDown: true }) // it is about to go off, so an order would get lost
+            return new(null, null);
         if (await db.Sources.AsNoTracking().FirstOrDefaultAsync(s => s.Id == agent.SourceId, ct) is not { Enabled: true, ChangesEnabled: true } source)
             return new(null, null);
         if (open.Find(j => j.State == JobState.Confirmed) is { } confirmed)
@@ -264,7 +355,7 @@ public sealed partial class SoftwareChanger(NexusDbContext db, TopologyReader to
         return true;
     }
 
-    /// <summary>Why this machine can't be restarted from here, to say it before somebody asks. Null when it can.</summary>
+    /// <summary>Why this machine can't be restarted or shut down from here, to say it before somebody asks. Null when it can.</summary>
     public async Task<string?> WhyNoRestartAsync(Guid sourceId, CancellationToken ct)
     {
         try
@@ -280,7 +371,7 @@ public sealed partial class SoftwareChanger(NexusDbContext db, TopologyReader to
 
     private static WorkOrder Order(SoftwareJob job, WorkStep step) => new(job.Id, step, job.Action)
     {
-        Targets = job.Targets, SecurityOnly = job.SecurityOnly, MayRestart = job.MayRestart, Expected = step == WorkStep.Apply && job.RuleId is null ? job.Changes : null, Until = job.Until,
+        Targets = job.Targets, SecurityOnly = job.SecurityOnly, MayRestart = job.MayRestart, Expected = step == WorkStep.Apply && job.RuleId is null ? job.Changes : null, Until = job.Until, Wake = job.Wake,
     };
 
     /// <summary>The one change without a person at that moment. One confirmed the rule before, and it only brings updates.</summary>
@@ -318,7 +409,7 @@ public sealed partial class SoftwareChanger(NexusDbContext db, TopologyReader to
                 (job.State, job.PlannedAt, job.Changes, job.Message) = (JobState.Planned, now, result.Changes, result.Message);
             return;
         }
-        if (result.Outcome != WorkOutcome.Refused)
+        if (result.Outcome != WorkOutcome.Refused && job.Action != WorkAction.Wake) // what it says about another device doesn't count
             job.Changes = result.Changes;
         job.Restarted = result.Restarting;
         var (state, message) = result.Outcome switch
@@ -337,8 +428,8 @@ public sealed partial class SoftwareChanger(NexusDbContext db, TopologyReader to
         End(job, state, message);
         if (state == JobState.Applied && job.Changes.Count == 0)
             return; // a rule that found nothing to do
-        db.Audit.Add(AuditEntry.For(job.By, $"software.{state.ToString().ToLowerInvariant()}", job.Machine, null, new { job.Summary, Changes = job.Changes.Take(200).Select(c => $"{c.Name} {c.From ?? "–"} → {c.To ?? "–"}").ToArray(), job.Message, job.Restarted }));
-        db.Events.Add(new() { Kind = EventKind.Changed, DeviceId = job.DeviceId, Subject = job.Machine, Text = $"{job.Summary}, by {job.By}: {state.Label().ToLowerInvariant()}" });
+        db.Audit.Add(AuditEntry.For(job.By, $"software.{state.ToString().ToLowerInvariant()}", job.Subject, null, new { job.Summary, Changes = job.Changes.Take(200).Select(c => $"{c.Name} {c.From ?? "–"} → {c.To ?? "–"}").ToArray(), job.Message, job.Restarted }));
+        db.Events.Add(new() { Kind = EventKind.Changed, DeviceId = job.DeviceId, Subject = job.Subject, Text = $"{job.Summary}, by {job.By}: {state.Label().ToLowerInvariant()}" });
     }
 
     private static void End(SoftwareJob job, JobState state, string? message) => (job.State, job.Message, job.EndedAt) = (state, message, DateTimeOffset.UtcNow);
@@ -393,14 +484,15 @@ public sealed partial class SoftwareChanger(NexusDbContext db, TopologyReader to
     }
 
     /// <param name="stops">It may restart, so nothing that Nexus or an Admin needs may be in it.</param>
-    private static (Device?, List<string> Notes) About(Guid sourceId, bool stops, Ways ways)
+    /// <param name="isShort">It comes back by itself.</param>
+    private static (Device?, List<string> Notes) About(Guid sourceId, bool stops, Ways ways, bool isShort = true)
     {
         var (all, paths, needs) = ways;
         var device = DeviceOf(sourceId, all);
         if (device is null)
             return stops ? throw new ChangeRefusedException("Nexus doesn't know which device this is, so it can't say who needs it. Look in the review list.") : (null, []);
         if (stops)
-            return (device, [.. ChangeRules.CheckStop(device, all, paths), .. OutageLines.Stop(device, needs, isShort: true)]);
+            return (device, [.. ChangeRules.CheckStop(device, all, paths), .. OutageLines.Stop(device, needs, isShort)]);
         return (device, paths.Devices.TryGetValue(device.Id, out var reason) ? [$"Take care: {device.Name} is protected. {reason} An update can restart services there."]
             : paths.Between.TryGetValue(device.Id, out var way) ? [$"Take care: {device.Name} is {way}. An update can restart services there."] : []);
     }

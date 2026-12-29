@@ -153,6 +153,7 @@ internal sealed partial class Apt(Tool.Runner run, string root = "/", Tool.Runne
     }
 
     public void Restart() => run("systemctl", "reboot");
+    public void ShutDown() => run("systemctl", "poweroff");
 
     private string At(string path) => Path.Combine(root, path);
 
