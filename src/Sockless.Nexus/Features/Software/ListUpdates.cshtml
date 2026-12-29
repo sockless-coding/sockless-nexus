@@ -1,0 +1,53 @@
+@page "/software/updates"
+@model ListUpdatesModel
+@using Sockless.Nexus.Features.Software
+@{ ViewData["Title"] = "Updates by program"; ViewData["Section"] = "Software"; var canChange = Model.CanChange; var filter = $"q={Uri.EscapeDataString(Model.Q ?? "")}&security={(Model.Security ? "true" : "false")}"; }
+<p class="breadcrumbs"><a href="/software">Software</a> / Updates by program</p>
+<div class="page-header"><div><h1>Updates by program</h1><p>Bring the same update to every machine that waits for it.</p></div></div>
+<partial name="/Features/Software/_Views.cshtml" model="@("Updates")" />
+<partial name="/Common/Layout/_Errors.cshtml" />
+<form method="get" class="filters">
+    <div class="field"><label for="q">Find an update</label><input id="q" name="q" type="search" value="@Model.Q" placeholder="openssl" autocomplete="off" spellcheck="false" maxlength="100"></div>
+    <div class="field"><label for="security">Show</label><select id="security" name="security"><option value="false">All updates</option><option value="true" selected="@Model.Security">Security updates only</option></select></div>
+    <button class="btn" type="submit">Find</button>
+</form>
+@if (Model.Rows.Count == 0)
+{
+    <section class="card empty"><svg class="icon" aria-hidden="true"><use href="/icons.svg#archive-box"/></svg><p>No updates found</p><p>Machines look for updates by themselves, mostly once a day.</p></section>
+    return;
+}
+<form method="post" action="/software/updates?@filter" asp-antiforgery="true" class="form">
+    @if (canChange) { <nav class="actions" aria-label="Choose programs"><a class="btn" href="/software/updates?@filter&choose=true">Choose all shown</a><a class="btn" href="/software/updates?@filter">None</a></nav> }
+    <div class="table-card">
+        <table>
+            <thead><tr><th>Program</th><th>Machines</th><th>Now</th><th>Update</th></tr></thead>
+            <tbody>
+            @foreach (var (at, row) in Model.Rows.Index())
+            {
+                <tr>
+                    <td>
+                        <div class="@(canChange ? "check" : "")">
+                            @if (canChange) { <input type="checkbox" id="update-@at" name="Targets" value="@row.Value" checked="@(row.CanUpdate && (Model.Choose || Model.Targets.Contains(row.Value)))" disabled="@(!row.CanUpdate)"> }
+                            <label for="update-@at">@row.Name @if (row.IsSecurity) { <span class="badge warning">Security</span> }</label>
+                        </div>
+                    </td>
+                    <td><ul class="plain">@foreach (var place in row.Places) { <li><a href="/software/machines/@place.SourceId">@place.Machine</a> @if (canChange && place.Obstacle is not null) { <span class="secondary small">@place.Obstacle</span> }</li> }</ul></td>
+                    <td class="mono"><ul class="plain">@foreach (var version in row.Places.Select(p => p.Version ?? "–").Distinct()) { <li>@version</li> }</ul></td>
+                    <td class="mono"><ul class="plain">@foreach (var version in row.Places.Select(p => p.Available).Distinct()) { <li>@version</li> }</ul></td>
+                </tr>
+            }
+            </tbody>
+        </table>
+    </div>
+    @if (Model.Total > Model.Rows.Count) { <p class="secondary">The first @Model.Rows.Count of @Model.Total. Search to see others.</p> }
+    @if (canChange)
+    {
+        <section class="card bulk" aria-label="Update the chosen programs">
+            <div class="actions">
+                <button class="btn" type="submit">Preview the chosen updates</button>
+                <div class="check"><input type="checkbox" id="restart" name="MayRestart" value="true" checked="@Model.MayRestart"><label for="restart">Restart when an update needs it</label></div>
+            </div>
+            <p class="hint">On all machines listed with them that can be changed. You can leave machines out on the next page. Nothing changes before you confirm it there.</p>
+        </section>
+    }
+</form>

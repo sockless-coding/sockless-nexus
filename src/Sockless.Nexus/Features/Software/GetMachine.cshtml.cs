@@ -48,7 +48,7 @@ public sealed class GetMachineModel(NexusDbContext db, SoftwareChanger changer, 
         return await AskAsync(WorkAction.Install, name.OrNull() is { } id ? [new(id, isWindows ? SoftwareForm.Application : SoftwareForm.Package)] : [], false, false, ct);
     }
 
-    private static List<WorkTarget> Parse(List<string> targets) =>
+    public static List<WorkTarget> Parse(List<string> targets) =>
         [.. targets.Select(t => t.Split('|', 2)).Where(p => p.Length == 2 && Enum.TryParse<SoftwareForm>(p[0], out var form) && Enum.IsDefined(form)).Select(p => new WorkTarget(p[1], Enum.Parse<SoftwareForm>(p[0]))).Distinct()];
 
     private async Task<IActionResult> AskAsync(WorkAction action, List<WorkTarget> targets, bool securityOnly, bool mayRestart, CancellationToken ct)

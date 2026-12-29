@@ -7,15 +7,17 @@
     var removed = job.Changes.Where(c => c.To is null).ToList(); var isPreview = job.State is JobState.Planned;
 }
 <p class="breadcrumbs"><a href="/software">Software</a> / @if (job.SourceId is { } source) { <a href="/software/machines/@source">@job.Machine</a> } else { @job.Machine }</p>
-<div class="page-header"><div><h1>@job.Summary</h1><p>By @job.By, <span class="mono">@Labels.Time(job.StartedAt ?? job.AskedAt)</span> <partial name="/Features/Software/_State.cshtml" model="job.State" /></p></div></div>
+<div class="page-header"><div><h1>@job.Summary</h1><p>By @job.By, <span class="mono">@Labels.Time(job.StartedAt ?? job.AskedAt)</span> <partial name="/Features/Software/_State.cshtml" model="job.State" /></p></div>
+    @if (job.BatchId is { } batch) { <div class="actions"><a class="btn" href="/software/batches/@batch">All machines of this change</a></div> }
+</div>
 <partial name="/Common/Layout/_Errors.cshtml" />
 @switch (job.State)
 {
     case JobState.Asked:
-        <p class="callout" role="status" hx-get="/software/jobs/@job.Id" hx-trigger="every 3s" hx-push-url="false">The machine looks for updates, and works out what would happen. It starts within a minute or two, and on Windows it can take some minutes more. Nothing is changed yet.</p>
+        <p class="callout" role="status" hx-get="/software/jobs/@job.Id" hx-trigger="every 3s" hx-push-url="false" hx-sync="closest .shell:drop">The machine looks for updates, and works out what would happen. It starts within a minute or two, and on Windows it can take some minutes more. Nothing is changed yet.</p>
         break;
     case JobState.Confirmed or JobState.Running:
-        <p class="callout" role="status" hx-get="/software/jobs/@job.Id" hx-trigger="every 3s" hx-push-url="false">@(job.State == JobState.Running ? "The machine is at work. This page shows the result as soon as there is one. When it goes off now, the result comes once it is back." : "Confirmed. The machine starts as soon as it asks for work.")</p>
+        <p class="callout" role="status" hx-get="/software/jobs/@job.Id" hx-trigger="every 3s" hx-push-url="false" hx-sync="closest .shell:drop">@(job.State == JobState.Running ? "The machine is at work. This page shows the result as soon as there is one. When it goes off now, the result comes once it is back." : "Confirmed. The machine starts as soon as it asks for work.")</p>
         break;
     case JobState.Applied:
         <p class="callout success" role="status">@(job.Changes.Count == 0 ? "There was nothing to do." : job.Action == WorkAction.Restart ? "The machine said that it restarts." : "It was done, and the machine looked whether it is there.") @(job.Restarted && job.Action != WorkAction.Restart ? "It restarted after that." : "") @job.Message</p>
@@ -35,15 +37,7 @@
 {
     <section class="card">
         <h2>@(isPreview ? "What will change" : job.State is JobState.Applied or JobState.Partial ? "What changed" : "What was planned")</h2>
-        <table>
-            <thead><tr><th>What</th><th>@(isPreview ? "Now" : "Before")</th><th>After</th></tr></thead>
-            <tbody>
-            @foreach (var change in job.Changes)
-            {
-                <tr><td>@change.Name @if (change.IsSecurity) { <span class="badge warning">Security</span> }</td><td class="mono nowrap">@if (change.From is null) { <span class="secondary">Not installed</span> } else { <del>@change.From</del> }</td><td class="mono nowrap">@if (change.To is null) { <span class="secondary">Removed</span> } else { <ins>@change.To</ins> }</td></tr>
-            }
-            </tbody>
-        </table>
+        <partial name="/Features/Software/_Changes.cshtml" model="job" />
     </section>
 }
 @if (job.Notes.Count > 0) { <section class="card"><h2>Who is affected</h2><ul class="notes">@foreach (var note in job.Notes) { <li>@note</li> }</ul></section> }
@@ -53,7 +47,7 @@
     @if (Model.MayConfirm)
     {
         <form method="post" class="card">
-            <button class="btn @(Model.IsDanger ? "danger" : "primary")" type="submit" asp-page-handler="Confirm">@job.Summary</button>
+            <button class="btn @(job.IsDanger ? "danger" : "primary")" type="submit" asp-page-handler="Confirm">@job.Summary</button>
         </form>
     }
     else { <p class="secondary">Only @job.By can confirm this preview.</p> }

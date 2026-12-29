@@ -24,7 +24,7 @@ else
                     <td>@if (row.Severity == Severity.Unknown) { <span class="secondary">Not rated</span> } else { <span class="badge @(row.Severity switch { Severity.Critical => "danger", Severity.High => "warning", _ => "" })">@row.Severity.Label()</span> }</td>
                     <td class="mono">@row.Package</td>
                     <td>@foreach (var (at, machine) in row.Machines.Index()) { @(at > 0 ? ", " : "") <a href="/software/machines/@machine.Id">@machine.Name</a> }</td>
-                    <td class="mono">@if (row.Fixed is null) { <span class="secondary">No update yet</span> } else { @row.Fixed @if (row.Fixed.Contains("esm")) { <div class="secondary">Needs Ubuntu Pro</div> } }</td>
+                    <td class="mono">@if (row.Fixed is null) { <span class="secondary">No update yet</span> } else { @row.Fixed @if (row.Fixed.Contains("esm")) { <div class="secondary">Needs Ubuntu Pro</div> } @if (!row.Package.Contains(':')) { <div><a href="/software/updates?q=@Uri.EscapeDataString(row.Package)" aria-label="Updates of @row.Package">Updates</a></div> } }</td>
                 </tr>
             }
             </tbody>

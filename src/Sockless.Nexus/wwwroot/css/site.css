@@ -148,6 +148,13 @@ fieldset { margin: 0; padding: 0; border: 0; min-width: 0; }
 .filters .field { flex: 1 1 10rem; }
 .filters .btn { padding: 0.625rem 1rem; }
 
+/* What to do with the chosen rows. It stays in sight below a long table. */
+.bulk { position: sticky; bottom: calc(-1 * var(--sl-space-lg)); z-index: 1; padding: var(--sl-space-md); }
+.content:has(.bulk) { scroll-padding-bottom: 7rem; }
+@media (max-width: 768px) { .bulk { position: static; } }
+.bulk > * + * { margin-top: var(--sl-space-sm); }
+.bulk .check { margin: 0 0 0 var(--sl-space-sm); }
+
 /* Asking before deleting */
 .confirm > summary { list-style: none; }
 .confirm > summary::-webkit-details-marker { display: none; }

@@ -129,6 +129,7 @@ Every change shows a preview first and is checked afterwards. Nexus refuses vers
 Under **Software**, open a machine and press **Allow changes**. The agent needs a few minutes after its installation before that is possible, and one in a container can only report.
 
 - The machine works out what will change, and Nexus shows it. Nothing happens before you confirm it. Nexus asks for your password then, unless you entered it in the last 30 minutes.
+- To update several machines at once, choose them under **Software**, or choose a program under **Updates by program**. You see the previews of all of them on one page, can leave machines out, and confirm once.
 - Under **Update rules**, you choose machines, days and hours. You confirm a rule once, and from then on it updates by itself. It never installs or removes other programs, and only restarts when you allow that.
 - Programs come from the package sources that the machine already has, or from winget on Windows.
 - **There is no undo.** Have a backup or a snapshot.

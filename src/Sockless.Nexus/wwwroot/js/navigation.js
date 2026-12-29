@@ -41,6 +41,15 @@
       main.focus({ preventScroll: true });
   };
 
+  // A part of a page that is loaded again by itself keeps what somebody opened or closed in it. hx-preserve would do that too, but
+  // with the focus inside, the browser then scrolls to it.
+  let opened = new Map();
+  const rememberOpened = () => { opened = new Map([...document.querySelectorAll('#main-content details[id]')].map(d => [d.id, d.open])); };
+  const restoreOpened = () => opened.forEach((open, id) => {
+    const details = document.getElementById(id);
+    if (details) details.open = open;
+  });
+
   const fail = message => {
     const main = document.getElementById('main-content');
     main.querySelector('dialog[open]')?.close(); // it would cover the message
@@ -56,6 +65,7 @@
   document.addEventListener('htmx:beforeSwap', event => {
     const { xhr, requestConfig, pathInfo } = event.detail;
     scrolled = document.getElementById('main-content').scrollTop;
+    rememberOpened();
     const isGet = requestConfig.verb === 'get';
     if (xhr.status >= 400) {
       if (isGet) location.assign(xhr.responseURL);
@@ -78,6 +88,7 @@
   });
   document.addEventListener('htmx:afterSwap', event => {
     if (event.target.id === 'main-content') start();
+    else restoreOpened();
   });
   document.addEventListener('htmx:sendError', () => fail("Sockless Nexus can't be reached. Check the connection and try again."));
 

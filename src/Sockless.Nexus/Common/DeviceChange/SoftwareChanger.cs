@@ -7,6 +7,14 @@ using Sockless.Nexus.Protocol;
 
 namespace Sockless.Nexus.Common.DeviceChange;
 
+/// <summary>What a person asks of one machine.</summary>
+public sealed record SoftwareRequest(Guid SourceId, WorkAction Action)
+{
+    public IReadOnlyCollection<WorkTarget> Targets { get; init; } = [];
+    public bool SecurityOnly { get; init; }
+    public bool MayRestart { get; init; }
+}
+
 /// <summary>
 /// The only way in which Nexus changes the software of a machine. It takes the same steps as <see cref="DeviceChanger"/>, but Nexus
 /// can't reach the machine: its worker comes to ask. So the machine works out the preview, and compares it again before it starts.
@@ -14,6 +22,9 @@ namespace Sockless.Nexus.Common.DeviceChange;
 public sealed partial class SoftwareChanger(NexusDbContext db, TopologyReader topology)
 {
     private const int MaxTargets = 200;
+
+    /// <summary>In one change. The confirmation names each of them in an address, which can't be endless.</summary>
+    public const int MaxMachines = 50;
 
     /// <summary>It asks every minute or two.</summary>
     public static readonly TimeSpan Reachable = TimeSpan.FromMinutes(10);
@@ -27,28 +38,102 @@ public sealed partial class SoftwareChanger(NexusDbContext db, TopologyReader to
         await ChangeRules.CheckAccountAsync(db, user, ct);
         await using var transaction = await db.Database.BeginTransactionAsync(ct);
         await db.LockAsync(NexusLock.Changes, ct);
-        var source = await SourceAsync(sourceId, ct);
-        if (await db.Agents.AsNoTracking().FirstOrDefaultAsync(a => a.SourceId == sourceId, ct) is not { WorkAskedAt: { } asked } || DateTimeOffset.UtcNow - asked > Reachable)
-            throw new ChangeRefusedException($"{source.Name} didn't ask for work lately. It may be off.");
-        if ((await OpenAsync(sourceId, ct)).FirstOrDefault() is { } other)
-        {
-            // Somebody walked away from a preview. That must not block the machine.
-            if (other.State != JobState.Planned || (other.By != user.Identity!.Name && DateTimeOffset.UtcNow - other.PlannedAt < LookingAt))
-                throw new ChangeRefusedException($"Something else is going on there already: {other.Summary}, by {other.By}.");
-            End(other, JobState.Cancelled, "Another preview was asked for.");
-        }
-        if (action is WorkAction.Install or WorkAction.Update or WorkAction.Remove)
-            await CheckTargetsAsync(sourceId, action, targets, ct);
-        var (device, notes) = await AboutAsync(sourceId, stops: action == WorkAction.Restart || mayRestart, ct);
-        var job = new SoftwareJob
-        {
-            SourceId = sourceId, DeviceId = device?.Id, Machine = device?.Name ?? source.Name, By = user.Identity!.Name!, Action = action, SecurityOnly = securityOnly, MayRestart = mayRestart,
-            Targets = action is WorkAction.UpdateAll or WorkAction.Restart ? [] : [.. targets], Notes = notes,
-        };
-        db.SoftwareJobs.Add(job);
+        var job = await AddAsync(user, new(sourceId, action) { Targets = targets, SecurityOnly = securityOnly, MayRestart = mayRestart }, await WaysAsync(ct), null, [], ct);
         await db.SaveChangesAsync(ct);
         await transaction.CommitAsync(ct);
         return job;
+    }
+
+    /// <summary>
+    /// The same for several machines at once. Each works out its own preview. One that can't take part is left out and says why, so that
+    /// it doesn't stop the others.
+    /// </summary>
+    /// <returns>The id that their jobs share.</returns>
+    /// <exception cref="ChangeRefusedException" />
+    public async Task<Guid> AskAsync(ClaimsPrincipal user, IReadOnlyCollection<SoftwareRequest> requests, CancellationToken ct)
+    {
+        await ChangeRules.CheckAccountAsync(db, user, ct);
+        await using var transaction = await db.Database.BeginTransactionAsync(ct);
+        await db.LockAsync(NexusLock.Changes, ct);
+        var ids = requests.Select(r => r.SourceId).ToList();
+        var names = await db.Sources.Where(s => s.Kind == SourceKind.Agent && ids.Contains(s.Id)).ToDictionaryAsync(s => s.Id, s => s.Name, ct);
+        var known = requests.Where(r => names.ContainsKey(r.SourceId)).DistinctBy(r => r.SourceId).ToList();
+        if (known.Count is 0 or > MaxMachines)
+            throw new ChangeRefusedException(known.Count == 0 ? "Choose at least one machine first." : $"Choose at most {MaxMachines} machines at once.");
+        var (batch, ways) = (Guid.CreateVersion7(), await WaysAsync(ct));
+        var chosen = known.Select(r => DeviceOf(r.SourceId, ways.All)).OfType<Device>().ToList();
+        foreach (var request in known)
+            try
+            {
+                await AddAsync(user, request, ways, batch, chosen, ct);
+            }
+            catch (ChangeRefusedException e)
+            {
+                var device = DeviceOf(request.SourceId, ways.All);
+                var job = new SoftwareJob
+                {
+                    SourceId = request.SourceId, DeviceId = device?.Id, BatchId = batch, Machine = device?.Name ?? names[request.SourceId], By = user.Identity!.Name!, Action = request.Action,
+                    SecurityOnly = request.SecurityOnly, Targets = [.. request.Targets.Take(MaxTargets)],
+                };
+                End(job, JobState.Cancelled, $"Left out. {e.Message}");
+                db.SoftwareJobs.Add(job);
+            }
+        await db.SaveChangesAsync(ct);
+        await transaction.CommitAsync(ct);
+        return batch;
+    }
+
+    /// <param name="batch">Null for one machine alone. Then a restart that isn't possible refuses all of it, because that is what was asked for.</param>
+    /// <param name="chosen">All devices in the batch.</param>
+    private async Task<SoftwareJob> AddAsync(ClaimsPrincipal user, SoftwareRequest request, Ways ways, Guid? batch, List<Device> chosen, CancellationToken ct)
+    {
+        var (sourceId, action, targets, mayRestart) = (request.SourceId, request.Action, request.Targets, request.MayRestart);
+        var source = await SourceAsync(sourceId, ct);
+        if (await db.Agents.AsNoTracking().FirstOrDefaultAsync(a => a.SourceId == sourceId, ct) is not { WorkAskedAt: { } asked } || DateTimeOffset.UtcNow - asked > Reachable)
+            throw new ChangeRefusedException($"{source.Name} didn't ask for work lately. It may be off.");
+        var other = (await OpenAsync(sourceId, ct)).FirstOrDefault();
+        // Somebody walked away from a preview. That must not block the machine.
+        if (other is not null && (other.State != JobState.Planned || (other.By != user.Identity!.Name && DateTimeOffset.UtcNow - other.PlannedAt < LookingAt)))
+            throw new ChangeRefusedException($"Something else is going on there already: {other.Summary}, by {other.By}.");
+        if (action is WorkAction.Install or WorkAction.Update or WorkAction.Remove)
+            await CheckTargetsAsync(sourceId, action, targets, ct);
+        Device? device;
+        List<string> notes;
+        if (batch is null || action == WorkAction.Restart)
+        {
+            if (action == WorkAction.Restart)
+                CheckInside(DeviceOf(sourceId, ways.All), chosen, ways.All);
+            (device, notes) = About(sourceId, stops: action == WorkAction.Restart || mayRestart, ways);
+        }
+        else
+            (mayRestart, device, notes) = AboutUpdate(sourceId, mayRestart, chosen, ways);
+        if (other is not null)
+            End(other, JobState.Cancelled, "Another preview was asked for.");
+        var job = new SoftwareJob
+        {
+            SourceId = sourceId, DeviceId = device?.Id, BatchId = batch, Machine = device?.Name ?? source.Name, By = user.Identity!.Name!, Action = action, SecurityOnly = request.SecurityOnly, MayRestart = mayRestart,
+            Targets = action is WorkAction.UpdateAll or WorkAction.Restart ? [] : [.. targets], Notes = notes,
+        };
+        db.SoftwareJobs.Add(job);
+        return job;
+    }
+
+    /// <summary>A machine that restarts would cut off the others that run in it, maybe in the middle of an update.</summary>
+    private static void CheckInside(Device? device, List<Device> chosen, TopologyReader.Result all)
+    {
+        if (device is null)
+            return;
+        var inside = chosen.Where(d => d.Id != device.Id && IsInside(d)).Select(d => d.Name).Order(StringComparer.CurrentCultureIgnoreCase).ToList();
+        if (inside.Count > 0)
+            throw new ChangeRefusedException($"{string.Join(", ", inside)} {(inside.Count == 1 ? "runs" : "run")} in {device.Name} and {(inside.Count == 1 ? "was" : "were")} chosen too. Restart {device.Name} by itself, when the others are done.");
+
+        bool IsInside(Device at)
+        {
+            for (var i = 0; i < 10 && at.HostId is { } host && all.Devices.GetValueOrDefault(host) is { } next; i++)
+                if ((at = next).Id == device.Id)
+                    return true;
+            return false;
+        }
     }
 
     private async Task CheckTargetsAsync(Guid sourceId, WorkAction action, IReadOnlyCollection<WorkTarget> targets, CancellationToken ct)
@@ -73,21 +158,50 @@ public sealed partial class SoftwareChanger(NexusDbContext db, TopologyReader to
     /// <exception cref="ChangeRefusedException" />
     public async Task ConfirmAsync(ClaimsPrincipal user, Guid id, CancellationToken ct)
     {
+        if (await ConfirmAsync(user, [id], ct) is [var (_, why)])
+            throw new ChangeRefusedException(why);
+    }
+
+    /// <summary>The same for the previews of several machines. One that is refused doesn't stop the others.</summary>
+    /// <param name="ids">Exactly those that the person saw.</param>
+    /// <returns>Those that were refused.</returns>
+    /// <exception cref="ChangeRefusedException" />
+    public async Task<List<(string Machine, string Why)>> ConfirmAsync(ClaimsPrincipal user, IReadOnlyCollection<Guid> ids, CancellationToken ct)
+    {
         await ChangeRules.CheckAccountAsync(db, user, ct);
         await using var transaction = await db.Database.BeginTransactionAsync(ct);
         await db.LockAsync(NexusLock.Changes, ct);
-        if (await db.SoftwareJobs.FirstOrDefaultAsync(j => j.Id == id, ct) is not { SourceId: { } sourceId } job || job.State != JobState.Planned)
+        var ways = await WaysAsync(ct);
+        List<(string, string)> refused = [];
+        foreach (var id in ids.Distinct())
+        {
+            var job = await db.SoftwareJobs.FirstOrDefaultAsync(j => j.Id == id, ct);
+            try
+            {
+                await ConfirmAsync(user, job, ways, ct);
+            }
+            catch (ChangeRefusedException e)
+            {
+                refused.Add((job?.Machine ?? "", e.Message));
+            }
+        }
+        await db.SaveChangesAsync(ct);
+        await transaction.CommitAsync(ct);
+        return refused;
+    }
+
+    private async Task ConfirmAsync(ClaimsPrincipal user, SoftwareJob? job, Ways ways, CancellationToken ct)
+    {
+        if (job is not { SourceId: { } sourceId, State: JobState.Planned })
             throw new ChangeRefusedException("This doesn't wait for a confirmation any more.");
         if (job.By != user.Identity!.Name)
             throw new ChangeRefusedException($"{job.By} made this preview. Make your own.");
         if (DateTimeOffset.UtcNow - job.PlannedAt > SoftwareJob.Lifetime)
             throw new ChangeRefusedException("This preview is too old. Make a new one.");
         await SourceAsync(sourceId, ct);
-        await AboutAsync(sourceId, stops: job.Action == WorkAction.Restart || job.MayRestart, ct);
+        About(sourceId, stops: job.Action == WorkAction.Restart || job.MayRestart, ways);
         (job.State, job.ConfirmedAt, job.Until) = (JobState.Confirmed, DateTimeOffset.UtcNow, DateTimeOffset.UtcNow + SoftwareJob.Lifetime);
         db.Record(user, "software.confirmed", job.Machine, null, new { job.Summary, Changes = job.Changes.Count });
-        await db.SaveChangesAsync(ct);
-        await transaction.CommitAsync(ct);
     }
 
     /// <summary>Works as long as the machine hasn't started.</summary>
@@ -149,16 +263,7 @@ public sealed partial class SoftwareChanger(NexusDbContext db, TopologyReader to
         {
             if (rule.WindowAt(localTime) is not { } window || await db.SoftwareJobs.AnyAsync(j => j.SourceId == source.Id && j.RuleId == rule.Id && j.WindowStart == window, ct))
                 continue;
-            var (mayRestart, device, notes) = (rule.MayRestart, (Device?)null, new List<string>());
-            try
-            {
-                (device, notes) = await AboutAsync(source.Id, mayRestart, ct);
-            }
-            catch (ChangeRefusedException e)
-            {
-                (device, notes) = await AboutAsync(source.Id, stops: false, ct);
-                (mayRestart, notes) = (false, [.. notes, $"It doesn't restart by itself. {e.Message}"]);
-            }
+            var (mayRestart, device, notes) = AboutUpdate(source.Id, rule.MayRestart, [], await WaysAsync(ct));
             var job = new SoftwareJob
             {
                 SourceId = source.Id, DeviceId = device?.Id, Machine = device?.Name ?? source.Name, By = $"{rule.ConfirmedBy}, with the rule {rule.Name}", Action = WorkAction.UpdateAll,
@@ -230,14 +335,41 @@ public sealed partial class SoftwareChanger(NexusDbContext db, TopologyReader to
         await db.Sources.AsNoTracking().FirstOrDefaultAsync(s => s.Id == sourceId && s.Kind == SourceKind.Agent, ct) is { Enabled: true, ChangesEnabled: true } source ? source
             : throw new ChangeRefusedException("Changing software is not turned on for this machine.");
 
-    /// <param name="stops">It may restart, so nothing that Nexus or an Admin needs may be in it.</param>
-    private async Task<(Device?, List<string> Notes)> AboutAsync(Guid sourceId, bool stops, CancellationToken ct)
+    private sealed record Ways(TopologyReader.Result All, ProtectedPaths Paths);
+
+    private async Task<Ways> WaysAsync(CancellationToken ct)
     {
         var all = await topology.ReadAsync(ct);
-        var device = all.Records.Find(r => r.SourceId == sourceId && r.Key == "host")?.DeviceId is { } id ? all.Devices.GetValueOrDefault(id) : null;
+        return new(all, await topology.ProtectAsync(all, ct));
+    }
+
+    private static Device? DeviceOf(Guid sourceId, TopologyReader.Result all) =>
+        all.Records.Find(r => r.SourceId == sourceId && r.Key == "host")?.DeviceId is { } id ? all.Devices.GetValueOrDefault(id) : null;
+
+    /// <summary>Updates still go on where a restart is not possible. Then somebody has to restart it later.</summary>
+    private static (bool MayRestart, Device?, List<string> Notes) AboutUpdate(Guid sourceId, bool mayRestart, List<Device> chosen, Ways ways)
+    {
+        try
+        {
+            if (mayRestart)
+                CheckInside(DeviceOf(sourceId, ways.All), chosen, ways.All);
+            var (device, notes) = About(sourceId, mayRestart, ways);
+            return (mayRestart, device, notes);
+        }
+        catch (ChangeRefusedException e)
+        {
+            var (device, notes) = About(sourceId, stops: false, ways);
+            return (false, device, [.. notes, $"It doesn't restart by itself. {e.Message}"]);
+        }
+    }
+
+    /// <param name="stops">It may restart, so nothing that Nexus or an Admin needs may be in it.</param>
+    private static (Device?, List<string> Notes) About(Guid sourceId, bool stops, Ways ways)
+    {
+        var (all, paths) = ways;
+        var device = DeviceOf(sourceId, all);
         if (device is null)
             return stops ? throw new ChangeRefusedException("Nexus doesn't know which device this is, so it can't say who needs it. Look in the review list.") : (null, []);
-        var paths = await topology.ProtectAsync(all, ct);
         if (stops)
             return (device, ChangeRules.CheckStop(device, all, paths));
         return (device, paths.Devices.TryGetValue(device.Id, out var reason) ? [$"Take care: {device.Name} is protected. {reason} An update can restart services there."]

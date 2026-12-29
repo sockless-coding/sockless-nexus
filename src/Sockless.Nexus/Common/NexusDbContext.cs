@@ -266,6 +266,7 @@ public sealed class NexusDbContext(DbContextOptions<NexusDbContext> options) : I
             Json(e.Property(j => j.Notes));
             e.HasIndex(j => new { j.SourceId, j.AskedAt });
             e.HasIndex(j => j.State);
+            e.HasIndex(j => j.BatchId);
             // A rule runs once in each window, whatever happens at the same moment.
             e.HasIndex(j => new { j.SourceId, j.RuleId, j.WindowStart }).IsUnique();
             // The history stays when the agent, device or rule is gone.

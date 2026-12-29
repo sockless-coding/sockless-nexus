@@ -1,0 +1,11 @@
+@model SoftwareJob
+@{ var isPreview = Model.State == JobState.Planned; }
+<table>
+    <thead><tr><th>What</th><th>@(isPreview ? "Now" : "Before")</th><th>After</th></tr></thead>
+    <tbody>
+    @foreach (var change in Model.Changes)
+    {
+        <tr><td>@change.Name @if (change.IsSecurity) { <span class="badge warning">Security</span> }</td><td class="mono nowrap">@if (change.From is null) { <span class="secondary">Not installed</span> } else { <del>@change.From</del> }</td><td class="mono nowrap">@if (change.To is null) { <span class="secondary">Removed</span> } else { <ins>@change.To</ins> }</td></tr>
+    }
+    </tbody>
+</table>
