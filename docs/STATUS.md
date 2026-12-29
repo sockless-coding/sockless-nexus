@@ -96,7 +96,7 @@ The security review looked at role checks, secrets, certificates and host keys, 
 - A release is made with Actions > Release > Run workflow, on `main`. When a registry refuses an image once, run the failed jobs again: nothing is public until all of them pass.
 - GitHub drops the output of a job when it has a piece of a secret in it. The public key ends like the last line of the private one, so the release passes it on in pieces with dots.
 - An update runs `install` of the new version, started by the old one. So `install` has to keep working without questions, and must not wait for its own updater.
-- `.gitignore` leaves out every folder named `bin` or `obj`. Something that a test needs must not be in one: it works on your machine and fails in CI.
+- `.gitignore` leaves out every folder named `bin` or `obj`, and every folder whose name starts with `Backup` except `Features/Backups`. Something that a test needs must not be in one: it works on your machine and fails in CI.
 - After a change that makes a source bring more than before, such as another network to scan, set `Source.SettledAt` to later. Otherwise everything it adds counts as a new device, and gives an alert.
 - A `<form>` with its own `action` has no antiforgery token unless it says `asp-antiforgery="true"`. `SubmitAsync` in the tests checks for that.
 - A form field named `item`, `length` or `submit` can't be reached through `form.elements` or the form in JavaScript: those are built-in names.
