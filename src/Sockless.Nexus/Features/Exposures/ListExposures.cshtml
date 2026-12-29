@@ -17,7 +17,12 @@
 }
 else
 {
-    <nav class="actions views no-print" aria-label="View"><a class="btn" href="/exposures" aria-current="@(Model.View == ExposureView.Map ? "true" : null)">Map</a><a class="btn" href="/exposures?view=table" aria-current="@(Model.View == ExposureView.Table ? "true" : null)">Table</a></nav>
+    <nav class="actions views no-print" aria-label="View">
+        @foreach (var (view, address, words) in new[] { (ExposureView.Map, "/exposures", "Map"), (ExposureView.Table, "/exposures?view=table", "Table"), (ExposureView.Hosts, "/exposures?view=hosts", $"Container hosts: {Model.Hosts.Count}") })
+        {
+            if (view != ExposureView.Hosts || Model.Hosts.Count > 0) { <a class="btn" href="@address" aria-current="@(view == Model.View ? "true" : null)">@words</a> }
+        }
+    </nav>
 }
 @if (Model.Map is { } map)
 {
@@ -52,7 +57,7 @@ else
         </table>
     </section>
 }
-@if (Model.Hosts.Count > 0)
+@if (Model.Hosts.Count > 0 && (Model.Groups.Count == 0 || Model.View == ExposureView.Hosts))
 {
     <section class="card">
         <h2>Container hosts</h2>

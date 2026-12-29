@@ -373,6 +373,13 @@ public sealed class ExposureTests(PostgresFixture postgres) : IAsyncDisposable
 
         var list = await viewer.GetStringAsync("/exposures?view=table", Ct);
         Assert.DoesNotContain("map-drawing", list);
+        // One view at a time.
+        var hosts = await viewer.GetStringAsync("/exposures?view=hosts", Ct);
+        Assert.Contains("aria-current=\"true\">Container hosts: 2</a>", hosts);
+        Assert.Contains("<h2>Container hosts</h2>", hosts);
+        Assert.DoesNotContain("<h2>Container hosts</h2>", map + list);
+        Assert.DoesNotContain("map-drawing", hosts);
+        Assert.DoesNotContain("<th>Who gets in</th>", hosts);
         Assert.True(list.IndexOf("Reachable from the internet", StringComparison.Ordinal) < list.IndexOf("shop.example.com", StringComparison.Ordinal));
         Assert.True(list.IndexOf("Only from the local network", StringComparison.Ordinal) < list.IndexOf("pve.example.com", StringComparison.Ordinal));
         Assert.True(list.IndexOf("Turned off", StringComparison.Ordinal) < list.IndexOf("test.example.com", StringComparison.Ordinal));
