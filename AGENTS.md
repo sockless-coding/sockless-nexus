@@ -23,6 +23,7 @@ Items marked "Proposed" or listed as open questions in the plan are not settled.
 - Values never become part of a command or script. Check them, then pass them as data (standard input, XML, JSON), or, for a checked package name, as an argument of its own without a shell. No command box in the UI.
 - Never change a device on an untested version, or when its live state differs from the preview.
 - Secrets are encrypted, never shown again, never logged, and only sent to the address they were entered for.
+- The one exception: an Admin may download a backup of a device's configuration, with the secrets of that device in it, after confirming their password. Every download is logged. Pages keep hiding those secrets, and nothing else that Nexus stores as a secret can be downloaded.
 - TLS verification is never switched off. Pin self-signed certificates, and SSH host keys.
 - Every endpoint needs a signed-in user with a suitable role, unless the plan lists it as an exception. Enforce it on the server.
 
