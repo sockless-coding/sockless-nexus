@@ -12,7 +12,7 @@ public sealed class OutageReader(NexusDbContext db, TopologyReader topology, Exp
     public sealed record Result(TopologyReader.Result Network, List<Cable> Cables, HashSet<Guid> Stopped, List<Guid> Nexus, ExposureReader.Result Published, List<ExposureReader.Entry> Sites)
     {
         public bool KnowsPower => Cables.Exists(c => c.Kind == CableKind.Power);
-        public Outage Without(Device device) => new(device, Network.Devices.Values, Network.Topology, Cables, Stopped);
+        public Outage Without(Device device, Guid? port = null) => new(device, Network.Devices.Values, Network.Topology, Cables, Stopped, port);
         public IEnumerable<ExposureReader.Entry> SitesOf(Outage outage) => Sites.Where(e => outage.IsGone(e.Destination!.Device!.Id));
         public bool TakesNexus(Outage outage) => Nexus.Exists(outage.IsGone);
     }

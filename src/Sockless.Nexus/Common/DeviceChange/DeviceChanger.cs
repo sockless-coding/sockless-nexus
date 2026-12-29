@@ -42,6 +42,7 @@ public sealed class DeviceChanger(IServiceScopeFactory scopes, DatabaseStartup d
         await using var scope = scopes.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<NexusDbContext>();
         var (source, changer, device, affected) = await CheckAsync(scope.ServiceProvider, user, sourceId, deviceId, request, undoOf is not null, ct);
+        affected.AddRange(OutageLines.For(request, device, source, await scope.ServiceProvider.GetRequiredService<OutageReader>().ReadAsync(ct)));
         var plan = await ReadAsync(changer, source, request, ct);
         if (plan.IsDone)
             throw new ChangeRefusedException("It is like that already. There is nothing to change.");

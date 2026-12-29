@@ -2,6 +2,7 @@ using System.Net;
 using System.Net.NetworkInformation;
 using Microsoft.Extensions.DependencyInjection;
 using Sockless.Nexus.Common;
+using Sockless.Nexus.Common.DeviceChange;
 using Sockless.Nexus.Domain;
 
 namespace Sockless.Nexus.Tests;
@@ -149,6 +150,30 @@ public sealed class OutageTests
         Assert.DoesNotContain(tv, Without(panel).CutOff.Select(l => l.Device));
     }
 
+    [Fact]
+    public void A_port_that_goes_off_only_takes_what_is_on_it()
+    {
+        var sw = Add("sw", DeviceKind.Switch, Add("fw", DeviceKind.Router), ports: 2);
+        var (ap, nas) = (Add("ap", DeviceKind.AccessPoint), Add("nas", DeviceKind.Storage));
+        void Plug(Device device, int port) => _links.Add(new() { DeviceId = device.Id, UplinkId = sw.Id, UplinkInterfaceId = sw.Interfaces[port].Id });
+        Plug(ap, 0);
+        Plug(nas, 1);
+        Add("tv", DeviceKind.Other, ap);
+        sw.Interfaces[0].Poe = Poe.Delivering;
+        Outage Off(int port) => new(sw, _devices, new(_devices, [], _links), _cables, _stopped, sw.Interfaces[port].Id);
+
+        var outage = Off(0);
+        Assert.Equal(("ap", "tv"), (Names(outage.Off), Names(outage.CutOff)));
+        Assert.False(outage.IsGone(sw.Id));
+        Assert.Equal(("", "nas"), (Names(Off(1).Off), Names(Off(1).CutOff)));
+
+        // With power of its own it stays on, with less behind it.
+        Power(ap, Add("strip", DeviceKind.PowerStrip));
+        outage = Off(0);
+        Assert.Equal(("", "ap tv"), (Names(outage.Off), Names(outage.CutOff)));
+        Assert.Equal((ap, 1, 2), Assert.Single(outage.Weakened));
+    }
+
     /// <summary>The list of weak points only works out these, so leaving one out would hide it.</summary>
     [Fact]
     public void Whatever_takes_something_with_it_counts_as_needed()
@@ -192,6 +217,29 @@ public sealed class OutagePageTests(PostgresFixture postgres) : IAsyncDisposable
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
     public ValueTask DisposeAsync() => _app.DisposeAsync();
+
+    [Fact]
+    public void A_preview_names_what_is_further_away_and_not_twice()
+    {
+        var devices = new List<Device>();
+        Device Make(string name, DeviceKind kind, Device? host = null)
+        {
+            var device = new Device { ParentId = host?.Id };
+            (device.Entered.Name, device.Entered.Kind) = (name, kind);
+            devices.Add(device);
+            return device;
+        }
+        var host = Make("pve", DeviceKind.Server);
+        var vm = Make("vm", DeviceKind.VirtualMachine, host);
+        for (var i = 1; i <= 12; i++)
+            Make($"c{i:00}", DeviceKind.Container, vm);
+        var site = new Site { Key = "1", Facts = new("1") { Hostnames = ["a.example.com"] } };
+        var entry = new ExposureReader.Entry(site, null, new("", SiteAccess.Unknown, null), null, new("http://a", "") { Device = vm });
+        var read = new OutageReader.Result(new(new(devices, [], []), devices.ToDictionary(d => d.Id), []), [], [], [], new([site], [], new([], devices)), [entry, entry with { Path = "/b" }]);
+        Assert.Equal(["Off until it is back: c01, c02, c03, c04, c05, c06, c07, c08, c09, c10 and 2 more.", "Sites that stop until it is back: a.example.com."], OutageLines.Stop(host, read, isShort: true));
+        Assert.Empty(OutageLines.For(new SetGuestPower("vm", true), vm, new() { Name = "s" }, read));
+        Assert.Equal(["Sites that stop: a.example.com."], OutageLines.For(new SetGuestPower("vm", false), vm, new() { Name = "s" }, read));
+    }
 
     [Fact]
     public async Task The_page_shows_what_stops_to_everyone_who_is_signed_in()

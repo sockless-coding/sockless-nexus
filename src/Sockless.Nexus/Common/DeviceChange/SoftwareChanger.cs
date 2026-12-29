@@ -20,7 +20,7 @@ public sealed record SoftwareRequest(Guid SourceId, WorkAction Action)
 /// The only way in which Nexus changes the software of a machine. It takes the same steps as <see cref="DeviceChanger"/>, but Nexus
 /// can't reach the machine: its worker comes to ask. So the machine works out the preview, and compares it again before it starts.
 /// </summary>
-public sealed partial class SoftwareChanger(NexusDbContext db, TopologyReader topology, IOptions<NexusOptions> options)
+public sealed partial class SoftwareChanger(NexusDbContext db, TopologyReader topology, OutageReader outages, IOptions<NexusOptions> options)
 {
     private const int MaxTargets = 200;
 
@@ -336,12 +336,12 @@ public sealed partial class SoftwareChanger(NexusDbContext db, TopologyReader to
         await db.Sources.AsNoTracking().FirstOrDefaultAsync(s => s.Id == sourceId && s.Kind == SourceKind.Agent, ct) is { Enabled: true, ChangesEnabled: true } source ? source
             : throw new ChangeRefusedException("Changing software is not turned on for this machine.");
 
-    private sealed record Ways(TopologyReader.Result All, ProtectedPaths Paths);
+    private sealed record Ways(TopologyReader.Result All, ProtectedPaths Paths, OutageReader.Result Needs);
 
     private async Task<Ways> WaysAsync(CancellationToken ct)
     {
-        var all = await topology.ReadAsync(ct);
-        return new(all, await topology.ProtectAsync(all, ct));
+        var needs = await outages.ReadAsync(ct);
+        return new(needs.Network, await topology.ProtectAsync(needs.Network, ct), needs);
     }
 
     private static Device? DeviceOf(Guid sourceId, TopologyReader.Result all) =>
@@ -367,12 +367,12 @@ public sealed partial class SoftwareChanger(NexusDbContext db, TopologyReader to
     /// <param name="stops">It may restart, so nothing that Nexus or an Admin needs may be in it.</param>
     private static (Device?, List<string> Notes) About(Guid sourceId, bool stops, Ways ways)
     {
-        var (all, paths) = ways;
+        var (all, paths, needs) = ways;
         var device = DeviceOf(sourceId, all);
         if (device is null)
             return stops ? throw new ChangeRefusedException("Nexus doesn't know which device this is, so it can't say who needs it. Look in the review list.") : (null, []);
         if (stops)
-            return (device, ChangeRules.CheckStop(device, all, paths));
+            return (device, [.. ChangeRules.CheckStop(device, all, paths), .. OutageLines.Stop(device, needs, isShort: true)]);
         return (device, paths.Devices.TryGetValue(device.Id, out var reason) ? [$"Take care: {device.Name} is protected. {reason} An update can restart services there."]
             : paths.Between.TryGetValue(device.Id, out var way) ? [$"Take care: {device.Name} is {way}. An update can restart services there."] : []);
     }
