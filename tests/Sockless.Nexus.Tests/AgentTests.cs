@@ -249,6 +249,18 @@ public sealed class AgentTests(PostgresFixture postgres) : IAsyncDisposable
 
     // ---- Nexus ----
 
+    [Fact]
+    public async Task Every_install_command_has_a_button_to_copy_it()
+    {
+        var admin = await _app.SignedInAsync(Role.Admin);
+        Assert.DoesNotContain("data-copy", await admin.GetStringAsync("/agents", Ct));
+
+        var page = await (await admin.SubmitAsync("/agents", [], "?handler=Invite")).TextAsync();
+        var copied = Regex.Matches(page, "data-copy=\"([^\"]+)\"").Select(m => m.Groups[1].Value).ToList();
+        Assert.Equal(["install-linux", "install-windows", "install-container"], copied);
+        Assert.All(copied, id => Assert.Matches($"<pre id=\"{id}\">[^<]*[0-9a-f]{{64}}", page));
+    }
+
     private async Task<string> InviteAsync(HttpClient admin) =>
         Regex.Match(await (await admin.SubmitAsync("/agents", [], "?handler=Invite")).TextAsync(), "--token ([0-9a-f]{64})").Groups[1].Value;
 
