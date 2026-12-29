@@ -33,7 +33,17 @@ public sealed class Source
     /// <summary>The last time it answered, it did so with another certificate or host key than the accepted one.</summary>
     public bool IsUntrusted { get; set; }
 
-    public object Snapshot() => new { Name, Kind = Kind.ToString(), Address, Pin, Enabled, ChangesEnabled, IntervalMinutes };
+    /// <summary>An Admin allowed Nexus to keep copies of its whole configuration, with the secrets in it. Off again when the address changes.</summary>
+    public bool BackupsEnabled { get; set; }
+    public DateTimeOffset? NextBackupAt { get; set; }
+
+    /// <summary>Why the last backup failed. Null when it didn't.</summary>
+    public string? BackupProblem { get; set; }
+
+    /// <summary>Failed backups in a row.</summary>
+    public int BackupFailures { get; set; }
+
+    public object Snapshot() => new { Name, Kind = Kind.ToString(), Address, Pin, Enabled, ChangesEnabled, BackupsEnabled, IntervalMinutes };
 
     public TimeSpan Wait() => TimeSpan.FromMinutes(Math.Max(IntervalMinutes, Math.Min(IntervalMinutes * Math.Pow(2, Math.Min(Failures, 10)), 240)));
 

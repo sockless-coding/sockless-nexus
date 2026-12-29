@@ -33,6 +33,7 @@ Last updated: 2026-12-29. Read this first when picking the work up again, and up
 - Added after release 2026.12.5: `NEXUS_CHANGES_NEED_TWO_FACTOR=false` allows changes by an Admin without two-factor sign-in
 - Phase 16: what stops when a device goes down, an order to shut down in, a list of weak points, and the same in the preview of a change
 - Release 2026.12.6, with phase 16 and the three points above it in it
+- Phase 17: a copy of the configuration of pfSense and Juniper every day, with what changed. Not in a release yet
 - Phase 13, except for the trial: the first release (2026.12.1), release workflow, backup and restore, README with setup per vendor, and a security review
 
 The security review looked at role checks, secrets, certificates and host keys, commands and scripts, what agents and devices send, uploads, CSV, logs, the containers and known problems in packages. It found one thing: on Windows, any local user could prepare the folder for the agent's credential and read it later. It is in Program Files now.
@@ -69,6 +70,7 @@ The security review looked at role checks, secrets, certificates and host keys, 
 - Vulnerabilities: the real lists were read, and Debian was compared with a real machine. Ubuntu and Windows only in the tests
 - Scans of images from Port: only from a fake. Port gives them since 2026.12.5
 - What stops without a device: only in the tests, with made-up networks. Compare it with the real lab during the trial
+- Backups of configurations: the file of pfSense only from its container, and that of Juniper only from the fake switch. Open: whether the permissions for Juniper are enough, and putting a copy back
 - OPNsense: the path for Kea leases, and whether its API can undo a change by itself
 
 ## Things that are easy to get wrong
@@ -82,6 +84,7 @@ The security review looked at role checks, secrets, certificates and host keys, 
 - What an agent reports is input from a stranger. Clean it in `ReportFromAgent.Understand`, and keep it out of anything that decides about protected paths.
 - The web page of a TP-Link answers 200 to everything, also when signed out. Whether a page is the right one only shows from the values in it.
 - An optional secret of a source is dropped when all optional fields are left empty on editing. Give it an optional field next to it that isn't secret, or make it required.
+- The text of a configuration may never get into a log, an exception or a page. Only `ConfigLine.Shown` may be shown, never `Raw`.
 - `FakeGate` and `FakePort` have to follow `ListHostsForPrograms` in Gate and `InventoryApi` in Port. Nothing checks that by itself.
 - `DeviceFact.Key` has to mean the same device forever. Ids that are given out again, such as VM numbers, need something added.
 - Code that uses `Reconciler` needs a transaction with `NexusLock.Inventory`, and saves by itself.
@@ -93,7 +96,7 @@ The security review looked at role checks, secrets, certificates and host keys, 
 - A release is made with Actions > Release > Run workflow, on `main`. When a registry refuses an image once, run the failed jobs again: nothing is public until all of them pass.
 - GitHub drops the output of a job when it has a piece of a secret in it. The public key ends like the last line of the private one, so the release passes it on in pieces with dots.
 - An update runs `install` of the new version, started by the old one. So `install` has to keep working without questions, and must not wait for its own updater.
-- `.gitignore` leaves out every folder named `bin` or `obj`. Something that a test needs must not be in one: it works on your machine and fails in CI.
+- `.gitignore` leaves out every folder named `bin` or `obj`, and every folder whose name starts with `Backup` except `Features/Backups`. Something that a test needs must not be in one: it works on your machine and fails in CI.
 - After a change that makes a source bring more than before, such as another network to scan, set `Source.SettledAt` to later. Otherwise everything it adds counts as a new device, and gives an alert.
 - A `<form>` with its own `action` has no antiforgery token unless it says `asp-antiforgery="true"`. `SubmitAsync` in the tests checks for that.
 - A form field named `item`, `length` or `submit` can't be reached through `form.elements` or the form in JavaScript: those are built-in names.

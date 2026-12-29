@@ -161,6 +161,7 @@ This is the hardest part of the project, so it is built and tested before the se
 | `KnownVulnerability`, `Finding`, `Rating` | What the public lists say, what of that is installed where, and how bad it is |
 | `ImageScan` | What Sockless Port found in an image |
 | `Advisory` | What a CERT published |
+| `ConfigBackup` | A copy of the configuration of a device, compressed and encrypted |
 | `ProtectedPath` | An interface, port or VLAN that changes must not touch, worked out or entered |
 | `Location` | Tree: site → building → floor → room |
 | `Rack`, `RackItem` | Height in U, numbering direction; an item has start U, height, face, depth, and a device or a label ("shelf", "blank") |
@@ -205,6 +206,7 @@ dev/                     run script, fake vendor APIs, sample data
 | Edit devices, racks, maps and locations; merge and split | no | yes | yes |
 | Run a collection now | no | yes | yes |
 | Set up sources and their secrets, enrol agents | no | no | yes |
+| Turn on backups of configurations, see and download them | no | no | yes |
 | Change settings on a device | no | no | yes |
 | See installed software and its vulnerabilities | no | yes | yes |
 | Install, update and remove software, confirm update rules | no | no | yes |
@@ -227,6 +229,7 @@ Nexus holds credentials that can **change** the firewall, the switches and the h
 - Agents: an enrolment token works once and for a short time. It is exchanged for a credential that is unique to the agent, stored hashed on the server, and can be revoked. What it reports is untrusted input, with size limits. It takes no commands, except which version of itself to install, and the typed orders for software below.
 - **Software: whoever takes over Nexus can change software on every machine with an agent.** That was decided on purpose: an Admin allows it per machine in Nexus, not on the machine itself. So whoever controls Nexus or its database can allow it too. Only package sources that the machine already has can be used, but that is enough to do harm. The agent has no switch of its own against it yet.
 - The lists of vulnerabilities are downloaded and compared here. Their servers learn which distributions and releases are in use, but not which software.
+- **Backups of configurations hold the secrets of the device itself**, such as password hashes and VPN keys. So they are off until an Admin turns them on for a source, with the password. They are encrypted like other secrets, and shown with secrets hidden. Unlike a secret that somebody entered, they can be downloaded again, for a copy without them can't be put back. That is for Admins, asks for the password, and is in the audit log.
 - Uploaded floor plans: PNG, JPEG and WebP only, decoded and written again on upload. No SVG, because it can carry script.
 - Strict CSP (`'self'` only), as in the siblings.
 
@@ -254,7 +257,7 @@ Checked on 2026-12-27 as far as noted. Check endpoint, command and field names a
 - **Access:** a user `nexus` with the *Shell account access* privilege and an SSH key. That user isn't root, and Netgate says many files and commands are then out of reach. Netgate's own [`sudo` package](https://docs.netgate.com/pfsense/en/latest/packages/sudo.html) gives it the missing rights: run as root, without a password, limited to the one command Nexus needs (PHP).
 - **That is still root.** Whoever can run PHP as root can do anything, so the limit guards against accidents, not against a stolen key. Try first what `nexus` can read without `sudo`: if ARP and leases work, only the configuration needs it.
 - **On the firewall:** set SSH to *Public Key Only*, and allow it only from the address of Nexus. SSH is off by default.
-- **Reading:** the configuration file holds VPN keys and password hashes. The script picks out the needed parts on the firewall and returns only those. The whole file never reaches Nexus.
+- **Reading:** the configuration file holds VPN keys and password hashes. The script picks out the needed parts on the firewall and returns only those. The whole file only reaches Nexus when an Admin turns on backups for this firewall (phase 17). That is off by default.
 - **Leases:** pfSense has two DHCP servers, ISC and Kea, with different lease files. A forum post names `/var/lib/kea/dhcp4.leases` for Kea. Both formats need fixtures.
 - **Changing:** through pfSense's own PHP functions, never by editing the file, so that its configuration history gets an entry (30 are kept by default) and can put it back.
 - **Versions:** reading works on unknown versions with a warning. Changing only works on versions the integration tests have run against.
@@ -668,6 +671,27 @@ Something installable is useful much earlier: the release workflow can be moved 
 - **Weak points** puts what takes a router with it first, because its own numbers can be low, and then counts devices. It only works out devices that something can need (`Outage.Needed`). With 1,000 devices that took a third of a second.
 - **Previews** say it for shutting down a guest, restarting an access point or a machine, and turning a port or its power off (`Common/DeviceChange/OutageLines.cs`). It only informs: what is refused is still decided by the protected paths. Not for the VLANs of a port, where it isn't known who still gets through.
 - **Not followed:** DNS, DHCP, shared files, and other programs that need each other. The page says so.
+
+### Phase 17: Backups of configurations
+
+- [x] pfSense and Juniper EX: a copy every day, when something changed
+- [x] What changed between two copies, with secrets hidden, and what Nexus changed itself in that time
+- [x] Download, history and an alert when it fails
+- [ ] Tried on a real firewall and a real switch
+- [ ] OPNsense, when it can be read
+- [ ] An alert for a change that didn't come from Nexus
+
+**Done when:** a change made on the firewall itself shows up the next day with what it was, and a downloaded copy can be put back on a test VM.
+
+**Status: built, not tried on a real device.** Notes:
+
+- **A reader of its own** (`IConfigReader`) next to the collector, so that collecting still never sees the whole file. Like a collector, it can't change anything.
+- **pfSense:** the file `/cf/conf/config.xml`, as it is. The part `revision` only says when it was saved, so a difference in that alone is no new copy. Its text says who changed something last, and is shown with the copy.
+- **Juniper:** the active configuration as text, as `show configuration` gives it. Its user needs `view-configuration`, and `secret` for a copy that has the passwords in it. The class `read-only` has neither.
+- **Hiding secrets** goes by the names of settings and by what values look like. It rather hides too much, but can't know every package. So the pages are only for Admins.
+- **The history** says that something changed and how many lines, not what. Everyone can read it.
+- **Putting a copy back** is up to a person, on the device. Nexus doesn't do it: that would be a change without a preview.
+- Kept: the newest 100 different copies of each source. They go when the source is deleted. Backups stop when its address changes.
 
 ## Design guideline work
 

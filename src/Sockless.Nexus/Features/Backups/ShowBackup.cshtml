@@ -1,0 +1,35 @@
+@page "/sources/{id:guid}/backups/{backup:guid}"
+@model ShowBackupModel
+@using Sockless.Nexus.Features.Backups
+@{ var (source, copy) = (Model.Source, Model.Copy); ViewData["Title"] = "Backup of " + source.Name; ViewData["Section"] = "Sources"; }
+<p class="breadcrumbs"><a href="/sources">Sources</a> / <a href="/sources/@source.Id">@source.Name</a> / <a href="/sources/@source.Id/backups">Backups</a> / @Labels.Time(copy.TakenAt)</p>
+<div class="page-header">
+    <div><h1>Backup of @source.Name</h1><p>Made <span class="mono">@Labels.Time(copy.TakenAt)</span>, still the same <span class="mono">@Labels.Time(copy.CheckedAt)</span></p></div>
+    <form method="post" hx-boost="false"><button class="btn" type="submit" asp-page-handler="Download">Download</button></form>
+</div>
+@if (copy.Note is not null) { <p class="secondary">What the device says about its last change: @copy.Note</p> }
+@if (Model.Before is not { } before)
+{
+    <section class="card"><p>This is the oldest copy, so there is nothing to compare it with.</p></section>
+}
+else
+{
+    @if (Model.Changes.Count > 0)
+    {
+        <section class="card">
+            <h2>Changed by Nexus in this time</h2>
+            <ul class="notes">@foreach (var change in Model.Changes) { <li><a href="/changes/@change.Id">@change.Summary</a>, by @change.By</li> }</ul>
+        </section>
+    }
+    <section class="card">
+        <div class="card-header"><h2>What changed</h2><a href="/sources/@source.Id/backups/@before.Id">The copy before, of @Labels.Time(before.TakenAt)</a></div>
+        <p class="secondary">What looks like a password or key is hidden. A line that changed but looks the same has a hidden part that changed.</p>
+        @foreach (var hunk in Model.Hunks)
+        {
+            @if (hunk.Path != "") { <p class="secondary small">@hunk.Path</p> }
+            @* Every space in here is shown, so there is none around the marks. *@
+            <pre>@foreach (var (change, text) in hunk.Lines){if (change == LineChange.Removed){<del>- @text</del>}else if (change == LineChange.Added){<ins>@text</ins>}else{@("  " + text)}@("\n")}</pre>
+        }
+        @if (Model.IsCut) { <p class="callout">There is more than fits here. Download both copies to compare all of it.</p> }
+    </section>
+}

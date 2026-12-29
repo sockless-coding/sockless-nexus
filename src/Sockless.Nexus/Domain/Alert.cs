@@ -1,7 +1,7 @@
 namespace Sockless.Nexus.Domain;
 
 /// <summary>What messages can be turned on and off by. Stored by name.</summary>
-public enum AlertKind { NewDevice, NewPrivateDevice, MissingDevice, Source, Agent, AddressConflict, Identity, Change, Warranty, Software, Vulnerability }
+public enum AlertKind { NewDevice, NewPrivateDevice, MissingDevice, Source, Agent, AddressConflict, Identity, Change, Warranty, Software, Vulnerability, Backup }
 
 /// <summary>A problem that is going on. Kept in the database, so a restart neither forgets nor repeats it.</summary>
 public sealed class Alert
@@ -30,6 +30,7 @@ public sealed class Alert
     public string? Link(System.Security.Claims.ClaimsPrincipal user) => Kind switch
     {
         AlertKind.Source or AlertKind.Identity => user.Can(Capabilities.RunCollections) ? $"/sources/{SubjectId}" : null,
+        AlertKind.Backup => user.Can(Capabilities.ManageSources) ? $"/sources/{SubjectId}/backups" : null,
         AlertKind.Agent => user.Can(Capabilities.RunCollections) ? $"/agents/{SubjectId}" : null,
         AlertKind.Change => $"/changes/{SubjectId}",
         AlertKind.Software => user.Can(Capabilities.RunCollections) ? $"/software/jobs/{SubjectId}" : null,

@@ -1,0 +1,49 @@
+@page "/sources/{id:guid}/backups"
+@model ListBackupsModel
+@using Sockless.Nexus.Features.Backups
+@{ var source = Model.Source; ViewData["Title"] = "Backups of " + source.Name; ViewData["Section"] = "Sources"; }
+<p class="breadcrumbs"><a href="/sources">Sources</a> / <a href="/sources/@source.Id">@source.Name</a> / Backups</p>
+<div class="page-header"><div><h1>Backups of @source.Name</h1><p>Copies of its whole configuration. A new one is kept when something changed.</p></div></div>
+@if (source is { BackupsEnabled: true, BackupProblem: { } problem }) { <p class="callout warning" role="status">The last backup failed. @problem Nexus tries again every hour.</p> }
+<form method="post" class="card">
+    <div class="card-header"><h2>Every day</h2><span class="badge @(source.BackupsEnabled ? "success" : "")">@(source.BackupsEnabled ? "On" : "Off")</span></div>
+    @if (source.BackupsEnabled)
+    {
+        <p>@if (!source.Enabled) { <text>The source is turned off, so no backups are made.</text> } else { <text>The next one is due at <span class="mono">@Labels.Time(source.NextBackupAt!.Value)</span>.</text> } The newest @ConfigBackup.Kept different copies are kept, encrypted.</p>
+        <div class="actions">
+            @if (source.Enabled) { <button class="btn" type="submit" asp-page-handler="Now">Back up now</button> }
+            <button class="btn" type="submit" asp-page-handler="TurnOff">Stop making backups</button>
+        </div>
+    }
+    else
+    {
+        <ul class="notes">
+            @foreach (var step in Model.Reader.Steps) { <li>@step</li> }
+            <li>Copies are encrypted, and only Admins can see or download them. Whoever takes over Nexus has them all.</li>
+        </ul>
+        <button class="btn" type="submit" asp-page-handler="TurnOn">Make backups</button>
+    }
+</form>
+@if (Model.Rows.Count > 0)
+{
+    <section class="card">
+        <h2>Copies</h2>
+        <table>
+            <thead><tr><th>Made</th><th>Still the same</th><th>Changed lines</th><th>Last change, by its own words</th></tr></thead>
+            <tbody>
+            @foreach (var row in Model.Rows)
+            {
+                <tr>
+                    <td class="mono nowrap"><a href="/sources/@source.Id/backups/@row.Id">@Labels.Time(row.TakenAt)</a></td>
+                    <td class="mono nowrap">@Labels.Time(row.CheckedAt)</td>
+                    <td>@(row.Added is null ? "The first one" : $"{row.Added} added, {row.Removed} removed")</td>
+                    <td>@(row.Note ?? "–")</td>
+                </tr>
+            }
+            </tbody>
+        </table>
+        <h2>To put one back</h2>
+        <p>Nexus doesn't do that. Download the copy first. @Model.Reader.Restore</p>
+    </section>
+    <div class="actions"><partial name="/Common/Layout/_Delete.cshtml" model="@($"all copies of {source.Name}")" /></div>
+}

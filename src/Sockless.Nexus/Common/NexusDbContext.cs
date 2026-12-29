@@ -26,6 +26,7 @@ public sealed class NexusDbContext(DbContextOptions<NexusDbContext> options) : I
     public DbSet<Site> Sites => Set<Site>();
     public DbSet<ContainerHost> ContainerHosts => Set<ContainerHost>();
     public DbSet<CollectionRun> Runs => Set<CollectionRun>();
+    public DbSet<ConfigBackup> ConfigBackups => Set<ConfigBackup>();
     public DbSet<Link> Links => Set<Link>();
     public DbSet<Protection> Protections => Set<Protection>();
     public DbSet<Rack> Racks => Set<Rack>();
@@ -142,6 +143,13 @@ public sealed class NexusDbContext(DbContextOptions<NexusDbContext> options) : I
             e.Property(r => r.Outcome).HasConversion<string>();
             e.HasIndex(r => new { r.SourceId, r.StartedAt });
             e.HasOne<Source>().WithMany().HasForeignKey(r => r.SourceId).OnDelete(DeleteBehavior.Cascade);
+        });
+        builder.Entity<ConfigBackup>(e =>
+        {
+            e.Property(b => b.Id).ValueGeneratedNever();
+            e.Property(b => b.Format).HasConversion<string>();
+            e.HasIndex(b => new { b.SourceId, b.TakenAt });
+            e.HasOne<Source>().WithMany().HasForeignKey(b => b.SourceId).OnDelete(DeleteBehavior.Cascade);
         });
         builder.Entity<Distinction>(e =>
         {

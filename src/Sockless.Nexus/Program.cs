@@ -54,12 +54,15 @@ services.AddSingleton<ICollector, SnmpCollector>();
 services.AddSingleton<ICollector, TpLinkCollector>();
 services.AddSingleton<ICollector, GateCollector>();
 services.AddSingleton<ICollector, PortCollector>();
+services.AddSingleton<IConfigReader, PfSenseConfig>();
+services.AddSingleton<IConfigReader, JuniperConfig>();
 services.AddSingleton<IChanger, PfSenseChanger>();
 services.AddSingleton<IChanger, JuniperChanger>();
 services.AddSingleton<IChanger, ProxmoxChanger>();
 services.AddSingleton<IChanger, UniFiChanger>();
 services.AddSingleton<DeviceChanger>().AddHostedService(provider => provider.GetRequiredService<DeviceChanger>());
 services.AddSingleton<CollectionRunner>().AddHostedService(provider => provider.GetRequiredService<CollectionRunner>());
+services.AddSingleton<ConfigBackupRunner>().AddHostedService(provider => provider.GetRequiredService<ConfigBackupRunner>());
 
 services.AddScoped<SoftwareChanger>();
 services.AddHttpClient<VulnerabilityLists>(http => http.Timeout = Timeout.InfiniteTimeSpan) // it has a limit of its own

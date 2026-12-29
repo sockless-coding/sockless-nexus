@@ -19,7 +19,7 @@ partial class NexusDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261229092144_SoftwareBatches";
+    public override string LastMigrationId => "20261229182915_ConfigBackups";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -542,6 +542,47 @@ partial class NexusDbContextModelSnapshot : ModelSnapshot
                 b.HasIndex("SourceId", "StartedAt");
 
                 b.ToTable("Runs");
+            });
+
+        modelBuilder.Entity("Sockless.Nexus.Domain.ConfigBackup", b =>
+            {
+                b.Property<Guid>("Id")
+                    .HasColumnType("uuid");
+
+                b.Property<int?>("Added")
+                    .HasColumnType("integer");
+
+                b.Property<DateTimeOffset>("CheckedAt")
+                    .HasColumnType("timestamp with time zone");
+
+                b.Property<byte[]>("Content")
+                    .IsRequired()
+                    .HasColumnType("bytea");
+
+                b.Property<string>("Format")
+                    .IsRequired()
+                    .HasColumnType("text");
+
+                b.Property<string>("Note")
+                    .HasColumnType("text");
+
+                b.Property<int?>("Removed")
+                    .HasColumnType("integer");
+
+                b.Property<int>("Size")
+                    .HasColumnType("integer");
+
+                b.Property<Guid>("SourceId")
+                    .HasColumnType("uuid");
+
+                b.Property<DateTimeOffset>("TakenAt")
+                    .HasColumnType("timestamp with time zone");
+
+                b.HasKey("Id");
+
+                b.HasIndex("SourceId", "TakenAt");
+
+                b.ToTable("ConfigBackups");
             });
 
         modelBuilder.Entity("Sockless.Nexus.Domain.ContainerHost", b =>
@@ -1473,6 +1514,15 @@ partial class NexusDbContextModelSnapshot : ModelSnapshot
                     .IsRequired()
                     .HasColumnType("text");
 
+                b.Property<int>("BackupFailures")
+                    .HasColumnType("integer");
+
+                b.Property<string>("BackupProblem")
+                    .HasColumnType("text");
+
+                b.Property<bool>("BackupsEnabled")
+                    .HasColumnType("boolean");
+
                 b.Property<bool>("ChangesEnabled")
                     .HasColumnType("boolean");
 
@@ -1499,6 +1549,9 @@ partial class NexusDbContextModelSnapshot : ModelSnapshot
                 b.Property<string>("Name")
                     .IsRequired()
                     .HasColumnType("text");
+
+                b.Property<DateTimeOffset?>("NextBackupAt")
+                    .HasColumnType("timestamp with time zone");
 
                 b.Property<DateTimeOffset>("NextRunAt")
                     .HasColumnType("timestamp with time zone");
@@ -1707,6 +1760,15 @@ partial class NexusDbContextModelSnapshot : ModelSnapshot
             });
 
         modelBuilder.Entity("Sockless.Nexus.Domain.CollectionRun", b =>
+            {
+                b.HasOne("Sockless.Nexus.Domain.Source", null)
+                    .WithMany()
+                    .HasForeignKey("SourceId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
+            });
+
+        modelBuilder.Entity("Sockless.Nexus.Domain.ConfigBackup", b =>
             {
                 b.HasOne("Sockless.Nexus.Domain.Source", null)
                     .WithMany()
