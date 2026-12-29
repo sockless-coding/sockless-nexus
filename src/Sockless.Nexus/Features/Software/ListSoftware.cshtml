@@ -59,7 +59,7 @@
                             </div>
                         </div>
                     </td>
-                    <td class="mono nowrap">@row.Machine.System @row.Machine.Release</td>
+                    <td><span class="mono nowrap">@(row.Release?.Current.Label ?? $"{row.Machine.System} {row.Machine.Release}")</span> @if (row.Release is { } release) { <partial name="/Features/Software/_Release.cshtml" model="release" /> }</td>
                     <td class="mono">@row.Installed</td>
                     <td><span class="mono">@row.Updates</span>@if (row.Security > 0) { @(" ") <span class="badge warning">@row.Security security</span> }</td>
                     <td>@if (row.IsChecked) { <a class="mono" href="/software/vulnerabilities?machine=@row.Machine.SourceId">@row.Vulnerable</a> } else { <span class="secondary">Not checked</span> } @if (row.Exploited > 0) { <span class="badge danger">@row.Exploited used in attacks</span> }</td>

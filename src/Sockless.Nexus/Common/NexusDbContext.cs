@@ -48,6 +48,7 @@ public sealed class NexusDbContext(DbContextOptions<NexusDbContext> options) : I
     public DbSet<UpdateRule> UpdateRules => Set<UpdateRule>();
     public DbSet<VulnerabilityFeed> VulnerabilityFeeds => Set<VulnerabilityFeed>();
     public DbSet<KnownVulnerability> KnownVulnerabilities => Set<KnownVulnerability>();
+    public DbSet<SystemRelease> SystemReleases => Set<SystemRelease>();
     public DbSet<Finding> Findings => Set<Finding>();
     public DbSet<Rating> Ratings => Set<Rating>();
     public DbSet<Advisory> Advisories => Set<Advisory>();
@@ -294,6 +295,7 @@ public sealed class NexusDbContext(DbContextOptions<NexusDbContext> options) : I
             e.PrimitiveCollection(r => r.Days).ElementType().HasConversion<string>();
         });
         builder.Entity<VulnerabilityFeed>(e => e.HasKey(f => f.Name));
+        builder.Entity<SystemRelease>(e => e.HasKey(r => new { r.System, r.Key }));
         builder.Entity<KnownVulnerability>(e =>
         {
             e.Property(v => v.Severity).HasConversion<string>();

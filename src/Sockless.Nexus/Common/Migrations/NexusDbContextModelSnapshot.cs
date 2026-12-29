@@ -19,7 +19,7 @@ partial class NexusDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261229201825_SoftwareLogs";
+    public override string LastMigrationId => "20261229205441_SystemReleases";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -1620,6 +1620,35 @@ partial class NexusDbContextModelSnapshot : ModelSnapshot
                     .IsUnique();
 
                 b.ToTable("Records");
+            });
+
+        modelBuilder.Entity("Sockless.Nexus.Domain.SystemRelease", b =>
+            {
+                b.Property<string>("System")
+                    .HasColumnType("text");
+
+                b.Property<string>("Key")
+                    .HasColumnType("text");
+
+                b.Property<DateOnly?>("EndsOn")
+                    .HasColumnType("date");
+
+                b.Property<bool>("IsLongTerm")
+                    .HasColumnType("boolean");
+
+                b.Property<bool>("IsOffered")
+                    .HasColumnType("boolean");
+
+                b.Property<string>("Label")
+                    .IsRequired()
+                    .HasColumnType("text");
+
+                b.Property<DateOnly>("ReleasedOn")
+                    .HasColumnType("date");
+
+                b.HasKey("System", "Key");
+
+                b.ToTable("SystemReleases");
             });
 
         modelBuilder.Entity("Sockless.Nexus.Domain.UpdateRule", b =>

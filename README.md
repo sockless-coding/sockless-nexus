@@ -141,6 +141,8 @@ Under **Software**, open a machine and press **Allow changes**. The agent needs 
 
 Nexus compares versions with public lists of vulnerabilities. It downloads them once a day from Debian, Ubuntu, Microsoft, CISA and NVD, always as whole lists. They can see which systems you have, but not which software. The first time, NVD is some 250 MB. **Container images** shows what Sockless Port found when it scanned them, and **Advisories** has the news of CERT-EU and CERT-SE. To turn it off, set `NEXUS_VULNERABILITY_FEEDS=false` in `.env`. Applications on Windows are not compared.
 
+Nexus also says when a newer release of Debian, Ubuntu or Proxmox VE is available, and warns 90 days before the support of a release ends. The lists come from Debian, Ubuntu and endoflife.date, and are always read for all three. Going to another release is up to you: Nexus only links to the guide.
+
 ## Back up, restore and update
 
 In `deploy/`:

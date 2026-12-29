@@ -31,6 +31,9 @@ public sealed class GetMachineModel(NexusDbContext db, SoftwareChanger changer, 
     public int Vulnerable { get; private set; }
     public List<SoftwareJob> Jobs { get; private set; } = [];
     public SoftwareJob? Open => Jobs.Find(j => j.IsOpen);
+    /// <summary>Null when Nexus has no list for its system, or didn't read it yet.</summary>
+    public ReleaseState? Release { get; private set; }
+
     /// <summary>Why it can't be restarted from here. Null when it can.</summary>
     public string? NoRestart { get; private set; }
     public bool CanChange => Source.ChangesEnabled && User.Can(Capabilities.ChangeDevices);
@@ -122,6 +125,7 @@ public sealed class GetMachineModel(NexusDbContext db, SoftwareChanger changer, 
         Installed = await installed.OrderBy(i => i.Name).Take(MaxShown).ToListAsync(ct);
         Vulnerable = await db.Findings.Where(f => f.SourceId == Id && f.Fixed != null).Select(f => f.Cve).Distinct().CountAsync(ct);
         Jobs = await db.SoftwareJobs.AsNoTracking().Where(j => j.SourceId == Id).OrderByDescending(j => j.AskedAt).Take(15).ToListAsync(ct);
+        Release = (await db.ReadReleasesAsync(DateTimeOffset.UtcNow, ct)).GetValueOrDefault(Id);
         NoRestart = CanChange ? await changer.WhyNoRestartAsync(Id, ct) : null;
         return true;
     }

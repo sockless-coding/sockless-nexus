@@ -31,7 +31,7 @@ public sealed class FindProblems(NexusDbContext db)
         return
         [
             .. await NewDevicesAsync(now, ct), .. await MissingDevicesAsync(ct), .. await SourcesAsync(sources, ct), .. Backups(sources), .. await AgentsAsync(sources, now, ct),
-            .. await ConflictsAsync(sources, now, ct), .. await ChangesAsync(now, ct), .. await WarrantiesAsync(now, ct), .. await SoftwareAsync(now, ct), .. await VulnerabilitiesAsync(ct),
+            .. await ConflictsAsync(sources, now, ct), .. await ChangesAsync(now, ct), .. await WarrantiesAsync(now, ct), .. await SoftwareAsync(now, ct), .. await VulnerabilitiesAsync(ct), .. await EndOfSupportAsync(now, ct),
         ];
     }
 
@@ -47,6 +47,8 @@ public sealed class FindProblems(NexusDbContext db)
         AlertKind.Change => await db.Changes.AnyAsync(c => c.Id == alert.SubjectId && c.Outcome == ChangeOutcome.Applied, ct),
         AlertKind.AddressConflict => true,
         AlertKind.Vulnerability => await db.Machines.AnyAsync(m => m.SourceId == alert.SubjectId, ct) && !await db.Findings.AnyAsync(f => f.SourceId == alert.SubjectId && f.IsExploited && f.Fixed != null, ct),
+        // It isn't found any more after an upgrade, or when its makers moved the date.
+        AlertKind.EndOfSupport => await db.Machines.AnyAsync(m => m.SourceId == alert.SubjectId, ct),
         _ => false,
     };
 
@@ -142,6 +144,15 @@ public sealed class FindProblems(NexusDbContext db)
         var names = await db.Sources.Where(s => s.Kind == SourceKind.Agent).ToDictionaryAsync(s => s.Id, s => s.Name, ct);
         return [.. found.Select(g => new Problem(AlertKind.Vulnerability, g.Key, g.Key, $"{Name(names[g.Key])} has a vulnerability that is used in attacks",
             $"{string.Join(", ", g.Select(f => f.Cve).Distinct().Order(StringComparer.Ordinal).Take(5))}{(g.Count() > 5 ? " and more" : "")}. There is an update for it.", TimeSpan.FromMinutes(5)))];
+    }
+
+    private async Task<List<Problem>> EndOfSupportAsync(DateTimeOffset now, CancellationToken ct)
+    {
+        var states = await db.ReadReleasesAsync(now, ct);
+        var names = await db.Sources.Where(s => s.Kind == SourceKind.Agent).ToDictionaryAsync(s => s.Id, s => s.Name, ct);
+        return [.. states.Where(s => s.Value.HasEnded || s.Value.EndsSoon).Select(s => (Id: s.Key, State: s.Value, On: s.Value.Current.EndsOn!.Value.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)))
+            .Select(x => new Problem(AlertKind.EndOfSupport, x.Id, x.Id, $"The support of {x.State.Current.Label} on {Name(names[x.Id])} {(x.State.HasEnded ? "has ended" : "ends soon")}",
+                $"{(x.State.HasEnded ? $"It got its last free security updates on {x.On}." : $"It gets security updates until {x.On}.")}{(x.State.Next is { } next ? $" {next.Label} is available." : "")}", Stage: x.State.HasEnded ? 1 : 0))];
     }
 
     private async Task<List<Problem>> WarrantiesAsync(DateTimeOffset now, CancellationToken ct)

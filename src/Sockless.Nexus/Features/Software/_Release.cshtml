@@ -1,0 +1,5 @@
+@model ReleaseState
+@* Only badges. The page of a machine says more. *@
+@if (Model.HasEnded) { <span class="badge danger">Support has ended</span> }
+else if (Model.EndsSoon) { <span class="badge warning">Support ends @Model.Current.EndsOn!.Value.ToString("yyyy-MM-dd")</span> }
+@if (Model.Next is { } next) { <span class="badge info">@next.Label available</span> }
