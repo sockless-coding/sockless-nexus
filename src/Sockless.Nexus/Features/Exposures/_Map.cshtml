@@ -1,0 +1,26 @@
+@model ExposureMap
+@using Sockless.Nexus.Features.Exposures
+<section class="card wide">
+    <div class="card-header map-bar">
+        <h2>Map</h2>
+        <div class="actions no-print"><button class="btn" type="button" data-map-zoom="-1" aria-label="Zoom out">−</button><output class="map-level" data-map-level aria-label="Zoom">100%</output><button class="btn" type="button" data-map-zoom="1" aria-label="Zoom in">+</button><button class="btn" type="button" data-map-zoom="fit">Whole map</button><button class="btn" type="button" data-map-zoom="0">Actual size</button></div>
+    </div>
+    <div class="map" data-map="exposures" tabindex="0" role="region" aria-label="Exposure map. The table says the same.">
+        <div class="map-sheet">
+            <svg class="map-drawing" width="@Model.Width" height="@Model.Height" viewBox="0 0 @Model.Width @Model.Height" role="group" aria-label="Ways from visitors to devices">
+                @foreach (var column in ExposureMap.Columns) { <g><text x="@column.X" y="30">@column.Title</text></g> }
+                <g>@foreach (var line in Model.Lines) { <path class="topo-line@(line.IsByAddress ? " behind" : "")" d="@line.Path" data-from="@line.From.Id" data-to="@line.To.Id" /> }</g>
+                @foreach (var box in Model.Boxes)
+                {
+                    var style = "topo-node hub" + (box.IsUnknown ? " unknown" : "") + (box.IsWrong ? " missing" : "");
+                    if (box.Href is { } href) { <a class="@style" href="@href" data-node="@box.Id" aria-label="@box.Full"><partial name="/Features/Exposures/_Box.cshtml" model="box" /></a> }
+                    else { <g class="@style" data-node="@box.Id"><partial name="/Features/Exposures/_Box.cshtml" model="box" /></g> }
+                }
+            </svg>
+        </div>
+    </div>
+    <ul class="topo-legend">
+        <li><svg width="36" height="8" aria-hidden="true"><path class="topo-line" d="M2 4H34" /></svg>Leads to</li>
+        <li><svg width="36" height="8" aria-hidden="true"><path class="topo-line behind" d="M2 4H34" /></svg>Only known by its address, so it can be out of date</li>
+    </ul>
+</section>

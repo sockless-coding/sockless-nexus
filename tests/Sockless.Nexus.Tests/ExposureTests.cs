@@ -365,7 +365,14 @@ public sealed class ExposureTests(PostgresFixture postgres) : IAsyncDisposable
         await ReadAsync(await SourceAsync(SourceKind.Port), _port);
         var viewer = await _app.SignedInAsync(Role.Viewer);
 
-        var list = await viewer.GetStringAsync("/exposures", Ct);
+        var map = await viewer.GetStringAsync("/exposures", Ct);
+        foreach (var expected in (string[])["The internet", "Local network", "shop.example.com/admin", "sign-in with Authentik", "Exited, example/shop-api:4", "Sends visitors on", $"href=\"/devices/{web.Id}\"", "data-from=", "aria-current=\"true\">Map</a>", "/exposures/hosts/"])
+            Assert.Contains(expected, map);
+        Assert.DoesNotContain("<th>Who gets in</th>", map);
+        Assert.Contains("aria-current=\"true\">Map</a>", await viewer.GetStringAsync("/exposures?view=9", Ct));
+
+        var list = await viewer.GetStringAsync("/exposures?view=table", Ct);
+        Assert.DoesNotContain("map-drawing", list);
         Assert.True(list.IndexOf("Reachable from the internet", StringComparison.Ordinal) < list.IndexOf("shop.example.com", StringComparison.Ordinal));
         Assert.True(list.IndexOf("Only from the local network", StringComparison.Ordinal) < list.IndexOf("pve.example.com", StringComparison.Ordinal));
         Assert.True(list.IndexOf("Turned off", StringComparison.Ordinal) < list.IndexOf("test.example.com", StringComparison.Ordinal));
@@ -383,7 +390,7 @@ public sealed class ExposureTests(PostgresFixture postgres) : IAsyncDisposable
         Assert.Contains($"/exposures/{shop}", device);
         Assert.Contains("example/postgres:18", device);
         foreach (var token in (string[])[FakeGate.Token, FakePort.Token])
-            Assert.DoesNotContain(token, list + page + device);
+            Assert.DoesNotContain(token, map + list + page + device);
     }
 
     [Fact]
