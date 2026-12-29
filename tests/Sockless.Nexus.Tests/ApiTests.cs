@@ -38,7 +38,7 @@ public sealed class ApiTests(PostgresFixture postgres) : IAsyncDisposable
         await QueryAsync(db => { db.Devices.AddRange(Made("web", "00005E005301", "192.0.2.10"), Made("db", "00005E005302", "192.0.2.11"), Made("old", "00005E005303", "192.0.2.10", DeviceStatus.Retired)); return db.SaveChangesAsync(Ct); });
 
         Assert.Contains("Enter the name", await (await admin.SubmitAsync("/users/programs", [])).TextAsync());
-        var secret = Regex.Match(await (await admin.SubmitAsync("/users/programs", new() { ["name"] = "Gate" })).TextAsync(), "<pre>([0-9a-f]{64})</pre>").Groups[1].Value;
+        var secret = Regex.Match(await (await admin.SubmitAsync("/users/programs", new() { ["name"] = "Gate" })).TextAsync(), "data-copy=\"new-token\"[\\s\\S]*<pre id=\"new-token\">([0-9a-f]{64})</pre>").Groups[1].Value;
         Assert.DoesNotContain(secret, await admin.GetStringAsync("/users/programs", Ct));
         Assert.NotEqual(secret, (await QueryAsync(db => db.ApiTokens.SingleAsync(Ct))).Hash);
 

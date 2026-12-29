@@ -13,9 +13,13 @@
         <p>Run one of these on the machine. They hold a token that works once, and for an hour. It is not shown again.</p>
         @if (!Model.IsReachable) { <p class="callout warning">You opened Nexus without HTTPS. An agent only sends its credential over HTTPS, so open this page at the HTTPS address of Nexus and add the agent there.</p> }
         @if (!Model.IsReleased) { <p class="callout warning">This is a development version of Nexus, so there is nothing to download for it. Build the agent yourself from <span class="mono">src/Sockless.Nexus.Agent</span>, and run only the last line.</p> }
-        <h3>Linux with systemd</h3><pre>@Model.Linux</pre>
-        <h3>Windows, in PowerShell as administrator</h3><pre>@Model.Windows</pre>
-        <h3>Container</h3><p>Sees nothing of the hardware. It is meant for scanning a network that Nexus can't reach.</p><pre>@Model.Container</pre>
+        <div class="card-header"><h3 id="install-linux-title">Linux with systemd</h3><partial name="/Common/Layout/_CopyButton.cshtml" model="@("install-linux")" /></div>
+        <pre id="install-linux">@Model.Linux</pre>
+        <div class="card-header"><h3 id="install-windows-title">Windows, in PowerShell as administrator</h3><partial name="/Common/Layout/_CopyButton.cshtml" model="@("install-windows")" /></div>
+        <pre id="install-windows">@Model.Windows</pre>
+        <div class="card-header"><h3 id="install-container-title">Container</h3><partial name="/Common/Layout/_CopyButton.cshtml" model="@("install-container")" /></div>
+        <p>Sees nothing of the hardware. It is meant for scanning a network that Nexus can't reach.</p>
+        <pre id="install-container">@Model.Container</pre>
     </section>
 }
 @if (Model.Rows.Count == 0)

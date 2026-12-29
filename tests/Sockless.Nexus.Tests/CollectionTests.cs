@@ -345,6 +345,7 @@ public sealed class CollectionTests(PostgresFixture postgres) : IAsyncDisposable
         Assert.NotEmpty(line);
         await admin.SubmitAsync(url + "/edit", new() { ["Input.Name"] = "firewall", ["Input.Address"] = "fw.example.com", ["Input.IntervalMinutes"] = "5", ["Input.Fields[user]"] = "nexus" });
         Assert.Contains(line, WebUtility.HtmlDecode(await admin.GetStringAsync(url, Ct))); // saving again keeps the key
+        Assert.Matches("data-copy=\"public-key\"[\\s\\S]*<pre id=\"public-key\">ssh-rsa ", await admin.GetStringAsync(url, Ct));
         Assert.DoesNotContain("ssh-rsa", await (await _app.SignedInAsync(Role.Operator)).GetStringAsync(url, Ct));
     }
 

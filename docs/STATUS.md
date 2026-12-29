@@ -34,6 +34,7 @@ Last updated: 2026-12-29. Read this first when picking the work up again, and up
 - Added after release 2026.12.5: `NEXUS_CHANGES_NEED_TWO_FACTOR=false` allows changes by an Admin without two-factor sign-in
 - Added after release 2026.12.6: what a machine says while it installs updates, live on the page; the updates of Windows go on when winget doesn't work; and devices with the same name can be told apart under Protected paths
 - Added after release 2026.12.6: a newer release of Debian, Ubuntu or Proxmox VE is shown, and an alert comes 90 days before the support of a release ends
+- Added after release 2026.12.6: buttons to copy the commands that install an agent, the token of a program and the public key of a source
 - Phase 16: what stops when a device goes down, an order to shut down in, a list of weak points, and the same in the preview of a change
 - Release 2026.12.6, with phase 16 and the three points above it in it
 - Phase 17: a copy of the configuration of pfSense and Juniper every day, with what changed. Not in a release yet
