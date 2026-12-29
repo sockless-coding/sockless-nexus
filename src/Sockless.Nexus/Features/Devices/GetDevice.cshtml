@@ -6,6 +6,7 @@
 <div class="page-header">
     <div><h1>@device.Name</h1><p>@device.Kind.Label() <partial name="/Features/Devices/_Status.cshtml" model="device.Status" />@if (device.NewSince is not null) { @(" ") <span class="badge info">New</span> }</p></div>
     <div class="actions">
+        @if (device.Status != DeviceStatus.Retired) { <a class="btn" href="/devices/@device.Id/outage">What stops without it</a> }
         @if (Model.CanChangeGuest) { <a class="btn" href="/devices/@device.Id/machine">Change machine</a> }
         @if (Model.CanRestart) { <a class="btn" href="/devices/@device.Id/restart">Restart</a> }
         @if (canEdit && device.NewSince is not null) { <form method="post" asp-page-handler="Known"><button class="btn" type="submit">I know this device</button></form> }

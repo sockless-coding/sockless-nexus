@@ -6,6 +6,7 @@ A self-hosted inventory of every device in a home lab: what it is, what it is co
 - **One device, not five:** what several sources say about the same device is put together. When that isn't certain, it asks you.
 - **Networks:** VLANs and ranges from your sources, with an address plan: used, reserved, DHCP, free, and conflicts.
 - **Topology:** what is plugged in where, down to the port, with VLANs and power.
+- **What stops without it:** for every device, what goes off or loses the network with it, and in which order to shut down.
 - **Exposures:** what Sockless Gate publishes on the web, who gets in, and which container and device answers.
 - **Racks and floor maps:** draw where everything is, and print labels with a QR code.
 - **Changes on devices**, such as a DHCP reservation or a VLAN on a port: with a preview, a password, a check afterwards and a way back. Off until you allow it.

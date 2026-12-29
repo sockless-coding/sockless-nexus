@@ -31,6 +31,7 @@ Last updated: 2026-12-29. Read this first when picking the work up again, and up
 - After release 2026.12.5: the password is asked in a dialog, and only when it wasn't entered in the last 30 minutes
 - After release 2026.12.5: software of several machines at once, with one page for all previews, and updates by program
 - After release 2026.12.5: `NEXUS_CHANGES_NEED_TWO_FACTOR=false` allows changes by an Admin without two-factor sign-in
+- Phase 16, the first part: what stops when a device goes down, and an order to shut down in
 - Phase 13, except for the trial: the first release (2026.12.1), release workflow, backup and restore, README with setup per vendor, and a security review
 
 The security review looked at role checks, secrets, certificates and host keys, commands and scripts, what agents and devices send, uploads, CSV, logs, the containers and known problems in packages. It found one thing: on Windows, any local user could prepare the folder for the agent's credential and read it later. It is in Program Files now.
@@ -66,6 +67,7 @@ The security review looked at role checks, secrets, certificates and host keys, 
 - Update rules: only in the tests, not through a night on a machine
 - Vulnerabilities: the real lists were read, and Debian was compared with a real machine. Ubuntu and Windows only in the tests
 - Scans of images from Port: only from a fake. Port gives them since 2026.12.5
+- What stops without a device: only in the tests, with made-up networks. Compare it with the real lab during the trial
 - OPNsense: the path for Kea leases, and whether its API can undo a change by itself
 
 ## Things that are easy to get wrong
