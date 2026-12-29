@@ -52,6 +52,7 @@ public sealed class ListSoftwareModel(NexusDbContext db, SoftwareChanger changer
     public Task<IActionResult> OnPostUpdateSecurityAsync(CancellationToken ct) => AskAsync(WorkAction.UpdateAll, true, ct);
     public Task<IActionResult> OnPostUpdateAllAsync(CancellationToken ct) => AskAsync(WorkAction.UpdateAll, false, ct);
     public Task<IActionResult> OnPostRestartAsync(CancellationToken ct) => AskAsync(WorkAction.Restart, false, ct);
+    public Task<IActionResult> OnPostShutDownAsync(CancellationToken ct) => AskAsync(WorkAction.ShutDown, false, ct);
 
     private async Task<IActionResult> AskAsync(WorkAction action, bool securityOnly, CancellationToken ct)
     {
@@ -59,7 +60,7 @@ public sealed class ListSoftwareModel(NexusDbContext db, SoftwareChanger changer
             return Forbid();
         try
         {
-            var requests = Machines.Distinct().Select(id => new SoftwareRequest(id, action) { SecurityOnly = securityOnly, MayRestart = MayRestart && action != WorkAction.Restart }).ToList();
+            var requests = Machines.Distinct().Select(id => new SoftwareRequest(id, action) { SecurityOnly = securityOnly, MayRestart = MayRestart && !SoftwareJob.IsPowerOff(action) }).ToList();
             return Redirect($"/software/batches/{await changer.AskAsync(User, requests, ct)}");
         }
         catch (SourceException e)

@@ -38,6 +38,7 @@ Last updated: 2026-12-29. Read this first when picking the work up again, and up
 - Phase 16: what stops when a device goes down, an order to shut down in, a list of weak points, and the same in the preview of a change
 - Release 2026.12.6, with phase 16 and the three points above it in it
 - Phase 17: a copy of the configuration of pfSense and Juniper every day, with what changed. Not in a release yet
+- Phase 18: shut down machines with an agent, and wake devices over the network through one. Not in a release yet, and agents need that release too
 - Phase 13, except for the trial: the first release (2026.12.1), release workflow, backup and restore, README with setup per vendor, and a security review
 
 The security review looked at role checks, secrets, certificates and host keys, commands and scripts, what agents and devices send, uploads, CSV, logs, the containers and known problems in packages. It found one thing: on Windows, any local user could prepare the folder for the agent's credential and read it later. It is in Program Files now.
@@ -75,6 +76,7 @@ The security review looked at role checks, secrets, certificates and host keys, 
 - Vulnerabilities: the real lists were read, and Debian was compared with a real machine. Ubuntu and Windows only in the tests
 - Scans of images from Port: only from a fake. Port gives them since 2026.12.5
 - What stops without a device: only in the tests, with made-up networks. Compare it with the real lab during the trial
+- Shutting down through the agent, and whether a real device wakes up. The packet was only seen to arrive between two containers
 - Backups of configurations: the file of pfSense only from its container, and that of Juniper only from the fake switch. Open: whether the permissions for Juniper are enough, and putting a copy back
 - OPNsense: the path for Kea leases, and whether its API can undo a change by itself
 
@@ -86,6 +88,8 @@ The security review looked at role checks, secrets, certificates and host keys, 
 - `PasswordCheck.IsConfirmedAsync` has to come after the checks for role and two-factor, and before anything is changed. When it says no, return the page: the layout shows the dialog, which posts only the password to the same handler. A form with other fields would lose them.
 - The worker of the agent runs from the installed program. On Windows that file can then be renamed, but not written to.
 - Nexus gives an order to apply once. Anything that asks for work with the credential of an agent, such as a second worker, makes it look lost.
+- A new `WorkAction` can't be read by an older worker, which then fails at every start. Have the worker say that it knows it, as with `WorkRequest.KnowsPower`, and check that before an order is made.
+- `SoftwareJob.Machine` is who does it. For waking, that is not the device it is about: use `Subject`.
 - `VulnerabilityLists` may only fetch whole lists. An address with a CVE or package in it would tell somebody what is here.
 - A collector has to put everything it could not read in `Snapshot.Problems`. Otherwise the run counts as complete, and what was not read looks deleted.
 - What an agent reports is input from a stranger. Clean it in `ReportFromAgent.Understand`, and keep it out of anything that decides about protected paths.

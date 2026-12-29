@@ -154,6 +154,7 @@ public sealed class SoftwareAgentTests
         public bool IsDone(PlannedChange change) => !NotDone.Contains(change.Id);
         public bool RestartNeeded() => true;
         public void Restart() => Log.Add("restart");
+        public void ShutDown() => Log.Add("shut down");
     }
 
     [Fact]
@@ -187,6 +188,39 @@ public sealed class SoftwareAgentTests
         manager.NotDone.Add("b");
         var part = Do(apply with { MayRestart = true });
         Assert.Equal((WorkOutcome.Partial, "a", false), (part.Outcome, part.Changes.Single().Id, part.Restarting));
+    }
+
+    [Fact]
+    public void The_worker_shuts_down_only_after_nexus_heard_it()
+    {
+        var manager = new FakeManager();
+        var order = new WorkOrder(Guid.NewGuid(), WorkStep.Plan, WorkAction.ShutDown);
+        var plan = Worker.Do(manager, order, _ => { });
+        Assert.Equal((WorkOutcome.Planned, false, "off"), (plan.Outcome, plan.ShuttingDown, plan.Changes.Single().To));
+        var done = Worker.Do(manager, order with { Step = WorkStep.Apply, Expected = plan.Changes }, _ => { });
+        Assert.Equal((WorkOutcome.Applied, true, false), (done.Outcome, done.ShuttingDown, done.Restarting));
+        Assert.Empty(manager.Log);
+
+        // It couldn't tell Nexus. The next one that runs, maybe after somebody turned the machine on again, must not make up for it.
+        var late = Worker.AfterBreak(done)!;
+        Assert.Equal((order.Id, WorkOutcome.Refused, false), (late.Id, late.Outcome, late.ShuttingDown));
+        Assert.Same(plan, Worker.AfterBreak(plan));
+        Assert.Null(Worker.AfterBreak(null));
+    }
+
+    [Fact]
+    public void Only_a_device_in_a_network_of_the_machine_is_woken()
+    {
+        var packet = Waker.Packet([0, 0, 0x5e, 0, 0x53, 1]);
+        Assert.Equal(102, packet.Length);
+        Assert.All(packet[..6], b => Assert.Equal(255, b));
+        Assert.All(packet[6..].Chunk(6), part => Assert.Equal([0, 0, 0x5e, 0, 0x53, 1], part));
+        Assert.Equal(["192.0.2.255", "198.51.103.255", "192.0.2.127"], new[] { "192.0.2.0/24", "198.51.100.0/22", "192.0.2.0/25" }.Select(n => Waker.Everybody(IPNetwork.Parse(n)).ToString()));
+
+        foreach (var (mac, network) in new[] { ("00:00:5e:00:53:01", "198.51.100.0/24"), ("00:00:5e:00:53", "192.0.2.0/24"), ("ff:ff:ff:ff:ff:ff", "192.0.2.0/24"), ("$(id)", "192.0.2.0/24") })
+            Assert.Throws<AgentException>(() => Waker.Wake(new(mac, network), ["192.0.2.0/24"]));
+        foreach (var order in new[] { new WorkOrder(Guid.NewGuid(), WorkStep.Apply, WorkAction.Wake), new(Guid.NewGuid(), WorkStep.Apply, WorkAction.Wake) { Wake = new("00:00:5e:00:53:01", "203.0.113.0/24") } })
+            Assert.Equal(WorkOutcome.Refused, Worker.Do(new FakeManager(), order, _ => { }).Outcome);
     }
 
     [Fact]
@@ -573,9 +607,9 @@ public sealed class SoftwareTests(PostgresFixture postgres) : IAsyncDisposable
     }
 
     /// <summary>What the worker does.</summary>
-    private async Task<WorkResponse> AskAsync(WorkResult? result = null, SoftwareReport? software = null, DateTimeOffset? at = null, string? credential = null)
+    private async Task<WorkResponse> AskAsync(WorkResult? result = null, SoftwareReport? software = null, DateTimeOffset? at = null, string? credential = null, bool knowsPower = true)
     {
-        var response = await SendAsync(credential ?? _credential, new("1.0", at ?? DateTimeOffset.Now, result) { Software = software, SoftwareHash = software is null ? null : SoftwareReader.Hash(software) });
+        var response = await SendAsync(credential ?? _credential, new("1.0", at ?? DateTimeOffset.Now, result) { Software = software, SoftwareHash = software is null ? null : SoftwareReader.Hash(software), KnowsPower = knowsPower });
         Assert.True(response.IsSuccessStatusCode, response.StatusCode.ToString());
         return (await response.Content.ReadFromJsonAsync(ProtocolJson.Default.WorkResponse, Ct))!;
     }
@@ -745,7 +779,7 @@ public sealed class SoftwareTests(PostgresFixture postgres) : IAsyncDisposable
         Assert.Contains("two-factor", await (await (await _app.SignedInAsync(Role.Admin)).SubmitAsync(Page, password, "?handler=AllowChanges")).TextAsync());
         Assert.Contains("password is wrong", await (await admin.SubmitAsync(Page, new() { ["password"] = "guess" }, "?handler=AllowChanges")).TextAsync());
         var @operator = await _app.SignedInAsync(Role.Operator);
-        foreach (var handler in new[] { "AllowChanges", "StopChanges", "Update", "UpdateAll", "UpdateSecurity", "Install", "Remove", "Restart" })
+        foreach (var handler in new[] { "AllowChanges", "StopChanges", "Update", "UpdateAll", "UpdateSecurity", "Install", "Remove", "Restart", "ShutDown" })
             Assert.Equal((handler, "/access-denied"), (handler, (await @operator.SubmitAsync(Page, password, $"?handler={handler}")).Headers.Location?.AbsolutePath));
         Assert.False(await QueryAsync(db => db.Sources.AnyAsync(s => s.ChangesEnabled, Ct)));
         await admin.SubmitAsync(Page, password, "?handler=AllowChanges");
@@ -813,8 +847,9 @@ public sealed class SoftwareTests(PostgresFixture postgres) : IAsyncDisposable
     {
         await SetUpAsync(runsNexus: true);
         var admin = await AdminAsync();
-        Assert.Contains("Nexus can't restart this machine, but it can install updates", WebUtility.HtmlDecode(await admin.GetStringAsync(Page, Ct)));
-        Assert.Contains("is protected", await (await admin.SubmitAsync(Page, [], "?handler=Restart")).TextAsync());
+        Assert.Contains("Nexus can't restart or shut down this machine, but it can install updates", WebUtility.HtmlDecode(await admin.GetStringAsync(Page, Ct)));
+        foreach (var (page, handler) in new[] { (Page, "?handler=Restart"), (Page, "?handler=ShutDown"), ($"/devices/{_device.Id}/shut-down", "") })
+            Assert.Contains("is protected", await (await admin.SubmitAsync(page, [], handler)).TextAsync());
         Assert.Contains("is protected", await (await admin.SubmitAsync(Page, new() { ["mayRestart"] = "true" }, "?handler=UpdateAll")).TextAsync());
         Assert.Equal(0, await QueryAsync(db => db.SoftwareJobs.CountAsync(Ct)));
         var url = await StartAsync(admin, Page, "UpdateAll");
@@ -826,6 +861,123 @@ public sealed class SoftwareTests(PostgresFixture postgres) : IAsyncDisposable
         var order = (await AskAsync(at: At(1))).Order!;
         Assert.False(order.MayRestart);
         Assert.Contains("doesn't restart by itself", string.Join(" ", (await LastAsync()).Notes));
+    }
+
+    [Fact]
+    public async Task A_machine_is_shut_down_after_a_preview_and_a_password()
+    {
+        await SetUpAsync();
+        var admin = await AdminAsync();
+        var page = $"/devices/{_device.Id}/shut-down";
+        foreach (var role in new[] { Role.Viewer, Role.Operator })
+        {
+            var other = await _app.SignedInAsync(role);
+            Assert.Equal("/access-denied", (await other.GetAsync(page, Ct)).Headers.Location?.AbsolutePath);
+            Assert.DoesNotContain(page, await other.GetStringAsync($"/devices/{_device.Id}", Ct));
+        }
+        Assert.Contains(page, await admin.GetStringAsync($"/devices/{_device.Id}", Ct));
+        Assert.Contains("two-factor", await (await (await _app.SignedInAsync(Role.Admin)).SubmitAsync(page, [])).TextAsync());
+
+        // An older worker couldn't even read the order.
+        await AskAsync(knowsPower: false);
+        Assert.Contains("too old", await (await admin.SubmitAsync(page, [])).TextAsync());
+        await AskAsync();
+
+        var url = await StartAsync(admin, page, "");
+        var plan = (await AskAsync()).Order!;
+        Assert.Equal((WorkStep.Plan, WorkAction.ShutDown), (plan.Step, plan.Action));
+        await AskAsync(new(plan.Id, WorkOutcome.Planned) { Changes = [new("shutdown", "This machine", SoftwareForm.SystemUpdate, "running", "off")] });
+        var html = await admin.GetStringAsync(url, Ct);
+        Assert.Contains("stays off until somebody turns it on", html);
+        Assert.Contains("no way to wake it again", html);
+        Assert.Contains("password is wrong", await (await ConfirmAsync(admin, url, "guess")).TextAsync());
+        await ConfirmAsync(admin, url);
+        var apply = (await AskAsync()).Order!;
+        Assert.Equal((WorkStep.Apply, WorkAction.ShutDown), (apply.Step, apply.Action));
+
+        // A rule whose time has come must not start on a machine that goes off.
+        await QueryAsync(db => { db.UpdateRules.Add(new() { Name = "always", Machines = [_source.Id], Days = [.. EditRuleModel.Week], StartsAt = new(0, 0), Hours = 12, ConfirmedBy = "me", ConfirmedAt = DateTimeOffset.UtcNow }); return db.SaveChangesAsync(Ct); });
+        Assert.Null((await AskAsync(new(apply.Id, WorkOutcome.Applied) { ShuttingDown = true, Changes = apply.Expected! }, at: At(1))).Order);
+        Assert.Equal((JobState.Applied, 1), ((await LastAsync()).State, await QueryAsync(db => db.SoftwareJobs.CountAsync(Ct))));
+        Assert.Contains("said that it shuts down", await admin.GetStringAsync(url, Ct));
+
+        // It is silent now, and that is no news. Later it is.
+        async Task<bool> IsSilentAsync(DateTimeOffset heard)
+        {
+            await QueryAsync(db => db.Agents.ExecuteUpdateAsync(a => a.SetProperty(x => x.LastContactAt, heard), Ct));
+            await using var scope = _app.Services.CreateAsyncScope();
+            return (await scope.ServiceProvider.GetRequiredService<FindProblems>().LookAsync(DateTimeOffset.UtcNow.AddDays(1), Ct)).Exists(p => p.Kind == AlertKind.Agent);
+        }
+        Assert.False(await IsSilentAsync(DateTimeOffset.UtcNow));
+        Assert.True(await IsSilentAsync(DateTimeOffset.UtcNow.AddHours(1)));
+    }
+
+    [Fact]
+    public async Task A_device_is_woken_by_a_machine_in_its_network()
+    {
+        await SetUpAsync();
+        var elsewhere = await AddMachineAsync("server-2");
+        var closed = await AddMachineAsync("server-3", allowed: false);
+        Device Sleeper(string name, string mac, Guid? inside = null, string? ip = null)
+        {
+            var device = new Device { ParentId = inside };
+            device.Entered.Name = name;
+            device.Interfaces.Add(new() { Name = "eth0", Mac = MacAddress.Parse(mac) });
+            if (ip is not null)
+                device.Interfaces[0].Addresses.Add(new() { Ip = IPAddress.Parse(ip) });
+            return device;
+        }
+        var (nas, unknown, guest, phone) = (Sleeper("nas-1", "00:00:5e:00:53:01", ip: "192.0.2.9"), Sleeper("printer", "00:00:5e:00:53:02"), Sleeper("guest", "00:00:5e:00:53:03", _device.Id), Sleeper("phone", "02:00:5e:00:53:04"));
+        await QueryAsync(async db =>
+        {
+            db.Devices.AddRange(nas, unknown, guest, phone);
+            foreach (var agent in await db.Agents.ToListAsync(Ct))
+                agent.Networks = [agent.SourceId == elsewhere.Id ? "198.51.100.0/24" : "192.0.2.0/24"];
+            return await db.SaveChangesAsync(Ct);
+        });
+        var admin = await AdminAsync();
+        var page = $"/devices/{nas.Id}/wake";
+        foreach (var role in new[] { Role.Viewer, Role.Operator })
+        {
+            var other = await _app.SignedInAsync(role);
+            Assert.Equal("/access-denied", (await other.GetAsync(page, Ct)).Headers.Location?.AbsolutePath);
+            Assert.DoesNotContain(page, await other.GetStringAsync($"/devices/{nas.Id}", Ct));
+        }
+        Assert.Contains(page, await admin.GetStringAsync($"/devices/{nas.Id}", Ct));
+        foreach (var other in new[] { guest, phone })
+        {
+            Assert.DoesNotContain("/wake", await admin.GetStringAsync($"/devices/{other.Id}", Ct));
+            Assert.Equal(HttpStatusCode.NotFound, (await admin.GetAsync($"/devices/{other.Id}/wake", Ct)).StatusCode);
+        }
+
+        // Only from where it can arrive, and by a machine that may be changed.
+        var html = await admin.GetStringAsync(page, Ct);
+        Assert.Contains("server-1, to 00:00:5e:00:53:01 in 192.0.2.0/24", html);
+        Assert.DoesNotContain("server-2", html);
+        Assert.DoesNotContain("server-3", html);
+        html = await admin.GetStringAsync($"/devices/{unknown.Id}/wake", Ct);
+        Assert.Contains("server-2, to 00:00:5e:00:53:02 in 198.51.100.0/24", html); // its address isn't known
+        Assert.Contains("know its address", html);
+
+        var way = new Dictionary<string, string> { ["Way"] = $"{_source.Id}|00:00:5e:00:53:01|192.0.2.0/24" };
+        foreach (var wrong in new[] { "", $"{_source.Id}|00:00:5e:00:53:99|192.0.2.0/24", $"{elsewhere.Id}|00:00:5e:00:53:01|192.0.2.0/24", $"{closed.Id}|00:00:5e:00:53:01|192.0.2.0/24" })
+            Assert.Contains("Choose another way", WebUtility.HtmlDecode(await (await admin.SubmitAsync(page, new() { ["Way"] = wrong })).TextAsync()));
+        Assert.Contains("two-factor", await (await (await _app.SignedInAsync(Role.Admin)).SubmitAsync(page, way)).TextAsync());
+
+        // Nothing is sent before somebody confirmed it.
+        var url = await StartAsync(admin, page, "", way);
+        Assert.Contains("Wake nas-1", await admin.GetStringAsync(url, Ct));
+        Assert.Null((await AskAsync()).Order);
+        Assert.Equal(url, (await ConfirmAsync(admin, url)).Headers.Location?.ToString());
+        var order = (await AskAsync()).Order!;
+        Assert.Equal((WorkStep.Apply, WorkAction.Wake, new WakeTarget("00:00:5e:00:53:01", "192.0.2.0/24")), (order.Step, order.Action, order.Wake));
+        await AskAsync(new(order.Id, WorkOutcome.Applied) { Changes = [Update] });
+        Assert.Contains("server-1 sent the packet", await admin.GetStringAsync(url, Ct));
+        Assert.Equal(("nas-1", nas.Id), await QueryAsync(async db => await db.Events.Where(e => e.Kind == EventKind.Changed).Select(e => new ValueTuple<string, Guid>(e.Subject, e.DeviceId!.Value)).SingleAsync(Ct)));
+
+        // An agent that is off, or too old, is no way.
+        await AskAsync(knowsPower: false);
+        Assert.Contains("No machine can do that now", await admin.GetStringAsync(page, Ct));
     }
 
     [Fact]
@@ -977,7 +1129,7 @@ public sealed class SoftwareTests(PostgresFixture postgres) : IAsyncDisposable
         Assert.Equal("/access-denied", (await (await _app.SignedInAsync(Role.Viewer)).GetAsync(batch, Ct)).Headers.Location?.AbsolutePath);
         foreach (var handler in new[] { confirm, "?handler=DontWait", "?handler=Cancel", $"?handler=LeaveOut&job={jobs["server-1"].Id}" })
             Assert.Equal((handler, "/access-denied"), (handler, (await @operator.SubmitAsync(batch, [], handler)).Headers.Location?.AbsolutePath));
-        foreach (var handler in new[] { "UpdateSecurity", "UpdateAll", "Restart" })
+        foreach (var handler in new[] { "UpdateSecurity", "UpdateAll", "Restart", "ShutDown" })
             Assert.Equal((handler, "/access-denied"), (handler, (await @operator.SubmitAsync("/software", Chosen(_source.Id), $"?handler={handler}")).Headers.Location?.AbsolutePath));
         Dictionary<string, string> password = new() { ["password"] = NexusApp.Password };
         Assert.Contains("made this preview", await (await (await AdminAsync()).SubmitAsync(batch, password, confirm)).TextAsync());
@@ -1050,6 +1202,11 @@ public sealed class SoftwareTests(PostgresFixture postgres) : IAsyncDisposable
 
         jobs = await JobsAsync(await BatchAsync(admin, "Restart", Chosen(_source.Id, guest.Id)));
         Assert.Equal((JobState.Cancelled, JobState.Asked), (jobs["server-1"].State, jobs["guest-1"].State));
+
+        await QueryAsync(db => db.SoftwareJobs.ExecuteDeleteAsync(Ct));
+        jobs = await JobsAsync(await BatchAsync(admin, "ShutDown", Chosen(_source.Id, guest.Id)));
+        Assert.Equal((JobState.Cancelled, JobState.Asked), (jobs["server-1"].State, jobs["guest-1"].State));
+        Assert.Contains("Shut down server-1 by itself", jobs["server-1"].Message);
 
         // What Nexus runs on still gets its updates, and is never restarted.
         await QueryAsync(db => db.SoftwareJobs.ExecuteDeleteAsync(Ct));

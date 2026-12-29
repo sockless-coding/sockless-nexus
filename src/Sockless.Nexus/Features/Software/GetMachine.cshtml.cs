@@ -34,7 +34,7 @@ public sealed class GetMachineModel(NexusDbContext db, SoftwareChanger changer, 
     /// <summary>Null when Nexus has no list for its system, or didn't read it yet.</summary>
     public ReleaseState? Release { get; private set; }
 
-    /// <summary>Why it can't be restarted from here. Null when it can.</summary>
+    /// <summary>Why it can't be restarted or shut down from here. Null when it can.</summary>
     public string? NoRestart { get; private set; }
     public bool CanChange => Source.ChangesEnabled && User.Can(Capabilities.ChangeDevices);
 
@@ -47,6 +47,7 @@ public sealed class GetMachineModel(NexusDbContext db, SoftwareChanger changer, 
     public Task<IActionResult> OnPostUpdateAllAsync(bool mayRestart, CancellationToken ct) => AskAsync(WorkAction.UpdateAll, [], false, mayRestart, ct);
     public Task<IActionResult> OnPostRemoveAsync(List<string> targets, CancellationToken ct) => AskAsync(WorkAction.Remove, Parse(targets), false, false, ct);
     public Task<IActionResult> OnPostRestartAsync(CancellationToken ct) => AskAsync(WorkAction.Restart, [], false, false, ct);
+    public Task<IActionResult> OnPostShutDownAsync(CancellationToken ct) => AskAsync(WorkAction.ShutDown, [], false, false, ct);
 
     public async Task<IActionResult> OnPostInstallAsync(string? name, CancellationToken ct)
     {

@@ -29,6 +29,7 @@ internal interface ISoftwareManager
     bool IsDone(PlannedChange change);
     bool RestartNeeded();
     void Restart();
+    void ShutDown();
 }
 
 internal static class SoftwareReader

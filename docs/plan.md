@@ -119,7 +119,8 @@ Every change follows the same steps, whatever the vendor:
 | Power-cycle a PoE port, restart an access point | UniFi | Low to medium |
 | Start, stop, name and tag a VM | Proxmox | Medium |
 | Turn a port on or off, VLANs of a port | Juniper | High |
-| Install, update and remove software, install updates of the system, restart | Machines with an agent | High. No undo |
+| Install, update and remove software, install updates of the system, restart, shut down | Machines with an agent | High. No undo |
+| Wake over the network (Wake-on-LAN) | Any device, through a machine with an agent in its network | Low |
 | New VLAN across firewall and switches | All of them together | High. Several devices can't change as one, so this is a guided list of single changes. What has to be done by hand on the TP-Link is a step in it |
 
 **Left out for now:** firewall rules, NAT, VPN and routing, firmware updates of network devices, and passwords on devices. The firewall's own UI does these better, and a mistake there is the most expensive.
@@ -210,6 +211,7 @@ dev/                     run script, fake vendor APIs, sample data
 | Change settings on a device | no | no | yes |
 | See installed software and its vulnerabilities | no | yes | yes |
 | Install, update and remove software, confirm update rules | no | no | yes |
+| Shut down and wake devices | no | no | yes |
 | Turn changes on for a source, edit protected paths | no | no | yes |
 | Users, settings, alerts, audit log | no | no | yes |
 
@@ -700,6 +702,28 @@ Something installable is useful much earlier: the release workflow can be moved 
 - **The history** says that something changed and how many lines, not what. Everyone can read it.
 - **Putting a copy back** is up to a person, on the device. Nexus doesn't do it: that would be a change without a preview.
 - Kept: the newest 100 different copies of each source. They go when the source is deleted. Backups stop when its address changes.
+
+### Phase 18: Power
+
+- [x] Shut down a machine with an agent, also several at once
+- [x] Wake a device over the network, through a machine with an agent
+- [ ] Tried on real machines: Linux, Windows, and a device that wakes up
+- [ ] See from here whether Wake-on-LAN is turned on
+
+**Done when:** a server is shut down from its page, and woken again from there.
+
+**Status: built.** The packet was seen to arrive between two containers. No real device was shut down or woken yet. Notes:
+
+- **Both are orders for the worker of an agent**, like software in phase 15: a preview, a confirmation, once, and never repeated. Nobody can put them in a rule or on a schedule.
+- **Shutting down** follows the rules for a restart: the password, never what Nexus or an Admin needs, and not a host together with what runs in it. The preview says who feels it, and whether Nexus could wake the machine again.
+- A worker that can't tell Nexus that it shuts down doesn't, also not later. Otherwise a machine that somebody turned on again would go off at once.
+- A machine that was shut down from here gives no alert that its agent is silent.
+- **Waking takes a sender in the same network**, because the packet doesn't pass a router. Nexus itself mostly runs in a container that isn't in it. So a machine with an agent sends it, one where changes are allowed.
+- The sender is chosen by the networks that agents say they are in. When an agent is wrong about that, the packet goes nowhere. It refuses a network that it isn't in. Networks larger than /22 don't count, as with the scan.
+- **Nothing answers the packet.** So the result is that it was sent, and not that the device woke up.
+- Not offered for virtual machines, which their host starts, or for addresses that a phone made up.
+- A worker says whether it knows these orders, because an older one can't read them.
+- Without an agent, only virtual machines in Proxmox can be shut down (phase 7). There is no safe way to do it for a device that has neither.
 
 ## Design guideline work
 

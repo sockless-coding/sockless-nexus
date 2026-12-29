@@ -279,6 +279,7 @@ public sealed class NexusDbContext(DbContextOptions<NexusDbContext> options) : I
             Json(e.Property(j => j.Targets));
             Json(e.Property(j => j.Changes));
             Json(e.Property(j => j.Notes));
+            Json(e.Property(j => j.Wake).IsRequired(false));
             e.HasIndex(j => new { j.SourceId, j.AskedAt });
             e.HasIndex(j => j.State);
             e.HasIndex(j => j.BatchId);

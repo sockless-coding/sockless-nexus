@@ -22,7 +22,7 @@
         <p class="callout" role="status" data-live hx-get="/software/jobs/@job.Id" hx-trigger="moved from:body, every 10s" hx-target="#job" hx-select="#job" hx-swap="outerHTML" hx-push-url="false" hx-sync="closest .shell:drop">@(job.State == JobState.Running ? "The machine is at work. This page shows the result as soon as there is one. When it goes off now, the result comes once it is back." : "Confirmed. The machine starts as soon as it asks for work.")</p>
         break;
     case JobState.Applied:
-        <p class="callout success" role="status">@(job.Changes.Count == 0 ? "There was nothing to do." : job.Action == WorkAction.Restart ? "The machine said that it restarts." : "It was done, and the machine looked whether it is there.") @(job.Restarted && job.Action != WorkAction.Restart ? "It restarted after that." : "") @job.Message</p>
+        <p class="callout success" role="status">@(job.Changes.Count == 0 ? "There was nothing to do." : job.Action switch { WorkAction.Restart => "The machine said that it restarts.", WorkAction.ShutDown => "The machine said that it shuts down.", WorkAction.Wake => $"{job.Machine} sent the packet. Nothing answers that, so nobody knows whether {job.Subject} woke up. Nexus shows it once something sees it.", _ => "It was done, and the machine looked whether it is there." }) @(job.Restarted && job.Action != WorkAction.Restart ? "It restarted after that." : "") @job.Message</p>
         break;
     case JobState.Partial or JobState.Unknown:
         <p class="callout warning" role="status">@(job.State == JobState.Unknown ? "Nobody knows how far it came." : "Only a part was done.") @job.Message</p>
@@ -52,7 +52,14 @@
 @if (job.Notes.Count > 0) { <section class="card"><h2>Who is affected</h2><ul class="notes">@foreach (var note in job.Notes) { <li>@note</li> }</ul></section> }
 @if (isPreview)
 {
+    @if (job.Wake is { } wake)
+    {
+        <p class="callout">@job.Machine sends a packet for <span class="mono">@wake.Mac</span> to <span class="mono">@wake.Network</span>. It only helps when Wake-on-LAN is turned on in @job.Subject. It does nothing when that is on already.</p>
+    }
+    else if (job.Action == WorkAction.ShutDown) { <p class="callout warning">@job.Machine goes off, and stays off until somebody turns it on. Programs are asked to stop, so save what is open there.</p> }
+    else {
     <p class="callout">Nexus can't undo this. Going back to an old version is up to a person, so have a backup of what matters. Programs that are updated may restart. @(job.MayRestart ? "The machine restarts when an update needs it." : job.Action == WorkAction.Restart ? "" : "The machine doesn't restart.")</p>
+    }
     @if (Model.MayConfirm)
     {
         <form method="post" class="card">

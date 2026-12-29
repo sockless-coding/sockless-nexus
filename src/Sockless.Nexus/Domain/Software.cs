@@ -63,6 +63,9 @@ public sealed class SoftwareJob
     public bool SecurityOnly { get; init; }
     public bool MayRestart { get; init; }
 
+    /// <summary>Only for <see cref="WorkAction.Wake"/>: what the machine wakes. Then the device of this job is that one, and not the machine.</summary>
+    public WakeTarget? Wake { get; init; }
+
     /// <summary>The rule that started it. Null when a person did.</summary>
     public Guid? RuleId { get; set; }
     public DateTimeOffset? WindowStart { get; init; }
@@ -84,7 +87,14 @@ public sealed class SoftwareJob
     public bool IsOpen => State is JobState.Asked or JobState.Planned or JobState.Confirmed or JobState.Running;
 
     /// <summary>Somebody can lose something by it, for a while or for good.</summary>
-    public bool IsDanger => MayRestart || Action == WorkAction.Restart || Changes.Exists(c => c.To is null);
+    public bool IsDanger => StopsMachine || Changes.Exists(c => c.To is null);
+
+    /// <summary>It goes off, for a while or until somebody turns it on. Then nothing that Nexus or an Admin needs may be in it.</summary>
+    public bool StopsMachine => MayRestart || IsPowerOff(Action);
+    public static bool IsPowerOff(WorkAction action) => action is WorkAction.Restart or WorkAction.ShutDown;
+
+    /// <summary>What it is done to: the machine, or the device that it wakes.</summary>
+    public string Subject => Action == WorkAction.Wake && Changes is [var woken, ..] ? woken.Name : Machine;
 
     /// <summary>What was asked of several machines at once.</summary>
     public static string SummaryOf(IReadOnlyList<SoftwareJob> jobs)
@@ -96,6 +106,7 @@ public sealed class SoftwareJob
         return jobs[0].Action switch
         {
             WorkAction.Restart => $"Restart {where}",
+            WorkAction.ShutDown => $"Shut down {where}",
             WorkAction.UpdateAll => jobs[0].SecurityOnly ? $"Install security updates on {where}" : $"Install all updates on {where}",
             _ => $"Update {(programs.Count > 3 ? $"{programs.Count} programs" : string.Join(", ", programs))} on {where}",
         };
@@ -107,6 +118,8 @@ public sealed class SoftwareJob
         WorkAction.Update => $"Update {Names} on {Machine}",
         WorkAction.Remove => $"Remove {Names} from {Machine}",
         WorkAction.Restart => $"Restart {Machine}",
+        WorkAction.ShutDown => $"Shut down {Machine}",
+        WorkAction.Wake => $"Wake {Subject}",
         _ => SecurityOnly ? $"Install security updates on {Machine}" : $"Install all updates on {Machine}",
     };
 

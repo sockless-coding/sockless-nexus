@@ -76,6 +76,7 @@
                 <button class="btn" type="submit" asp-page-handler="UpdateSecurity">Install security updates…</button>
                 <button class="btn" type="submit" asp-page-handler="UpdateAll">Install all updates…</button>
                 <button class="btn danger" type="submit" asp-page-handler="Restart">Restart…</button>
+                <button class="btn danger" type="submit" asp-page-handler="ShutDown">Shut down…</button>
                 <div class="check"><input type="checkbox" id="restart" name="MayRestart" value="true" checked="@Model.MayRestart"><label for="restart">Restart when an update needs it</label></div>
             </div>
             <p class="hint">For the chosen machines. Nothing happens right away. Each works out what would change, and you confirm them together on the next page.</p>

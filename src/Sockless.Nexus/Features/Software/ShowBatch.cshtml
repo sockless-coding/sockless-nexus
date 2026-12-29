@@ -38,8 +38,8 @@
                     <td class="spaced">
                         @if (job.Message is not null) { <p>@job.Message</p> }
                         @if (Model.LastLines.GetValueOrDefault(job.Id) is { } line) { <p class="mono secondary">@line</p> }
-                        @if (removed.Count > 0 && job.Action != WorkAction.Restart) { <p class="callout warning">@(job.State switch { JobState.Applied or JobState.Partial => "Removed", JobState.Planned or JobState.Confirmed or JobState.Running => "Removes", _ => "Would remove" }): @string.Join(", ", removed.Select(c => c.Name))</p> }
-                        @if (job.Changes.Count > 0 && job.Action != WorkAction.Restart)
+                        @if (removed.Count > 0 && !SoftwareJob.IsPowerOff(job.Action)) { <p class="callout warning">@(job.State switch { JobState.Applied or JobState.Partial => "Removed", JobState.Planned or JobState.Confirmed or JobState.Running => "Removes", _ => "Would remove" }): @string.Join(", ", removed.Select(c => c.Name))</p> }
+                        @if (job.Changes.Count > 0 && !SoftwareJob.IsPowerOff(job.Action))
                         {
                             <details id="changes-@job.Id" open="@(job.Changes.Count <= 2)"><summary id="summary-@job.Id">@(ShowBatchModel.Describe(job) is { Length: > 0 } text ? text : "Details")</summary><partial name="/Features/Software/_Changes.cshtml" model="job" /></details>
                         }

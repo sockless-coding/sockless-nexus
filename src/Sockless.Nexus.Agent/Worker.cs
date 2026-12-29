@@ -27,11 +27,11 @@ internal static class Worker
         using var nexus = new NexusClient(config.Server, config.Pin);
         List<string> log = [];
         // One that was started and never finished: the machine went off, or this was stopped.
-        var result = Memory.Load();
+        var result = AfterBreak(Memory.Load());
         var (started, changed) = (DateTimeOffset.UtcNow, result is not null);
         while (true)
         {
-            var request = new WorkRequest(HostReader.Version, DateTimeOffset.Now, result);
+            var request = new WorkRequest(HostReader.Version, DateTimeOffset.Now, result) { KnowsPower = true };
             if (changed)
                 request = WithSoftware(request, manager);
             var answer = await nexus.AskForWorkAsync(request, config.Credential, ct);
@@ -40,6 +40,11 @@ internal static class Worker
             {
                 manager.Restart();
                 return "Restarting.";
+            }
+            if (result?.ShuttingDown == true)
+            {
+                manager.ShutDown();
+                return "Shutting down.";
             }
             (result, changed) = (null, false);
             if (answer.Order is { } order)
@@ -59,6 +64,13 @@ internal static class Worker
         }
     }
 
+    /// <summary>
+    /// One that couldn't tell Nexus that it shuts down stayed on. By now somebody may count on it, or have turned it on again, so it
+    /// doesn't make up for that.
+    /// </summary>
+    internal static WorkResult? AfterBreak(WorkResult? remembered) =>
+        remembered is { ShuttingDown: true } ? new(remembered.Id, WorkOutcome.Refused) { Message = "It couldn't reach Nexus at that moment, so it didn't shut down." } : remembered;
+
     /// <param name="remember">Called before anything changes, with what is true if this never comes back.</param>
     public static WorkResult Do(ISoftwareManager manager, WorkOrder order, Action<WorkResult> remember)
     {
@@ -71,6 +83,18 @@ internal static class Worker
             {
                 changes = [new("restart", "This machine", SoftwareForm.SystemUpdate, "running", "restarted")];
                 return new(order.Id, order.Step == WorkStep.Plan ? WorkOutcome.Planned : WorkOutcome.Applied) { Changes = changes, Restarting = order.Step == WorkStep.Apply };
+            }
+            if (order.Action == WorkAction.ShutDown)
+            {
+                changes = [new("shutdown", "This machine", SoftwareForm.SystemUpdate, "running", "off")];
+                return new(order.Id, order.Step == WorkStep.Plan ? WorkOutcome.Planned : WorkOutcome.Applied) { Changes = changes, ShuttingDown = order.Step == WorkStep.Apply };
+            }
+            if (order.Action == WorkAction.Wake)
+            {
+                if (order is not { Step: WorkStep.Apply, Wake: { } target })
+                    throw new AgentException("It is not said what to wake.");
+                Waker.Wake(target, HostReader.OwnNetworks());
+                return new(order.Id, WorkOutcome.Applied);
             }
             // Not again between a preview and its confirmation, or it would differ for no reason.
             if (order.Step == WorkStep.Plan || order.Expected is null)

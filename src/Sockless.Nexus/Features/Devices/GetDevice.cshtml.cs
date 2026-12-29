@@ -74,6 +74,10 @@ public sealed partial class GetDeviceModel(NexusDbContext db, TopologyReader top
     public bool CanReserve { get; private set; }
     public bool CanChangeGuest { get; private set; }
     public bool CanRestart { get; private set; }
+
+    /// <summary>By its agent.</summary>
+    public bool CanShutDown { get; private set; }
+    public bool CanWake { get; private set; }
     private HashSet<Guid> _portSources = [], _powerSources = [];
     public bool CanChange(NetworkInterface port) => port.SourceId is { } source && (_portSources.Contains(source) || (port.Poe is Poe.On or Poe.Delivering && _powerSources.Contains(source)));
 
@@ -116,6 +120,9 @@ public sealed partial class GetDeviceModel(NexusDbContext db, TopologyReader top
             _powerSources = [.. changer.Able(sources.Values, new PowerCyclePort("", "")).Select(s => s.Id)];
             CanChangeGuest = changer.Find(sources.Values, Topology.Records, Id, key => new SetGuestPower(key, true)) is not null;
             CanRestart = Device.Kind == DeviceKind.AccessPoint && changer.Find(sources.Values, Topology.Records, Id, key => new RestartAccessPoint(key)) is not null;
+            CanShutDown = SoftwareOf is { } agent && sources[agent] is { Enabled: true, ChangesEnabled: true };
+            // Which of them is in the right network is said on the page itself.
+            CanWake = SoftwareChanger.CanBeWoken(Device) && await db.Agents.AnyAsync(a => a.KnowsPower && a.SourceId != SoftwareOf && db.Sources.Any(s => s.Id == a.SourceId && s.Enabled && s.ChangesEnabled), ct);
             _portSources = [.. changer.Able(sources.Values, new SetPortDescription("", null)).Select(s => s.Id)];
         }
         // The names that the device itself uses, then those of the networks.

@@ -3,6 +3,7 @@ using System.Net;
 using Microsoft.EntityFrameworkCore;
 using Sockless.Nexus.Common;
 using Sockless.Nexus.Domain;
+using Sockless.Nexus.Protocol;
 
 namespace Sockless.Nexus.Features.Alerts;
 
@@ -22,7 +23,7 @@ public sealed class FindProblems(NexusDbContext db)
     /// <summary>A lease that changes hands is briefly seen with two devices.</summary>
     public static readonly TimeSpan ConflictPatience = TimeSpan.FromMinutes(45);
 
-    private static readonly TimeSpan ChangeShown = TimeSpan.FromDays(7), Fresh = TimeSpan.FromMinutes(30);
+    private static readonly TimeSpan ChangeShown = TimeSpan.FromDays(7), Fresh = TimeSpan.FromMinutes(30), GoingOff = TimeSpan.FromMinutes(3);
 
     public async Task<List<Problem>> LookAsync(DateTimeOffset now, CancellationToken ct)
     {
@@ -89,10 +90,16 @@ public sealed class FindProblems(NexusDbContext db)
     private static List<Problem> Backups(Dictionary<Guid, Source> sources) =>
         [.. sources.Values.Where(s => s is { Enabled: true, BackupsEnabled: true, BackupFailures: >= MinFailures }).Select(s => new Problem(AlertKind.Backup, s.Id, s.Id, $"The configuration of {Name(s.Name)} can't be backed up", $"{s.BackupProblem} The copies from before are kept."))];
 
-    private async Task<List<Problem>> AgentsAsync(Dictionary<Guid, Source> sources, DateTimeOffset now, CancellationToken ct) =>
+    private async Task<List<Problem>> AgentsAsync(Dictionary<Guid, Source> sources, DateTimeOffset now, CancellationToken ct)
+    {
+        var shutDown = await db.SoftwareJobs.Where(j => j.Action == WorkAction.ShutDown && j.State == JobState.Applied && j.SourceId != null).GroupBy(j => j.SourceId!.Value).Select(g => new { g.Key, At = g.Max(j => j.EndedAt) }).ToDictionaryAsync(j => j.Key, j => j.At, ct);
         // The patience is for after Nexus itself was off: then it heard nobody for a while.
-        [.. (await db.Agents.ToListAsync(ct)).Select(a => (Agent: a, Source: sources[a.SourceId])).Where(x => x.Agent.IsSilent(x.Source, now))
+        return [.. (await db.Agents.ToListAsync(ct)).Select(a => (Agent: a, Source: sources[a.SourceId])).Where(x => x.Agent.IsSilent(x.Source, now) && !IsShutDown(x.Agent))
             .Select(x => new Problem(AlertKind.Agent, x.Source.Id, x.Source.Id, $"The agent on {Name(x.Source.Name)} is silent", $"Its last report came {Labels.Time(x.Agent.LastContactAt)} UTC. The machine may only be off.", TimeSpan.FromMinutes(x.Source.IntervalMinutes + 5)))];
+
+        // Somebody shut it down from here, and it wasn't heard since. It can still report while it goes off.
+        bool IsShutDown(Agent agent) => shutDown.GetValueOrDefault(agent.SourceId) is { } at && agent.LastContactAt < at + GoingOff;
+    }
 
     /// <summary>
     /// Two devices that were both seen with an address when their sources were last read. What is only reserved, leased or entered is

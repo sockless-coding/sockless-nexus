@@ -4,7 +4,7 @@ namespace Sockless.Nexus.Protocol;
 
 /// <summary>
 /// What an agent and Nexus say to each other. An agent only reports: it is told how often, and which networks to look at. Next to it
-/// run an updater, which is told a version, and a worker, which changes software in the few ways that <see cref="WorkOrder"/> has.
+/// run an updater, which is told a version, and a worker, which changes software and power in the few ways that <see cref="WorkOrder"/> has.
 /// </summary>
 public static class AgentProtocol
 {
