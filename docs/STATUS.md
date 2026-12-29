@@ -22,6 +22,7 @@ Last updated: 2026-12-29. Read this first when picking the work up again, and up
 - Added to phase 10 after the first release: agents update themselves to the version of Nexus, from GitHub or through Nexus
 - Phase 11: history, new devices to confirm, alerts by webhook and email, and an overview of what needs attention
 - Phase 12, except the template in Port: a read-only API for other programs, OpenID Connect sign-in, and sites from Sockless Gate and containers from Sockless Port, brought together under Exposures
+- Added to phase 12 after release 2026.12.6: the exposures as a map, with a button to switch to the table
 - Phase 14: networks and VLANs filled in by the sources, address plans, reserved addresses, and DHCP pools of pfSense
 - Added to phase 4 after the first trial: the devices behind the ports of a Juniper switch
 - Release 2026.12.4, the first with a signed agent. It has updates of agents, SNMP for UniFi and other switches, TP-Link Easy Smart, address plans, exposures and the devices behind Juniper ports in it

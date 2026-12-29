@@ -194,7 +194,7 @@ tr:target { background: color-mix(in srgb, var(--sl-accent) 10%, transparent); }
 .map-drawing { display: block; margin-inline: auto; font: 0.8125rem var(--sl-font-body); } .map-drawing text, .topo-legend { font-size: 0.6875rem; fill: var(--sl-text-secondary); } .map-drawing .topo-name { font-size: 0.8125rem; fill: var(--sl-text); }
 .topo-line { fill: none; stroke: var(--sl-text-secondary); stroke-width: 2; } .topo-line.behind { stroke-dasharray: 8 5; } .topo-line.wireless { stroke-dasharray: 0 6; stroke-width: 3; stroke-linecap: round; } .topo-line.guest { stroke-width: 1; }
 .topo-panel { fill: var(--sl-card); stroke: var(--sl-border); }
-.topo-node { outline: none; } .topo-node rect { fill: var(--sl-raised); stroke: var(--sl-border); } .topo-node.hub rect { stroke: var(--sl-text-secondary); } .topo-node.missing rect { stroke: var(--sl-danger); } .topo-node .icon { color: var(--sl-text-secondary); }
+.topo-node { outline: none; } .topo-node rect { fill: var(--sl-raised); stroke: var(--sl-border); } .topo-node.hub rect { stroke: var(--sl-text-secondary); } .topo-node.unknown rect { stroke-dasharray: 4 3; } .topo-node.missing rect { stroke: var(--sl-danger); } .topo-node .icon { color: var(--sl-text-secondary); }
 .map-drawing .topo-mark { font-size: 1rem; font-weight: 600; fill: var(--sl-danger); }
 .topo-line.on { stroke: var(--sl-accent); } .topo-node.on rect, .topo-node:hover rect, .topo-node:focus-visible rect { stroke: var(--sl-accent); } .topo-node:focus-visible rect { stroke-width: 2; }
 .topo-legend { display: flex; flex-wrap: wrap; gap: var(--sl-space-xs) var(--sl-space-md); margin-bottom: 0; padding: 0; list-style: none; color: var(--sl-text-secondary); } .topo-legend li { display: flex; align-items: center; gap: var(--sl-space-sm); }

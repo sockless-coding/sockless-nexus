@@ -564,6 +564,7 @@ Best done right after Phase 7, while the firewall parts are fresh. It can wait o
 - [x] Port: container hosts and their containers, from a read-only inventory API in Port
 - [x] Gate: which device serves which site, from a read-only hosts API in Gate
 - [x] Exposures: every site with who gets in, the container that answers, and the way to the device and its switch port
+- [x] Added later: the exposures as a map, next to the table
 - [x] Nexus API with read-only tokens, so Gate and Port can show a device's name for an address
 - [x] OpenID Connect sign-in
 - [ ] Template for Nexus in Port, as for Gate
@@ -578,6 +579,7 @@ Each API is work in its own repository, following that repository's rules.
 - **An endpoint that Port can't read** keeps the containers known before, and says from when they are.
 - **An access policy of a kind that Nexus doesn't know** counts as open to the internet.
 - **History:** a site that is new, gone, open or closed, or that leads somewhere else. Not for the first run.
+- **The map** is laid out on the server (`Features/Exposures/ExposureMap.cs`): who gets in, the address, what answers and what that runs on. It has a box for every row of the table, so a closed path of an open site hangs at the local network.
 - **Not built:** ports that the firewall forwards by itself, ports that swarm services publish on every node, and an alert for something newly exposed.
 
 - The API has one address, `/api/v1/devices`, with a filter for an IP or MAC address. A token only opens that, and only a hash of it is stored.

@@ -15,7 +15,15 @@
         <p>@(Model.HasGate ? "Sites appear here after Gate was read." : "They come from Sockless Gate. Add it as a source, and Sockless Port too, to see which containers answer.")</p>
     </section>
 }
-@foreach (var group in Model.Groups)
+else
+{
+    <nav class="actions views no-print" aria-label="View"><a class="btn" href="/exposures" aria-current="@(Model.View == ExposureView.Map ? "true" : null)">Map</a><a class="btn" href="/exposures?view=table" aria-current="@(Model.View == ExposureView.Table ? "true" : null)">Table</a></nav>
+}
+@if (Model.Map is { } map)
+{
+    <partial name="/Features/Exposures/_Map.cshtml" model="map" />
+}
+@foreach (var group in Model.View == ExposureView.Table ? Model.Groups : [])
 {
     <section class="card">
         <h2>@group.Title</h2>

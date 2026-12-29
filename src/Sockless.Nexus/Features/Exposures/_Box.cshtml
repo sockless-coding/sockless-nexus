@@ -1,0 +1,13 @@
+@model ExposureMap.Box
+@using Sockless.Nexus.Features.Exposures
+@{
+    var (x, width) = (Model.Column.X, Model.Column.Width);
+    var left = x + (Model.Icon is null ? 12 : 36);
+    var room = x + width - left - (Model.IsWrong ? 24 : 8);
+}
+<title>@Model.Full</title>
+<rect x="@x" y="@Model.Y" width="@width" height="@ExposureMap.BoxHeight" rx="4" />
+@if (Model.Icon is { } icon) { <svg class="icon" x="@(x + 10)" y="@(Model.Middle - 9)" width="18" height="18"><use href="/icons.svg#@icon" /></svg> }
+<g><text class="topo-name" x="@left" y="@(Model.Middle - 3)">@ExposureMap.Short(Model.Name, room / 8)</text></g>
+<g><text x="@left" y="@(Model.Middle + 13)">@ExposureMap.Short(Model.Text, room / 6)</text></g>
+@if (Model.IsWrong) { <g><text class="topo-mark" x="@(x + width - 12)" y="@(Model.Y + 17)">!</text></g> }
