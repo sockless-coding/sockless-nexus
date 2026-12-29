@@ -14,11 +14,15 @@ public sealed record Loss(Device Device, Device Cause, LossKind Kind, int Step, 
 /// </summary>
 public sealed class Outage
 {
-    private sealed record Supply(Guid From, LossKind Kind);
+    /// <param name="IsBroken">What gives it is still on, but the cable between them isn't there.</param>
+    private sealed record Supply(Guid From, LossKind Kind, bool IsBroken = false);
 
     private readonly Dictionary<Guid, Device> _devices;
     private readonly Topology _topology;
     private readonly Guid _down;
+
+    /// <summary>Only a port of the device is off, and not the device.</summary>
+    private readonly bool _isPort;
     private readonly Dictionary<Guid, Loss> _off = [];
     private readonly Dictionary<Guid, Loss> _cutOff = [];
     private readonly HashSet<Connection> _broken = [];
@@ -41,21 +45,24 @@ public sealed class Outage
     /// <summary>In use, without a known place in the network. It may be affected without this saying so.</summary>
     public List<Device> Unplaced { get; }
 
-    public bool IsGone(Guid device) => device == _down || _off.ContainsKey(device) || _cutOff.ContainsKey(device);
+    public bool IsGone(Guid device) => IsOff(device) || _cutOff.ContainsKey(device);
 
     /// <param name="stopped">Virtual machines that are shut down already.</param>
-    public Outage(Device down, IEnumerable<Device> devices, Topology topology, IReadOnlyCollection<Cable> cables, IReadOnlySet<Guid> stopped)
+    /// <param name="port">Only this port goes off, with the power that it gives.</param>
+    public Outage(Device down, IEnumerable<Device> devices, Topology topology, IReadOnlyCollection<Cable> cables, IReadOnlySet<Guid> stopped, Guid? port = null)
     {
         _devices = devices.Where(d => d.Status != DeviceStatus.Retired).ToDictionary(d => d.Id);
-        (_topology, _down) = (topology, down.Id);
-        if (Cabling.IsPassive(down.Kind))
+        (_topology, _down, _isPort) = (topology, down.Id, port is not null);
+        if (port is { } off)
+            _broken.UnionWith(topology.On(down.Id, off));
+        else if (Cabling.IsPassive(down.Kind))
             Break(new(_devices, cables));
 
         var supplies = Supplies(cables);
         SwitchOff(supplies);
         foreach (var part in Parts())
             CutOffIn(part);
-        foreach (var guest in _devices.Values.Where(d => d.HostId is not null && d.Id != _down && !_off.ContainsKey(d.Id)))
+        foreach (var guest in _devices.Values.Where(d => d.HostId is not null && !IsOff(d.Id)))
             if (_topology.HostOf(guest.Id) is var host && host != guest.Id && _cutOff.TryGetValue(host, out var loss))
                 _cutOff.TryAdd(guest.Id, loss with { Device = guest });
 
@@ -63,9 +70,9 @@ public sealed class Outage
         Off = Sort(_off.Values);
         CutOff = Sort(_cutOff.Values);
         Phones = _off.Values.Concat(_cutOff.Values).Count(l => l.Device.IsTransient && IsUsed(l.Device));
-        Routers = [.. _off.Keys.Append(_down).Where(_devices.ContainsKey).Select(id => _devices[id]).Where(d => d.Kind == DeviceKind.Router && IsUsed(d))];
+        Routers = [.. _devices.Values.Where(d => IsOff(d.Id) && d.Kind == DeviceKind.Router && IsUsed(d))];
         foreach (var (id, from) in supplies.OrderBy(s => _devices[s.Key].Name, StringComparer.CurrentCultureIgnoreCase))
-            if (id != _down && !_off.ContainsKey(id) && IsUsed(_devices[id]) && from.Count(s => !IsOff(s.From)) is var left && left < from.Count)
+            if (!IsOff(id) && IsUsed(_devices[id]) && from.Count(s => !IsOut(s)) is var left && left < from.Count)
                 Weakened.Add((_devices[id], left, from.Count));
         Unplaced = [.. _devices.Values.Where(d => IsUsed(d) && d is { IsTransient: false, HostId: null } && !IsGone(d.Id) && !Cabling.IsPassive(d.Kind) && d.Kind != DeviceKind.PowerStrip && !topology.Of(d.Id).Any())
             .OrderBy(d => d.Name, StringComparer.CurrentCultureIgnoreCase)];
@@ -85,7 +92,8 @@ public sealed class Outage
         .. topology.Connections.Where(c => devices.Any(d => d.Id == c.Device.DeviceId && d.Interfaces.Exists(i => i.Id == c.Device.InterfaceId && i.Poe == Poe.Delivering))).Select(c => c.Device.DeviceId),
     ];
 
-    private bool IsOff(Guid device) => device == _down || _off.ContainsKey(device);
+    private bool IsOff(Guid device) => (device == _down && !_isPort) || _off.ContainsKey(device);
+    private bool IsOut(Supply supply) => supply.IsBroken || IsOff(supply.From);
 
     /// <summary>The connections that go through a patch panel or wall outlet. The topology knows nothing of those.</summary>
     private void Break(Cabling cabling)
@@ -109,7 +117,7 @@ public sealed class Outage
         foreach (var connection in _topology.Connections.Where(c => c is { IsDirect: true, IsWireless: false }))
             foreach (var end in (LinkEnd[])[connection.Device, connection.Uplink])
                 if (_devices[end.DeviceId].Interfaces.Find(i => i.Id == end.InterfaceId)?.Poe == Poe.Delivering)
-                    Add(connection.OtherEnd(end.DeviceId).DeviceId, new(_broken.Contains(connection) ? _down : end.DeviceId, LossKind.PowerOverNetwork));
+                    Add(connection.OtherEnd(end.DeviceId).DeviceId, new(_broken.Contains(connection) ? _down : end.DeviceId, LossKind.PowerOverNetwork, _broken.Contains(connection)));
         return supplies;
 
         void Add(Guid device, Supply supply)
@@ -131,7 +139,7 @@ public sealed class Outage
             foreach (var device in _devices.Values.Where(d => !IsOff(d.Id)))
                 if (device.HostId is { } host && IsOff(host) && _devices.TryGetValue(host, out var runsOn))
                     next.Add(new(device, runsOn, LossKind.Host, step, IsLater(host)));
-                else if (supplies.TryGetValue(device.Id, out var all) && all.TrueForAll(s => IsOff(s.From)))
+                else if (supplies.TryGetValue(device.Id, out var all) && all.TrueForAll(IsOut))
                 {
                     var last = all.OrderByDescending(s => IsLater(s.From)).ThenByDescending(s => _off.GetValueOrDefault(s.From)?.Step ?? 0).First();
                     next.Add(new(device, _devices[last.From], last.Kind, step, device.Kind == DeviceKind.Ups || IsLater(last.From)));

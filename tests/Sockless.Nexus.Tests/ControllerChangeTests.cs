@@ -208,7 +208,10 @@ public sealed class ControllerChangeTests(PostgresFixture postgres) : IAsyncLife
         var action = await ConfirmAsync(await admin.SubmitAsync(restart, []));
         Assert.Equal((ChangeOutcome.Applied, null), (action.Outcome, action.Undo));
         Assert.Contains("tv", action.Affected[0]);
-        Assert.Equal(ChangeOutcome.Applied, (await ConfirmAsync(await admin.SubmitAsync(power, [], "?handler=Power"))).Outcome); // only the access point needs it
+        var cycle = await ConfirmAsync(await admin.SubmitAsync(power, [], "?handler=Power"));
+        Assert.Equal(ChangeOutcome.Applied, cycle.Outcome); // only the access point needs it
+        Assert.Contains("until it is back: ap-hall", string.Join("|", cycle.Affected));
+        Assert.Contains(cycle.Affected, l => l.StartsWith("Without network until it is back:", StringComparison.Ordinal) && l.Contains("tv"));
         Assert.Equal(2, _unifi.Done.Count);
 
         // Once something that Nexus needs hangs behind the access point, neither is possible.
