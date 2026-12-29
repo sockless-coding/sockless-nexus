@@ -117,6 +117,8 @@ Enter any other device by hand, with its ports, or import a list under **Devices
 
 Nexus only reads until an Admin allows changes for a source, on its page. That takes a local account with two-factor sign-in.
 
+To allow changes without two-factor sign-in, set `NEXUS_CHANGES_NEED_TWO_FACTOR=false` in `.env` and run `docker compose up -d`. This applies to devices, software and update rules. **Whoever has the password of an Admin can then change your network.** Nexus still asks for the password, and shows a preview of every change.
+
 1. Let it read for a week or so first, and check that what it shows is right.
 2. Under **Topology > Protected paths**, say which ports lead to Nexus, and to the computer you work on. Nexus then refuses to touch them.
 3. Follow the steps on the page of the source. Proxmox needs a second token, and Juniper another login class.
@@ -157,7 +159,7 @@ Optional. Users can sign in through an OpenID Connect provider such as Keycloak,
 4. If the provider's certificate comes from a CA of your own, put the CA certificate (PEM) in `secrets/ca/`.
 5. Run `docker compose up -d`. The sign-in page now has a second button.
 
-The provider decides the role, each time someone signs in. Sessions last at most 12 hours. To end access at once, turn the user off under **Users**. Changing devices always needs a local Admin account, because Nexus asks for the password again, and for two-factor sign-in.
+The provider decides the role, each time someone signs in. Sessions last at most 12 hours. To end access at once, turn the user off under **Users**. Changing devices always needs a local Admin account, because Nexus asks for the password again, and for two-factor sign-in unless you turned that off.
 
 ## Read the inventory from another program
 

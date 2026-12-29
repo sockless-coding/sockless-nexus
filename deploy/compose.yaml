@@ -17,6 +17,7 @@ services:
       Nexus__SetupCode: ${NEXUS_SETUP_CODE:-}
       Nexus__KeysPath: /keys
       Nexus__VulnerabilityFeeds: ${NEXUS_VULNERABILITY_FEEDS:-true}
+      Nexus__ChangesNeedTwoFactor: ${NEXUS_CHANGES_NEED_TWO_FACTOR:-true}
       AllowedHosts: ${NEXUS_HOSTNAME:-localhost};localhost
     volumes: [keys:/keys]
     read_only: true

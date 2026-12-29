@@ -396,7 +396,8 @@ public sealed class VulnerabilityTests(PostgresFixture postgres)
 /// <summary>The path from a page to a changed machine, and everything that can stop it.</summary>
 public sealed class SoftwareTests(PostgresFixture postgres) : IAsyncDisposable
 {
-    private readonly NexusApp _app = new(postgres.NewDatabase());
+    private static readonly Dictionary<string, string> WithoutTwoFactor = new() { ["Nexus:ChangesNeedTwoFactor"] = "false" };
+    private NexusApp _app = new(postgres.NewDatabase());
     private readonly string _credential = AgentSecret.Create();
     private readonly Source _source = new() { Name = "server-1", Kind = SourceKind.Agent, Enabled = true };
     private readonly Device _device = new();
@@ -506,6 +507,22 @@ public sealed class SoftwareTests(PostgresFixture postgres) : IAsyncDisposable
         Assert.Contains("None that the machine knows of", await admin.GetStringAsync(Page, Ct));
         Assert.Equal(["software.confirmed", "software.applied"], await QueryAsync(db => db.Audit.Where(a => a.Action.StartsWith("software.")).OrderBy(a => a.Id).Select(a => a.Action).ToListAsync(Ct)));
         Assert.Equal(["Updated: openssl to 3.0.2-1"], await QueryAsync(db => db.Events.Where(e => e.Kind == EventKind.Software).Select(e => e.Text).ToListAsync(Ct)));
+    }
+
+    [Fact]
+    public async Task Two_factor_can_be_turned_off_but_not_the_password()
+    {
+        await _app.DisposeAsync();
+        _app = new(postgres.NewDatabase(), WithoutTwoFactor);
+        await SetUpAsync(allowed: false);
+        var admin = await _app.SignedInAsync(Role.Admin);
+        Assert.Contains("password is wrong", await (await admin.SubmitAsync(Page, new() { ["password"] = "guess" }, "?handler=AllowChanges")).TextAsync());
+        await admin.SubmitAsync(Page, new() { ["password"] = NexusApp.Password }, "?handler=AllowChanges");
+        var job = await StartAsync(admin, Page, "UpdateAll");
+        await AskAsync(new((await AskAsync()).Order!.Id, WorkOutcome.Planned) { Changes = [Update] });
+        Assert.Contains("password is wrong", await (await ConfirmAsync(admin, job, "guess")).TextAsync());
+        await ConfirmAsync(admin, job);
+        Assert.Contains("software.confirmed", await QueryAsync(db => db.Audit.Select(a => a.Action).ToListAsync(Ct)));
     }
 
     [Fact]

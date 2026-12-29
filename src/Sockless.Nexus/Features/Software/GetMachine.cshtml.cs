@@ -2,6 +2,7 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.RazorPages;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Options;
 using Sockless.Nexus.Common;
 using Sockless.Nexus.Common.Collection;
 using Sockless.Nexus.Common.DeviceChange;
@@ -12,7 +13,7 @@ namespace Sockless.Nexus.Features.Software;
 
 /// <summary>The software of one machine. Operators may look; the handlers are for Admins, and only ask for a preview.</summary>
 [Authorize(Capabilities.RunCollections)]
-public sealed class GetMachineModel(NexusDbContext db, SoftwareChanger changer, PasswordCheck passwords) : PageModel
+public sealed class GetMachineModel(NexusDbContext db, SoftwareChanger changer, PasswordCheck passwords, IOptions<NexusOptions> options) : PageModel
 {
     private const int MaxShown = 200;
 
@@ -68,7 +69,7 @@ public sealed class GetMachineModel(NexusDbContext db, SoftwareChanger changer, 
         }
     }
 
-    /// <summary>The step after which Nexus can do harm, so it takes a second factor and the password.</summary>
+    /// <summary>The step after which Nexus can do harm, so it takes the password, and a second factor unless that is turned off.</summary>
     public async Task<IActionResult> OnPostAllowChangesAsync(string? password, CancellationToken ct)
     {
         if (!User.Can(Capabilities.ManageSources))
@@ -77,7 +78,7 @@ public sealed class GetMachineModel(NexusDbContext db, SoftwareChanger changer, 
             return NotFound();
         try
         {
-            await ChangeRules.CheckAccountAsync(db, User, ct);
+            await ChangeRules.CheckAccountAsync(db, options.Value, User, ct);
             if (!HasWorker)
                 throw new ChangeRefusedException("The agent on this machine can't change software.");
         }
