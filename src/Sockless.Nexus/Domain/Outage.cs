@@ -73,6 +73,18 @@ public sealed class Outage
         List<Loss> Sort(IEnumerable<Loss> all) => [.. all.Where(l => IsUsed(l.Device) && !l.Device.IsTransient).OrderBy(l => l.Step).ThenBy(l => l.Device.Name, StringComparer.CurrentCultureIgnoreCase)];
     }
 
+    /// <summary>
+    /// Everything that something else may need. The others are the many at the end of a cable, for which there is nothing to work out.
+    /// </summary>
+    public static HashSet<Guid> Needed(IEnumerable<Device> devices, Topology topology, IEnumerable<Cable> cables) =>
+    [
+        .. devices.Where(d => d.Kind is DeviceKind.Router or DeviceKind.Switch or DeviceKind.AccessPoint || Cabling.IsPassive(d.Kind)).Select(d => d.Id),
+        .. devices.Where(d => d.Status != DeviceStatus.Retired).Select(d => d.HostId).OfType<Guid>(),
+        .. cables.Where(c => c.Kind == CableKind.Power).Select(c => c.ToId),
+        .. topology.Connections.Select(c => c.Uplink.DeviceId),
+        .. topology.Connections.Where(c => devices.Any(d => d.Id == c.Device.DeviceId && d.Interfaces.Exists(i => i.Id == c.Device.InterfaceId && i.Poe == Poe.Delivering))).Select(c => c.Device.DeviceId),
+    ];
+
     private bool IsOff(Guid device) => device == _down || _off.ContainsKey(device);
 
     /// <summary>The connections that go through a patch panel or wall outlet. The topology knows nothing of those.</summary>

@@ -1,0 +1,46 @@
+@page "/topology/weak-points"
+@model ListWeakPointsModel
+@using Sockless.Nexus.Features.Outages
+@{ ViewData["Title"] = "Weak points"; ViewData["Section"] = "Topology"; }
+<p class="breadcrumbs"><a href="/topology">Topology</a> / Weak points</p>
+<div class="page-header"><div><h1>Weak points</h1><p>The devices that others need, as far as Nexus knows. Those that take a router with them come first, then those that take the most.</p></div></div>
+@if (Model.Rows.Count == 0)
+{
+    <section class="card empty">
+        <svg class="icon" aria-hidden="true"><use href="/icons.svg#share"/></svg>
+        <p>Nothing depends on anything yet</p>
+        <p>Add a switch, controller or hypervisor as a source, or enter on the page of a device where it is plugged in and what gives it power.</p>
+    </section>
+}
+else
+{
+    <section class="card">
+        <h2>Devices that others need</h2>
+        <table>
+            <thead><tr><th>Device</th><th>Kind</th><th>Go off with it</th><th>Lose the network</th><th>Sites that stop</th></tr></thead>
+            <tbody>
+            @foreach (var row in Model.Rows)
+            {
+                <tr>
+                    <td><a href="/devices/@row.Device.Id/outage" aria-label="What stops without @row.Device.Name">@row.Device.Name</a>
+                        @if (row.TakesRouter) { <span class="badge warning">@(row.Device.Kind == DeviceKind.Router ? "Router" : "Takes a router")</span> }
+                        @if (row.TakesNexus) { <span class="badge warning">Takes Nexus</span> }</td>
+                    <td>@row.Device.Kind.Label()</td>
+                    <td>@row.Off</td>
+                    <td>@row.CutOff</td>
+                    <td>@row.Sites</td>
+                </tr>
+            }
+            </tbody>
+        </table>
+    </section>
+}
+<section class="card">
+    <h2>What Nexus can't tell</h2>
+    <ul class="notes">
+        @if (!Model.KnowsPower) { <li>No power cables have been entered, so a UPS or power strip that everything hangs from is not in this list. Add them under "Place and cables" on the page of a device.</li> }
+        else { <li>Power is only taken into account where it was entered, or where a switch gives it.</li> }
+        @if (Model.Unplaced > 0) { <li><a href="/topology?view=unplaced">@Model.Unplaced @(Model.Unplaced == 1 ? "device has" : "devices have")</a> no known place in the network. What they need is not counted.</li> }
+        <li>Services that others use, such as DNS, DHCP or shared files, are not followed.</li>
+    </ul>
+</section>

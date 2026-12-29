@@ -652,12 +652,12 @@ Something installable is useful much earlier: the release workflow can be moved 
 - [x] The sites and containers that stop with it
 - [x] An order to shut down in
 - [x] What Nexus can't tell, on the same page
-- [ ] A list of all devices by how much needs them, to find the weak points
+- [x] Weak points: a list of all devices by how much needs them
 - [ ] The same summary in the preview of a change that restarts or cuts off something
 
 **Done when:** the page of a switch, host or UPS leads to a list of everything that needs it, with the reason for each, and it is right for the real lab.
 
-**Status: the first part is built.** Not compared with a real network yet. Notes:
+**Status: built, except the summary in previews.** Not compared with a real network yet. Notes:
 
 - Worked out each time from the topology, the hosts and the power cables (`Domain/Outage.cs`). Nothing is stored, and nothing is changed.
 - **Off and cut off are different.** Something with two power supplies goes off with the last one. Behind a UPS, the page says that it lasts until the battery is empty.
@@ -665,6 +665,7 @@ Something installable is useful much earlier: the release workflow can be moved 
 - **Without the router**, the largest piece that still has a switch counts as the network. The page says that networks may not reach each other or the internet.
 - Virtual machines that are shut down are left out, and phones that make up an address are only counted.
 - Network cables that a person entered only count for what goes through a patch panel or wall outlet, because the topology doesn't use them.
+- **Weak points** puts what takes a router with it first, because its own numbers can be low, and then counts devices. It only works out devices that something can need (`Outage.Needed`). With 1,000 devices that took a third of a second.
 - **Not followed:** DNS, DHCP, shared files, and other programs that need each other. The page says so.
 
 ## Design guideline work
