@@ -149,6 +149,31 @@ public sealed class OutageTests
         Assert.DoesNotContain(tv, Without(panel).CutOff.Select(l => l.Device));
     }
 
+    /// <summary>The list of weak points only works out these, so leaving one out would hide it.</summary>
+    [Fact]
+    public void Whatever_takes_something_with_it_counts_as_needed()
+    {
+        var core = Add("core", DeviceKind.Switch, Add("fw", DeviceKind.Router), ports: 1);
+        var (strip, converter) = (Add("strip", DeviceKind.PowerStrip), Add("converter", DeviceKind.Other, core));
+        var host = Add("pve", DeviceKind.Server, core);
+        Add("vm", DeviceKind.VirtualMachine, host: host);
+        Add("tv", DeviceKind.Other, converter);
+        Power(host, strip);
+
+        // An injector that is plugged into what it gives power to.
+        var injector = Add("injector", DeviceKind.Other, ports: 1);
+        injector.Interfaces[0].Poe = Poe.Delivering;
+        var camera = Add("camera", DeviceKind.Camera);
+        _links.Add(new() { DeviceId = injector.Id, InterfaceId = injector.Interfaces[0].Id, UplinkId = camera.Id });
+
+        var needed = Outage.Needed(_devices, new(_devices, [], _links), _cables);
+        foreach (var device in _devices)
+            if (Without(device) is var outage && outage.Off.Count + outage.CutOff.Count + outage.Routers.Count > 0)
+                Assert.Contains(device.Id, needed);
+        Assert.Contains(injector.Id, needed);
+        Assert.DoesNotContain(_devices.Single(d => d.Name == "tv").Id, needed);
+    }
+
     [Fact]
     public void Rings_of_power_and_retired_devices_do_no_harm()
     {
@@ -205,6 +230,13 @@ public sealed class OutagePageTests(PostgresFixture postgres) : IAsyncDisposable
         Assert.Contains("pve.example.com", html);
         Assert.Contains("Nexus itself is gone too", html);
         Assert.Contains("To shut it down on purpose", html);
+
+        // The one that takes the most comes first, and what nothing needs is left out.
+        var list = await viewer.GetStringAsync("/topology/weak-points", Ct);
+        int At(Device device) => list.IndexOf($"/devices/{device.Id}/outage", StringComparison.Ordinal);
+        Assert.InRange(At(ups), 1, At(host));
+        Assert.Equal((-1, -1), (At(vm), At(old)));
+        Assert.Contains("Takes Nexus", list);
 
         Assert.Contains("Nothing else that Nexus knows of needs it", await viewer.GetStringAsync($"/devices/{vm.Id}/outage", Ct));
         Assert.Equal(HttpStatusCode.NotFound, (await viewer.GetAsync($"/devices/{old.Id}/outage", Ct)).StatusCode);

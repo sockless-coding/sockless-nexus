@@ -2,7 +2,7 @@
 @model ShowTopologyModel
 @using Sockless.Nexus.Features.Topology
 @{ ViewData["Title"] = "Topology"; ViewData["Section"] = "Topology"; }
-<div class="page-header"><div><h1>Topology</h1><p>What is plugged in where, as far as it is known.</p></div><a class="btn" href="/protection"><svg class="icon" aria-hidden="true"><use href="/icons.svg#lock-closed"/></svg>Protected paths</a></div>
+<div class="page-header"><div><h1>Topology</h1><p>What is plugged in where, as far as it is known.</p></div><div class="actions"><a class="btn" href="/topology/weak-points">Weak points</a><a class="btn" href="/protection"><svg class="icon" aria-hidden="true"><use href="/icons.svg#lock-closed"/></svg>Protected paths</a></div></div>
 @if (Model.Trees.Count == 0)
 {
     <section class="card empty">
