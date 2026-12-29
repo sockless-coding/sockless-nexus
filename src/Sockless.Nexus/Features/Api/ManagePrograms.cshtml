@@ -8,11 +8,11 @@
 @if (Model.Created is { } token)
 {
     <section class="card" role="status">
-        <h2>The new token</h2>
+        <div class="card-header"><h2 id="new-token-title">The new token</h2><partial name="/Common/Layout/_CopyButton.cshtml" model="@("new-token")" /></div>
         <p>Copy it now. It is not shown again.</p>
-        <pre>@token</pre>
-        <p class="secondary">Which device has an address:</p>
-        <pre>curl -H "Authorization: Bearer @token" "@($"{Request.Scheme}://{Request.Host}")/api/v1/devices?ip=192.0.2.10"</pre>
+        <pre id="new-token">@token</pre>
+        <div class="card-header"><p class="secondary" id="token-example-title">Which device has an address:</p><partial name="/Common/Layout/_CopyButton.cshtml" model="@("token-example")" /></div>
+        <pre id="token-example">curl -H "Authorization: Bearer @token" "@($"{Request.Scheme}://{Request.Host}")/api/v1/devices?ip=192.0.2.10"</pre>
     </section>
 }
 @if (Model.Tokens.Count > 0)

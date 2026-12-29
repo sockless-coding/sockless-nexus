@@ -42,9 +42,9 @@ else if (Model.TestError is not null) { <p class="callout danger" role="alert">@
     </dl>
     @if (Model.PublicKey is { } key)
     {
-        <h2>Public key of Nexus</h2>
+        <div class="card-header"><h2 id="public-key-title">Public key of Nexus</h2><partial name="/Common/Layout/_CopyButton.cshtml" model="@("public-key")" /></div>
         <p>Store this line with the user on the device. It is only for this source.</p>
-        <pre>@key</pre>
+        <pre id="public-key">@key</pre>
     }
 </section>
 @if (canManage && Model.Changer is { } changer)
