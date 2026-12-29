@@ -564,7 +564,7 @@ Best done right after Phase 7, while the firewall parts are fresh. It can wait o
 - [x] Port: container hosts and their containers, from a read-only inventory API in Port
 - [x] Gate: which device serves which site, from a read-only hosts API in Gate
 - [x] Exposures: every site with who gets in, the container that answers, and the way to the device and its switch port
-- [x] Added later: the exposures as a map, next to the table
+- [x] Added later: the exposures as a map, with buttons to switch between map, table and container hosts
 - [x] Nexus API with read-only tokens, so Gate and Port can show a device's name for an address
 - [x] OpenID Connect sign-in
 - [ ] Template for Nexus in Port, as for Gate
