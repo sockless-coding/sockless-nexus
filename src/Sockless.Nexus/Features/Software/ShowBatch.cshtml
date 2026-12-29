@@ -14,7 +14,7 @@
 <div id="batch" class="form">
     @if (preparing.Count > 0 || working.Count > 0)
     {
-        <p class="callout" role="status" hx-get="@address" hx-trigger="every 3s" hx-target="#batch" hx-select="#batch" hx-swap="outerHTML" hx-push-url="false" hx-sync="closest .shell:drop">
+        <p class="callout" role="status" data-live hx-get="@address" hx-trigger="moved from:body, every 10s" hx-target="#batch" hx-select="#batch" hx-swap="outerHTML" hx-push-url="false" hx-sync="closest .shell:drop">
             @if (preparing.Count > 0) { <text>Waiting for the @(preparing.Count == 1 ? "preview of one machine" : $"previews of {preparing.Count} machines"), @ready.Count ready. A machine starts within a minute or two, and on Windows it can take some minutes more. Nothing is changed by that.</text> }
             else { <text>@working.Count @(working.Count == 1 ? "machine is" : "machines are") at work, @ended.Count done. This page shows each result as soon as there is one.</text> }
         </p>
@@ -37,6 +37,7 @@
                     <td><partial name="/Features/Software/_State.cshtml" model="job.State" /></td>
                     <td class="spaced">
                         @if (job.Message is not null) { <p>@job.Message</p> }
+                        @if (Model.LastLines.GetValueOrDefault(job.Id) is { } line) { <p class="mono secondary">@line</p> }
                         @if (removed.Count > 0 && job.Action != WorkAction.Restart) { <p class="callout warning">@(job.State switch { JobState.Applied or JobState.Partial => "Removed", JobState.Planned or JobState.Confirmed or JobState.Running => "Removes", _ => "Would remove" }): @string.Join(", ", removed.Select(c => c.Name))</p> }
                         @if (job.Changes.Count > 0 && job.Action != WorkAction.Restart)
                         {

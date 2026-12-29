@@ -15,7 +15,8 @@ internal static class Worker
     public static async Task<string?> RunAsync(CancellationToken ct)
     {
         var config = AgentConfig.Load() ?? throw new AgentException("This agent is not enrolled.");
-        if (SoftwareReader.Manager is not { } manager)
+        Progress? progress = null;
+        if (SoftwareReader.ManagerFor(line => progress?.Say(line)) is not { } manager)
             return null;
         using var only = Lock();
         if (only is null)
@@ -43,9 +44,12 @@ internal static class Worker
             (result, changed) = (null, false);
             if (answer.Order is { } order)
             {
+                progress = new(lines => nexus.TellProgressAsync(new(order.Id, lines), config.Credential));
                 result = Do(manager, order, Memory.Save);
                 changed = result.Outcome is WorkOutcome.Applied or WorkOutcome.Partial;
                 Memory.Save(result);
+                await progress.DisposeAsync(); // before the result: after that, Nexus takes no more
+                progress = null;
                 log.Add($"{order.Action}, {order.Step}: {result.Outcome}. {result.Message}".TrimEnd());
             }
             else if (answer.WaitSeconds is { } wait && DateTimeOffset.UtcNow - started < Longest)
@@ -73,7 +77,7 @@ internal static class Worker
                 manager.Refresh();
             changes = manager.Plan(order);
             if (order.Step == WorkStep.Plan)
-                return new(order.Id, WorkOutcome.Planned) { Changes = changes };
+                return new(order.Id, WorkOutcome.Planned) { Changes = changes, Message = manager.LeftOut(order) };
             if (order.Expected is { } expected ? !Same(expected, changes) : changes.Exists(c => c.To is null))
                 throw new AgentException(order.Expected is null ? $"It would remove {string.Join(", ", changes.Where(c => c.To is null).Select(c => c.Name).Take(5))}. A person has to look at that."
                     : "It would no longer do what the preview showed. Make a new preview.");
@@ -101,7 +105,7 @@ internal static class Worker
             problem ??= "The package manager reported no problem, but not everything is there.";
         return new(order.Id, problem is null ? WorkOutcome.Applied : WorkOutcome.Partial)
         {
-            Message = problem is null ? null : $"{done.Count} of {changes.Count} were done. {problem}", Changes = problem is null ? changes : done,
+            Message = problem is null ? manager.LeftOut(order) : $"{done.Count} of {changes.Count} were done. {problem}", Changes = problem is null ? changes : done,
             Restarting = problem is null && order.MayRestart && (order.Until is null || order.Until > DateTimeOffset.UtcNow) && manager.RestartNeeded(),
         };
     }

@@ -8,7 +8,7 @@ namespace Sockless.Nexus.Protocol;
 /// </summary>
 public static class AgentProtocol
 {
-    public const string EnrolPath = "/api/agents/enrol", ReportPath = "/api/agents/report", UpdatePath = "/api/agents/update", WorkPath = "/api/agents/work";
+    public const string EnrolPath = "/api/agents/enrol", ReportPath = "/api/agents/report", UpdatePath = "/api/agents/update", WorkPath = "/api/agents/work", ProgressPath = "/api/agents/work/progress";
     public const int MaxReportBytes = 2 * 1024 * 1024;
 
     /// <summary>The largest network an agent scans: 1024 addresses.</summary>
@@ -107,4 +107,5 @@ public sealed record UpdateResponse(string? Version);
 [JsonSerializable(typeof(SoftwareReport))]
 [JsonSerializable(typeof(WorkRequest))]
 [JsonSerializable(typeof(WorkResponse))]
+[JsonSerializable(typeof(WorkProgress))]
 public sealed partial class ProtocolJson : JsonSerializerContext;

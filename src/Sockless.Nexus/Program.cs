@@ -65,6 +65,7 @@ services.AddSingleton<CollectionRunner>().AddHostedService(provider => provider.
 services.AddSingleton<ConfigBackupRunner>().AddHostedService(provider => provider.GetRequiredService<ConfigBackupRunner>());
 
 services.AddScoped<SoftwareChanger>();
+services.AddSignalR();
 services.AddHttpClient<VulnerabilityLists>(http => http.Timeout = Timeout.InfiniteTimeSpan) // it has a limit of its own
     .ConfigurePrimaryHttpMessageHandler(() => new SocketsHttpHandler { AutomaticDecompression = System.Net.DecompressionMethods.All, ConnectTimeout = TimeSpan.FromSeconds(15), UseCookies = false }).RemoveAllLoggers();
 services.AddSingleton<RefreshVulnerabilities>().AddHostedService(provider => provider.GetRequiredService<RefreshVulnerabilities>());
@@ -201,6 +202,7 @@ ReportFromAgent.Map(app);
 UpdateAgent.Map(app);
 WorkForAgent.Map(app);
 FindDevices.Map(app);
+app.MapHub<SoftwareHub>(SoftwareHub.Path);
 app.MapRazorPages().WithStaticAssets();
 
 await app.RunAsync();

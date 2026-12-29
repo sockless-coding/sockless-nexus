@@ -48,6 +48,25 @@ internal sealed class NexusClient : IDisposable
     public Task<WorkResponse> AskForWorkAsync(WorkRequest request, string credential, CancellationToken ct) =>
         SendAsync(AgentProtocol.WorkPath, request, credential, ProtocolJson.Default.WorkRequest, ProtocolJson.Default.WorkResponse, ct);
 
+    /// <summary>What the package manager says. Nobody waits for it, so this doesn't try for long.</summary>
+    /// <returns>Whether there is any use in sending more. An older Nexus doesn't know this, and one that restarts will be back.</returns>
+    /// <exception cref="AgentException">Nexus can't be reached at the moment.</exception>
+    public async Task<bool> TellProgressAsync(WorkProgress progress, string credential)
+    {
+        using var limit = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+        using var request = new HttpRequestMessage(HttpMethod.Post, AgentProtocol.ProgressPath) { Content = JsonContent.Create(progress, ProtocolJson.Default.WorkProgress) };
+        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", credential);
+        try
+        {
+            using var response = await _http.SendAsync(request, limit.Token);
+            return (int)response.StatusCode < 500 ? response.IsSuccessStatusCode : throw new AgentException($"Nexus answered {(int)response.StatusCode}.");
+        }
+        catch (Exception e) when (e is HttpRequestException or OperationCanceledException)
+        {
+            throw new AgentException("Nexus can't be reached.", e);
+        }
+    }
+
     /// <summary>A file of the release, which Nexus gets from GitHub for an agent that can't.</summary>
     public async Task<Stream> OpenReleaseFileAsync(string file, string credential, CancellationToken ct)
     {

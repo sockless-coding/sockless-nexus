@@ -250,6 +250,34 @@ public sealed partial class SoftwareChanger(NexusDbContext db, TopologyReader to
         return await ByRuleAsync(source, localTime, now, ct) is { } started ? new(Order(started, WorkStep.Apply), null) : new(null, null);
     }
 
+    /// <summary>What a machine says while it is at work. Only shown: nothing is decided by it. Saves.</summary>
+    /// <param name="lines">Cleaned: they come from the machine.</param>
+    /// <returns>False when this is not what the machine is at.</returns>
+    public async Task<bool> HearAsync(Guid sourceId, Guid id, IReadOnlyCollection<string> lines, CancellationToken ct)
+    {
+        if (!await db.SoftwareJobs.AnyAsync(j => j.Id == id && j.SourceId == sourceId && (j.State == JobState.Asked || j.State == JobState.Running), ct))
+            return false;
+        if (await db.SoftwareLogs.FirstOrDefaultAsync(l => l.JobId == id, ct) is not { } log)
+            db.SoftwareLogs.Add(log = new() { JobId = id });
+        log.Add(lines);
+        await db.SaveChangesAsync(ct);
+        return true;
+    }
+
+    /// <summary>Why this machine can't be restarted from here, to say it before somebody asks. Null when it can.</summary>
+    public async Task<string?> WhyNoRestartAsync(Guid sourceId, CancellationToken ct)
+    {
+        try
+        {
+            About(sourceId, stops: true, await WaysAsync(ct));
+            return null;
+        }
+        catch (ChangeRefusedException e)
+        {
+            return e.Message;
+        }
+    }
+
     private static WorkOrder Order(SoftwareJob job, WorkStep step) => new(job.Id, step, job.Action)
     {
         Targets = job.Targets, SecurityOnly = job.SecurityOnly, MayRestart = job.MayRestart, Expected = step == WorkStep.Apply && job.RuleId is null ? job.Changes : null, Until = job.Until,
@@ -285,9 +313,9 @@ public sealed partial class SoftwareChanger(NexusDbContext db, TopologyReader to
             if (result.Outcome != WorkOutcome.Planned)
                 End(job, JobState.Failed, $"Nothing was changed. {result.Message}");
             else if (result.Changes.Count == 0)
-                End(job, JobState.Cancelled, "There is nothing to do.");
+                End(job, JobState.Cancelled, $"There is nothing to do. {result.Message}".TrimEnd());
             else
-                (job.State, job.PlannedAt, job.Changes) = (JobState.Planned, now, result.Changes);
+                (job.State, job.PlannedAt, job.Changes, job.Message) = (JobState.Planned, now, result.Changes, result.Message);
             return;
         }
         if (result.Outcome != WorkOutcome.Refused)

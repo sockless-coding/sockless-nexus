@@ -3,12 +3,13 @@
 @using Sockless.Nexus.Features.Changes
 @{ var change = Model.Change; ViewData["Title"] = change.Summary; ViewData["Section"] = "Devices"; var canChange = User.Can(Capabilities.ChangeDevices); var isRunning = change.Outcome == ChangeOutcome.Running; }
 <p class="breadcrumbs"><a href="/devices">Devices</a> / @if (change.DeviceId is not null) { <a href="/devices/@change.DeviceId">@change.DeviceName</a> } else { @change.DeviceName } / <a href="/changes@(change.DeviceId is null ? "" : "?device=" + change.DeviceId)">Changes</a></p>
-<div class="page-header"><div><h1>@change.Summary</h1><p>@change.DeviceName, by @change.By, <span class="mono">@Labels.Time(change.StartedAt ?? change.ProposedAt)</span> <partial name="/Features/Changes/_Outcome.cshtml" model="change.Outcome" /></p></div></div>
 <partial name="/Common/Layout/_Errors.cshtml" />
+<div id="change" class="form">
+<div class="page-header"><div><h1>@change.Summary</h1><p>@change.DeviceName, by @change.By, <span class="mono">@Labels.Time(change.StartedAt ?? change.ProposedAt)</span> <partial name="/Features/Changes/_Outcome.cshtml" model="change.Outcome" /></p></div></div>
 @switch (change.Outcome)
 {
     case ChangeOutcome.Running:
-        <p class="callout" role="status" hx-get="/changes/@change.Id" hx-trigger="every 2s" hx-push-url="false">The change is being made and checked. This page shows the result as soon as there is one.</p>
+        <p class="callout" role="status" data-live hx-get="/changes/@change.Id" hx-trigger="every 2s" hx-target="#change" hx-select="#change" hx-swap="outerHTML" hx-push-url="false" hx-sync="closest .shell:drop">The change is being made and checked. This page shows the result as soon as there is one.</p>
         break;
     case ChangeOutcome.Applied:
         <p class="callout success" role="status">@(change.Request.IsAction ? "It was asked for, and accepted." : "The change was made, and reading it back showed that it is right.") @change.Message</p>
@@ -56,3 +57,4 @@
     if (change.Outcome is ChangeOutcome.Failed or ChangeOutcome.Undone || (change.Outcome == ChangeOutcome.Unknown && change.Request.IsAction)) { <form method="post"><button class="btn" type="submit" asp-page-handler="Again">Make a new preview</button></form> }
 }
 @if (change.UndoOf is { } undone) { <p class="secondary">This takes back <a href="/changes/@undone">an earlier change</a>.</p> }
+</div>

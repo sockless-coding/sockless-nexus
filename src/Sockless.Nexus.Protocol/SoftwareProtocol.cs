@@ -99,3 +99,10 @@ public sealed record WorkRequest(string Version, DateTimeOffset LocalTime, WorkR
 
 /// <param name="WaitSeconds">Ask again after this, because a person is looking at a preview. Null: there is nothing to do.</param>
 public sealed record WorkResponse(WorkOrder? Order, int? WaitSeconds);
+
+/// <summary>What the package manager said since the last time, while an order is at work. Only for people to read.</summary>
+public sealed record WorkProgress(Guid Id, List<string> Lines)
+{
+    /// <summary>In one message.</summary>
+    public const int MaxLines = 200;
+}

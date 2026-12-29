@@ -69,6 +69,74 @@ public sealed class SoftwareAgentTests
         Assert.Null(WindowsSoftware.ParseShow("No package found matching input criteria.", "Example.Tool"));
     }
 
+    [Fact]
+    public void Winget_gets_the_folders_of_the_packages_it_needs()
+    {
+        var apps = Directory.CreateTempSubdirectory("nexus-apps-").FullName;
+        try
+        {
+            string Add(string name) => Directory.CreateDirectory(Path.Combine(apps, name)).FullName;
+            var folder = Add("Microsoft.DesktopAppInstaller_1.30.0.0_x64__8wekyb3d8bbwe");
+            File.WriteAllText(Path.Combine(folder, "AppxManifest.xml"), """
+                <Package xmlns="http://schemas.microsoft.com/appx/manifest/foundation/windows10"><Dependencies>
+                <TargetDeviceFamily Name="Windows.Desktop" /><PackageDependency Name="Example.Libs.140.00" /><PackageDependency Name="Example.Libs.140.00.Desktop" />
+                <PackageDependency Name="Example.Missing" /><PackageDependency Name="..\*" /></Dependencies></Package>
+                """);
+            var libs = Add("Example.Libs.140.00_14.0.1.0_x64__8wekyb3d8bbwe");
+            Add("Example.Libs.140.00.Desktop_14.0.9.0_x64__8wekyb3d8bbwe");
+            var newest = Add("Example.Libs.140.00.Desktop_14.0.10.0_x64__8wekyb3d8bbwe");
+            Add("Example.Libs.140.00.Desktop_14.0.11.0_x86__8wekyb3d8bbwe");
+            Assert.Equal([libs, newest], WindowsSoftware.PartsOf(Path.Combine(folder, "winget.exe")));
+            Assert.Empty(WindowsSoftware.PartsOf(Path.Combine(folder, "other.exe")));
+            Assert.Empty(WindowsSoftware.PartsOf(Path.Combine(libs, "winget.exe"))); // no manifest
+        }
+        finally
+        {
+            Directory.Delete(apps, recursive: true);
+        }
+    }
+
+    [Fact]
+    public void Windows_gets_its_updates_without_winget()
+    {
+        var windows = new WindowsSoftware((_, _) => new(0, "", ""));
+        var order = new WorkOrder(Guid.NewGuid(), WorkStep.Plan, WorkAction.UpdateAll);
+        var found = new FoundOnWindows(DateTimeOffset.UtcNow, [new("1", "Update", "KB1", true)], [], null, "winget is broken.");
+        Assert.Equal("1", windows.Plan(order, found).Single().Id);
+        Assert.Contains("winget is broken", Assert.Throws<AgentException>(() => windows.Plan(order, found with { Updates = [] })).Message);
+        Assert.Empty(windows.Plan(order, found with { Updates = [], PackagesProblem = null })); // no winget at all: nothing to do, and nothing wrong
+        Assert.Empty(windows.Plan(order with { SecurityOnly = true }, found with { Updates = [] }));
+        Assert.Contains("winget is broken", Assert.Throws<AgentException>(() => windows.Plan(order with { Action = WorkAction.Update, Targets = [new("A.B", SoftwareForm.Application)] }, found)).Message);
+        Assert.Throws<AgentException>(() => windows.Plan(order, found with { Problem = "Windows Update is broken." }));
+    }
+
+    [Fact]
+    public async Task What_a_program_says_is_passed_on_line_by_line()
+    {
+        List<string> said = [];
+        const string text = "Get:1 one\r\n  10%\r  50%\rdone\r\n\n-\nlast";
+        Assert.Equal(text, await Tool.ReadAsync(new StringReader(text), said.Add));
+        Assert.Equal(["Get:1 one", "done", "last"], said);
+
+        // It keeps what could not be sent, and leaves out what must not leave the machine.
+        List<string> arrived = [];
+        var tries = 0;
+        await using (var progress = new Progress(lines =>
+        {
+            if (Interlocked.Increment(ref tries) == 1)
+                throw new AgentException("Nexus restarts.");
+            arrived.AddRange(lines);
+            return Task.FromResult(true);
+        }))
+        {
+            progress.Say("Get:1 https://user:secret@example.com/debian");
+            while (Volatile.Read(ref tries) == 0)
+                await Task.Delay(20, Ct);
+            progress.Say("two");
+        }
+        Assert.Equal(["Get:1 https://example.com/debian", "two"], arrived);
+    }
+
     private sealed class FakeManager : ISoftwareManager
     {
         public List<PlannedChange> Planned { get; set; } = [new("a", "a", SoftwareForm.Package, "1", "2"), new("b", "b", SoftwareForm.Package, null, "1")];
@@ -509,6 +577,52 @@ public sealed class SoftwareTests(PostgresFixture postgres) : IAsyncDisposable
         Assert.Equal(["Updated: openssl to 3.0.2-1"], await QueryAsync(db => db.Events.Where(e => e.Kind == EventKind.Software).Select(e => e.Text).ToListAsync(Ct)));
     }
 
+    private async Task<HttpStatusCode> SayAsync(string? credential, Guid job, params string[] lines)
+    {
+        using var message = new HttpRequestMessage(HttpMethod.Post, AgentProtocol.ProgressPath) { Content = JsonContent.Create(new(job, [.. lines]), ProtocolJson.Default.WorkProgress) };
+        message.Headers.Authorization = credential is null ? null : new("Bearer", credential);
+        return (await _app.Browser().SendAsync(message, Ct)).StatusCode;
+    }
+
+    [Fact]
+    public async Task What_a_machine_says_is_shown_while_it_works()
+    {
+        await SetUpAsync();
+        var second = await AddMachineAsync("server-2");
+        var admin = await AdminAsync();
+        var url = await StartAsync(admin, Page, "UpdateAll");
+        var id = (await AskAsync()).Order!.Id;
+        Assert.Equal(HttpStatusCode.NoContent, await SayAsync(_credential, id, "Reading <b>lists</b>\0"));
+        Assert.Contains("Reading &lt;b&gt;lists&lt;/b&gt;", await admin.GetStringAsync(url, Ct));
+
+        // Not without a credential, not about the work of another machine, and not when nothing is going on.
+        Assert.Equal(HttpStatusCode.Unauthorized, await SayAsync(null, id, "no"));
+        Assert.Equal(HttpStatusCode.Unauthorized, await SayAsync("guess", id, "no"));
+        Assert.Equal(HttpStatusCode.NotFound, await SayAsync(second.Credential, id, "no"));
+        await AskAsync(new(id, WorkOutcome.Planned) { Changes = [Update], Message = "Without programs from winget." });
+        Assert.Equal(HttpStatusCode.NotFound, await SayAsync(_credential, id, "no"));
+        Assert.Contains("Without programs from winget", await admin.GetStringAsync(url, Ct));
+
+        await ConfirmAsync(admin, url);
+        await AskAsync();
+        for (var i = 0; i < 4; i++)
+            Assert.Equal(HttpStatusCode.NoContent, await SayAsync(_credential, id, [.. Enumerable.Range(i * 200, 200).Select(n => $"line {n}.")]));
+        var lines = await QueryAsync(db => db.SoftwareLogs.Where(l => l.JobId == id).Select(l => l.Lines).SingleAsync(Ct));
+        Assert.Equal((SoftwareLog.MaxLines, "line 799."), (lines.Count, lines[^1]));
+        await QueryAsync(db => db.SoftwareJobs.ExecuteDeleteAsync(Ct));
+        Assert.Equal(0, await QueryAsync(db => db.SoftwareLogs.CountAsync(Ct)));
+    }
+
+    [Fact]
+    public async Task Only_who_may_see_software_can_follow_it()
+    {
+        await _app.ReadyAsync();
+        const string url = SoftwareHub.Path + "/negotiate?negotiateVersion=1";
+        Assert.Equal("/sign-in", (await _app.Browser().PostAsync(url, null, Ct)).Headers.Location?.AbsolutePath);
+        Assert.Equal("/access-denied", (await (await _app.SignedInAsync(Role.Viewer)).PostAsync(url, null, Ct)).Headers.Location?.AbsolutePath);
+        Assert.Equal(HttpStatusCode.OK, (await (await _app.SignedInAsync(Role.Operator)).PostAsync(url, null, Ct)).StatusCode);
+    }
+
     [Fact]
     public async Task Two_factor_can_be_turned_off_but_not_the_password()
     {
@@ -608,6 +722,7 @@ public sealed class SoftwareTests(PostgresFixture postgres) : IAsyncDisposable
     {
         await SetUpAsync(runsNexus: true);
         var admin = await AdminAsync();
+        Assert.Contains("Nexus can't restart this machine, but it can install updates", WebUtility.HtmlDecode(await admin.GetStringAsync(Page, Ct)));
         Assert.Contains("is protected", await (await admin.SubmitAsync(Page, [], "?handler=Restart")).TextAsync());
         Assert.Contains("is protected", await (await admin.SubmitAsync(Page, new() { ["mayRestart"] = "true" }, "?handler=UpdateAll")).TextAsync());
         Assert.Equal(0, await QueryAsync(db => db.SoftwareJobs.CountAsync(Ct)));
@@ -620,6 +735,21 @@ public sealed class SoftwareTests(PostgresFixture postgres) : IAsyncDisposable
         var order = (await AskAsync(at: At(1))).Order!;
         Assert.False(order.MayRestart);
         Assert.Contains("doesn't restart by itself", string.Join(" ", (await LastAsync()).Notes));
+    }
+
+    [Fact]
+    public async Task Machines_with_the_same_name_can_be_told_apart()
+    {
+        await SetUpAsync();
+        var twin = new Device();
+        twin.Entered.Name = "SERVER-1";
+        twin.Entered.Kind = DeviceKind.VirtualMachine;
+        twin.Interfaces.Add(new() { Name = "eth0", Addresses = { new() { Ip = IPAddress.Parse("192.0.2.7") } } });
+        await QueryAsync(db => { db.Devices.Add(twin); return db.SaveChangesAsync(Ct); });
+        var html = await (await AdminAsync()).GetStringAsync("/protection", Ct);
+        Assert.Contains("server-1 (other; from the agent server-1)", html);
+        Assert.Contains("SERVER-1 (virtual machine; 192.0.2.7; entered by hand)", html);
+        Assert.Contains("Some devices have the same name", html);
     }
 
     /// <summary>This very moment, with an offset that puts it in this hour of the day, so that tests don't depend on the time of day.</summary>

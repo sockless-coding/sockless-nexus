@@ -71,7 +71,7 @@ public sealed class AppTests(PostgresFixture postgres) : IAsyncDisposable
                 open.Add(endpoint.RoutePattern.RawText!.TrimStart('/'));
         }
 
-        Assert.Equal(["api/agents/enrol", "api/agents/report", "api/agents/update", "api/agents/update/{file}", "api/agents/work", "api/v1/devices", "health", "setup", "sign-in", "sign-in/code", "sign-in/external"], open);
+        Assert.Equal(["api/agents/enrol", "api/agents/report", "api/agents/update", "api/agents/update/{file}", "api/agents/work", "api/agents/work/progress", "api/v1/devices", "health", "setup", "sign-in", "sign-in/code", "sign-in/external"], open);
     }
 
     [Fact]

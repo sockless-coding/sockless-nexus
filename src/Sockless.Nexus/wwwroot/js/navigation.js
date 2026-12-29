@@ -50,7 +50,10 @@
     if (details) details.open = open;
   });
 
-  const fail = message => {
+  // A part of a page that loads itself again. When that fails it tries again, so nobody has to do anything, and the page stays.
+  const isLive = config => config?.elt?.matches?.('[data-live]') ?? false;
+
+  const fail = (message, quiet = false) => {
     const main = document.getElementById('main-content');
     main.querySelector('dialog[open]')?.close(); // it would cover the message
     main.querySelector('.request-error')?.remove();
@@ -59,7 +62,7 @@
     callout.setAttribute('role', 'alert');
     callout.textContent = message;
     main.prepend(callout);
-    callout.scrollIntoView({ block: 'nearest' });
+    if (!quiet) callout.scrollIntoView({ block: 'nearest' });
   };
 
   document.addEventListener('htmx:beforeSwap', event => {
@@ -67,6 +70,10 @@
     scrolled = document.getElementById('main-content').scrollTop;
     rememberOpened();
     const isGet = requestConfig.verb === 'get';
+    if (xhr.status >= 500 && isLive(requestConfig)) {
+      waitForNexus();
+      return;
+    }
     if (xhr.status >= 400) {
       if (isGet) location.assign(xhr.responseURL);
       else fail(`That didn't work (error ${xhr.status}). Reload the page and try again.`);
@@ -88,9 +95,13 @@
   });
   document.addEventListener('htmx:afterSwap', event => {
     if (event.target.id === 'main-content') start();
-    else restoreOpened();
+    else {
+      restoreOpened();
+      if (isLive(event.detail.requestConfig)) document.querySelector('#main-content .request-error')?.remove();
+    }
   });
-  document.addEventListener('htmx:sendError', () => fail("Sockless Nexus can't be reached. Check the connection and try again."));
+  const waitForNexus = () => fail("Sockless Nexus doesn't answer right now. It may be restarting. This page goes on by itself.", true);
+  document.addEventListener('htmx:sendError', event => isLive(event.detail.requestConfig) ? waitForNexus() : fail("Sockless Nexus can't be reached. Check the connection and try again."));
 
   // A form that comes back with errors has the same address, and shouldn't need a second press of Back.
   document.addEventListener('htmx:beforeHistoryUpdate', event => {
