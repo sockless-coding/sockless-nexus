@@ -1,0 +1,18 @@
+## Last commit: 2026-12-20 10:00:00 UTC by admin
+version 12.3R1.7;
+system {
+    host-name sw-core;
+    root-authentication {
+        encrypted-password "$1$must$notbeshown"; ## SECRET-DATA
+    }
+}
+interfaces {
+    ge-0/0/1 {
+        description "to <the> desk";
+    }
+}
+snmp {
+    community mustnotbeshown {
+        authorization read-only;
+    }
+}

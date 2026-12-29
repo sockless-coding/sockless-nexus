@@ -38,6 +38,7 @@ public static partial class Labels
         AlertKind.Agent => "Agents that are silent",
         AlertKind.AddressConflict => "Two devices with the same address",
         AlertKind.Identity => "Another certificate or host key than the accepted one",
+        AlertKind.Backup => "Backups of configurations that fail",
         AlertKind.Change => "Changes that were undone, or whose outcome nobody knows",
         AlertKind.Software => "Updates of software that went wrong",
         AlertKind.Vulnerability => "Known vulnerabilities that are being used in attacks, with an update for them",

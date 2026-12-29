@@ -20,11 +20,13 @@ public sealed class CollectionRunner(IServiceScopeFactory scopes, DatabaseStartu
 
     public ICollector For(SourceKind kind) => collectors.Single(c => c.Kind == kind);
 
-    public Task<Snapshot> ReadAsync(Source source, CancellationToken ct)
+    public Task<Snapshot> ReadAsync(Source source, CancellationToken ct) => For(source.Kind).CollectAsync(Connect(source), ct);
+
+    /// <summary>What it takes to read a source, without the rights that are only for changing it.</summary>
+    public SourceConnection Connect(Source source)
     {
-        var collector = For(source.Kind);
-        var fields = vault.Reveal(source.Fields).Where(f => !Array.Exists(collector.Fields, x => x.Name == f.Key && x.ForChanges)).ToDictionary();
-        return collector.CollectAsync(new(source.Address, fields, source.Pin), ct);
+        var fields = For(source.Kind).Fields;
+        return new(source.Address, vault.Reveal(source.Fields).Where(f => !Array.Exists(fields, x => x.Name == f.Key && x.ForChanges)).ToDictionary(), source.Pin);
     }
 
     protected override async Task ExecuteAsync(CancellationToken ct)

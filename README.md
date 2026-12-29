@@ -11,6 +11,7 @@ A self-hosted inventory of every device in a home lab: what it is, what it is co
 - **Racks and floor maps:** draw where everything is, and print labels with a QR code.
 - **Changes on devices**, such as a DHCP reservation or a VLAN on a port: with a preview, a password, a check afterwards and a way back. Off until you allow it.
 - **Software:** what is installed on Debian, Ubuntu, Proxmox and Windows, which updates are waiting, and what has a known vulnerability. Install, update and remove from Nexus, or let machines update at night. Off until you allow it.
+- **Backups of configurations** of pfSense and Juniper every day, encrypted, with what changed since the last one. Off until you allow it.
 - **History and alerts** by webhook or email, for example for a device that nobody knows.
 - **Roles and audit log:** Viewer, Operator and Admin, and a record of every change.
 

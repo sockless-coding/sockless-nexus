@@ -10,6 +10,7 @@ import fcntl
 import os
 import time
 import xml.etree.ElementTree as ET
+from xml.sax.saxutils import escape
 
 RUNNING, CANDIDATE, OLD, DEADLINE, LOCK = (f"/state/{n}" for n in ("running.xml", "candidate.xml", "old.xml", "deadline", "lock"))
 
@@ -115,6 +116,8 @@ def carry_out(operation):
 
     if name == "get-config":
         return f"<data>{text(RUNNING)}</data>"
+    if name == "get-configuration" and operation.get("format") == "text" and operation.get("database") == "committed":
+        return f"<configuration-text>\n{escape(text('/fake/committed.txt'))}</configuration-text>"
     if name == "get-configuration":
         return f"<configuration-information><configuration-output>\n{'' if text(CANDIDATE) == text(RUNNING) else '[edit] changed'}\n</configuration-output></configuration-information>"
     if name == "lock":

@@ -30,7 +30,7 @@ public sealed class FindProblems(NexusDbContext db)
         var sources = await db.Sources.ToDictionaryAsync(s => s.Id, ct);
         return
         [
-            .. await NewDevicesAsync(now, ct), .. await MissingDevicesAsync(ct), .. await SourcesAsync(sources, ct), .. await AgentsAsync(sources, now, ct),
+            .. await NewDevicesAsync(now, ct), .. await MissingDevicesAsync(ct), .. await SourcesAsync(sources, ct), .. Backups(sources), .. await AgentsAsync(sources, now, ct),
             .. await ConflictsAsync(sources, now, ct), .. await ChangesAsync(now, ct), .. await WarrantiesAsync(now, ct), .. await SoftwareAsync(now, ct), .. await VulnerabilitiesAsync(ct),
         ];
     }
@@ -43,6 +43,7 @@ public sealed class FindProblems(NexusDbContext db)
     {
         AlertKind.MissingDevice => await db.Devices.AnyAsync(d => d.Id == alert.SubjectId && d.Status == DeviceStatus.Active, ct),
         AlertKind.Source or AlertKind.Agent or AlertKind.Identity => await db.Sources.AnyAsync(s => s.Id == alert.SubjectId && s.Enabled, ct),
+        AlertKind.Backup => await db.Sources.AnyAsync(s => s.Id == alert.SubjectId && s.Enabled && s.BackupsEnabled && s.BackupFailures == 0, ct),
         AlertKind.Change => await db.Changes.AnyAsync(c => c.Id == alert.SubjectId && c.Outcome == ChangeOutcome.Applied, ct),
         AlertKind.AddressConflict => true,
         AlertKind.Vulnerability => await db.Machines.AnyAsync(m => m.SourceId == alert.SubjectId, ct) && !await db.Findings.AnyAsync(f => f.SourceId == alert.SubjectId && f.IsExploited && f.Fixed != null, ct),
@@ -82,6 +83,9 @@ public sealed class FindProblems(NexusDbContext db)
                     (await db.Runs.Where(r => r.SourceId == source.Id).OrderByDescending(r => r.StartedAt).Select(r => r.Message).FirstOrDefaultAsync(ct) ?? "") + " What it said before is kept."));
         return found;
     }
+
+    private static List<Problem> Backups(Dictionary<Guid, Source> sources) =>
+        [.. sources.Values.Where(s => s is { Enabled: true, BackupsEnabled: true, BackupFailures: >= MinFailures }).Select(s => new Problem(AlertKind.Backup, s.Id, s.Id, $"The configuration of {Name(s.Name)} can't be backed up", $"{s.BackupProblem} The copies from before are kept."))];
 
     private async Task<List<Problem>> AgentsAsync(Dictionary<Guid, Source> sources, DateTimeOffset now, CancellationToken ct) =>
         // The patience is for after Nexus itself was off: then it heard nobody for a while.

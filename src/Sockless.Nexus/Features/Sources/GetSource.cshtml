@@ -65,6 +65,13 @@ else if (Model.TestError is not null) { <p class="callout danger" role="alert">@
         }
     </form>
 }
+@if (canManage && Model.CanBackUp)
+{
+    <section class="card">
+        <div class="card-header"><h2>Backups</h2><span class="badge @(!source.BackupsEnabled ? "" : source.BackupProblem is null ? "success" : "warning")">@(!source.BackupsEnabled ? "Off" : source.BackupProblem is null ? "Every day" : "The last one failed")</span></div>
+        <p>Nexus can keep copies of its whole configuration, and show what changed. <a href="/sources/@source.Id/backups">Backups of @source.Name</a></p>
+    </section>
+}
 @if (Model.Runs.Count > 0)
 {
     <div class="table-card">
