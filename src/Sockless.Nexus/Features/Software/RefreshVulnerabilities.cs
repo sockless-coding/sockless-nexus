@@ -8,7 +8,7 @@ using Sockless.Nexus.Integrations.Vulnerabilities;
 
 namespace Sockless.Nexus.Features.Software;
 
-/// <summary>Reads the lists of vulnerabilities and the news of CERTs once a day, and sooner when a machine has a package that wasn't looked for.</summary>
+/// <summary>Reads the lists of vulnerabilities, the releases of systems and the news of CERTs once a day, and sooner when a machine has a package that wasn't looked for.</summary>
 public sealed class RefreshVulnerabilities(IServiceScopeFactory scopes, DatabaseStartup database, VulnerabilityLists lists, IOptions<NexusOptions> options, ILogger<RefreshVulnerabilities> logger) : BackgroundService
 {
     private static readonly TimeSpan Daily = TimeSpan.FromHours(24), Again = TimeSpan.FromHours(1), Round = TimeSpan.FromMinutes(5), Limit = TimeSpan.FromMinutes(15), Kept = TimeSpan.FromDays(365);
@@ -57,6 +57,10 @@ public sealed class RefreshVulnerabilities(IServiceScopeFactory scopes, Database
         }
         if (machines.Count == 0 && !hasImages)
             return; // nothing is fetched for nobody
+
+        if (machines.Count > 0)
+            foreach (var system in SystemRelease.Systems)
+                await ReadReleasesAsync(system, now, ct);
 
         var changed = await ReadAsync(VulnerabilityFeed.Exploited, [], now, ct) ? machines.Select(m => m.Id).ToHashSet() : [];
         foreach (var (feed, packages) in wanted)
@@ -189,6 +193,32 @@ public sealed class RefreshVulnerabilities(IServiceScopeFactory scopes, Database
             feed.Problem = null;
         await db.SaveChangesAsync(ct);
         return true;
+    }
+
+    private async Task ReadReleasesAsync(string system, DateTimeOffset now, CancellationToken ct)
+    {
+        await using var scope = scopes.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<NexusDbContext>();
+        if (await DueAsync(db, SystemRelease.FeedOf(system), now, ct) is not { } feed)
+            return;
+        try
+        {
+            using var limit = CancellationTokenSource.CreateLinkedTokenSource(ct);
+            limit.CancelAfter(Limit);
+            var found = await lists.ReadReleasesAsync(system, limit.Token);
+            await using var transaction = await db.Database.BeginTransactionAsync(ct);
+            await db.SystemReleases.Where(r => r.System == system).ExecuteDeleteAsync(ct);
+            db.SystemReleases.AddRange(found);
+            (feed.ReadAt, feed.Problem) = (now, null);
+            await db.SaveChangesAsync(ct);
+            await transaction.CommitAsync(ct);
+            return;
+        }
+        catch (Exception e) when (IsExpected(e, ct))
+        {
+            Failed(feed, e);
+        }
+        await db.SaveChangesAsync(ct);
     }
 
     private async Task ReadAdvisoriesAsync(string publisher, DateTimeOffset now, CancellationToken ct)

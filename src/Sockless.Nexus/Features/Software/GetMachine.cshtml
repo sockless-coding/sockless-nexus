@@ -4,10 +4,18 @@
 @using Sockless.Nexus.Protocol
 @{ var (machine, source) = (Model.Machine, Model.Source); ViewData["Title"] = $"Software of {source.Name}"; ViewData["Section"] = "Software"; var canChange = Model.CanChange; var isWindows = machine?.System == "windows"; }
 <p class="breadcrumbs"><a href="/software">Software</a> / @source.Name</p>
-<div class="page-header"><div><h1>@source.Name</h1><p>@if (machine is not null) { <span class="mono">@machine.System @machine.Release</span> } @if (machine?.RestartNeeded == true) { <span class="badge warning">Restart needed</span> } <a href="/agents/@source.Id">Agent</a></p></div>
+<div class="page-header"><div><h1>@source.Name</h1><p>@if (machine is not null) { <span class="mono">@(Model.Release?.Current.Label ?? $"{machine.System} {machine.Release}")</span> } @if (machine?.RestartNeeded == true) { <span class="badge warning">Restart needed</span> } <a href="/agents/@source.Id">Agent</a></p></div>
     <div class="actions"><a class="btn" href="/software/vulnerabilities?machine=@source.Id">Vulnerabilities (@Model.Vulnerable)</a></div>
 </div>
 <partial name="/Common/Layout/_Errors.cshtml" />
+@if (Model.Release is { } release && (release.Next is not null || release.HasEnded || release.EndsSoon))
+{
+    <div class="callout @(release.HasEnded ? "danger" : release.EndsSoon ? "warning" : "")">
+        @if (release.HasEnded) { <p>The support of @release.Current.Label ended on @release.Current.EndsOn!.Value.ToString("yyyy-MM-dd"). It gets no free security updates any more.</p> }
+        else if (release.Current.EndsOn is { } ends) { <p>@release.Current.Label gets security updates until @ends.ToString("yyyy-MM-dd").</p> }
+        @if (release.Next is { } next) { <p>@next.Label is available. Nexus can't install that: it changes the package sources, asks questions, and can't be undone. Have a backup, and follow <a href="@release.Guide" target="_blank" rel="noopener noreferrer">the guide of its makers</a>.</p> }
+    </div>
+}
 @if (Model.Open is { } open) { <p class="callout">@(open.State == JobState.Planned ? "A preview waits for a confirmation: " : "Going on now: ")<a href="/software/jobs/@open.Id">@open.Summary</a></p> }
 <section class="card">
     <div class="card-header"><h2>Updates</h2><span class="secondary">@(machine?.CheckedAt is { } at ? "Looked for " + Labels.Time(at) : "Not known when it last looked")</span></div>

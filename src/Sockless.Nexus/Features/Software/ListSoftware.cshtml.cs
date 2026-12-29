@@ -21,7 +21,7 @@ public sealed class ListSoftwareModel(NexusDbContext db, SoftwareChanger changer
     private const int RecentBatches = 5;
 
     /// <param name="Obstacle">Why it can't be changed from here now. Null when it can.</param>
-    public sealed record Row(MachineSoftware Machine, string Name, int Installed, int Updates, int Security, int Vulnerable, int Exploited, bool IsChecked, string? Obstacle, SoftwareJob? Open);
+    public sealed record Row(MachineSoftware Machine, string Name, int Installed, int Updates, int Security, int Vulnerable, int Exploited, bool IsChecked, string? Obstacle, SoftwareJob? Open, ReleaseState? Release);
 
     [BindProperty(SupportsGet = true)] public string? Q { get; set; }
 
@@ -78,9 +78,10 @@ public sealed class ListSoftwareModel(NexusDbContext db, SoftwareChanger changer
         var findings = await db.Findings.Where(f => f.Fixed != null).GroupBy(f => f.SourceId).Select(g => new { g.Key, All = g.Select(f => f.Cve).Distinct().Count(), Exploited = g.Where(f => f.IsExploited).Select(f => f.Cve).Distinct().Count() }).ToDictionaryAsync(c => c.Key, ct);
         var feeds = await db.VulnerabilityFeeds.Where(f => f.ReadAt != null).Select(f => f.Name).ToListAsync(ct);
         var open = (await db.SoftwareJobs.AsNoTracking().Where(j => j.SourceId != null && (j.State == JobState.Asked || j.State == JobState.Planned || j.State == JobState.Confirmed || j.State == JobState.Running)).ToListAsync(ct)).ToLookup(j => j.SourceId);
+        var releases = await db.ReadReleasesAsync(DateTimeOffset.UtcNow, ct);
         Rows = [.. (await db.Machines.AsNoTracking().ToListAsync(ct)).Select(m => (Machine: m, Source: sources[m.SourceId], Count: counts.GetValueOrDefault(m.SourceId), Found: findings.GetValueOrDefault(m.SourceId)))
             .Select(x => new Row(x.Machine, x.Source.Name, x.Count?.Installed ?? 0, x.Count?.Updates ?? 0, x.Count?.Security ?? 0, x.Found?.All ?? 0, x.Found?.Exploited ?? 0, Vulnerabilities.FeedOf(x.Machine) is { } feed && feeds.Contains(feed),
-                ObstacleOf(x.Source, asked.GetValueOrDefault(x.Source.Id)), open[x.Source.Id].MaxBy(j => j.AskedAt)))
+                ObstacleOf(x.Source, asked.GetValueOrDefault(x.Source.Id)), open[x.Source.Id].MaxBy(j => j.AskedAt), releases.GetValueOrDefault(x.Source.Id)))
             .OrderBy(r => Labels.SortKey(r.Name), StringComparer.Ordinal)];
 
         var batches = await db.SoftwareJobs.Where(j => j.BatchId != null).GroupBy(j => j.BatchId).OrderByDescending(g => g.Max(j => j.AskedAt)).Take(RecentBatches).Select(g => g.Key).ToListAsync(ct);

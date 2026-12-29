@@ -42,6 +42,7 @@ public static partial class Labels
         AlertKind.Change => "Changes that were undone, or whose outcome nobody knows",
         AlertKind.Software => "Updates of software that went wrong",
         AlertKind.Vulnerability => "Known vulnerabilities that are being used in attacks, with an update for them",
+        AlertKind.EndOfSupport => "Systems whose support ends",
         _ => "Warranties that end",
     };
 

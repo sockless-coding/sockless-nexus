@@ -352,6 +352,57 @@ public sealed class VulnerabilityTests(PostgresFixture postgres)
         Assert.Equal(new Dictionary<string, Severity> { ["CVE-2026-0001"] = Severity.High, ["CVE-2026-0002"] = Severity.High, ["CVE-2026-0003"] = Severity.Medium },
             await VulnerabilityLists.ReadRatingsAsync(new Slow(Encoding.UTF8.GetBytes(Rated)), Ct));
 
+    private const string DebianTable = """
+        version,codename,series,created,release,eol,eol-lts,eol-elts
+        11,Bullseye,bullseye,2019-07-06,2021-08-14,2024-08-14,2026-08-31,2031-06-30
+        12,Bookworm,bookworm,2021-08-14,2023-06-10,2026-07-11,2028-06-30,2033-06-30
+        13,Trixie,trixie,2023-06-10,2025-08-09,2028-08-09,2030-06-30,2035-06-30
+        14,Forky,forky,2025-08-09
+        ,Sid,sid,1993-08-16
+        15,Bad,../bad,2020-01-01,2026-01-01
+        """;
+    private const string UbuntuTable = """
+        version,codename,series,created,release,eol,eol-server,eol-esm,eol-legacy
+        22.04 LTS,Jammy Jellyfish,jammy,2021-10-14,2022-04-21,2027-06-01,2027-06-01,2032-04-09
+        24.04 LTS,Noble Numbat,noble,2023-10-12,2024-04-25,2029-05-31,2029-05-31,2034-04-25,2039-04-28
+        24.10,Oracular Oriole,oracular,2024-04-25,2024-10-10,2025-07-10
+        25.04,Plucky Puffin,plucky,2024-10-10,2025-04-17,2026-01-15
+        25.10,Questing Quokka,questing,2025-04-17,2025-10-09,2026-07-09
+        26.04 LTS,Resolute Raccoon,resolute,2025-10-09,2026-04-23,2031-05-29,2031-05-29,2036-04-23
+        """;
+    private const string ProxmoxList = """[{"cycle":"9","releaseDate":"2025-08-05","eol":false},{"cycle":"8","releaseDate":"2023-06-22","eol":"2026-08-31"},{"cycle":"../x","releaseDate":"2023-06-22","eol":false}]""";
+
+    [Fact]
+    public void The_next_release_is_one_that_a_machine_can_go_to()
+    {
+        List<SystemRelease> With(string offered) => [.. VulnerabilityLists.ReadTable(DebianTable, "debian", null), .. VulnerabilityLists.ReadTable(UbuntuTable, "ubuntu", VulnerabilityLists.ReadOffered(offered)), .. VulnerabilityLists.ReadCycles(ProxmoxList)];
+        var all = With("Dist: noble\nSupported: 1\n\nDist: resolute\nSupported: 1\n");
+        Assert.DoesNotContain(all, r => r.Key.Contains('.') || r.Key is "sid" or "forky");
+        var today = new DateOnly(2026, 6, 10);
+        ReleaseState? Of(string system, string release, DateOnly? at = null, List<SystemRelease>? releases = null, params (string, string)[] makers) =>
+            SystemReleases.Of(new() { System = system, Release = release }, makers.ToDictionary(m => m.Item1, m => m.Item2), releases ?? all, at ?? today);
+
+        Assert.Equal(("Debian 11", "Debian 12", true), (Of("debian", "bullseye")!.Current.Label, Of("debian", "bullseye")!.Next!.Label, Of("debian", "bullseye")!.EndsSoon)); // one step, never two
+        Assert.Equal(("Debian 13", false, new DateOnly(2028, 6, 30)), (Of("debian", "bookworm")!.Next!.Label, Of("debian", "bookworm")!.EndsSoon, Of("debian", "bookworm")!.Current.EndsOn));
+        Assert.Null(Of("debian", "trixie")!.Next);
+        Assert.Null(Of("debian", "forky"));
+        Assert.Null(Of("windows", "26100.1"));
+        Assert.Null(Of("debian", "bookworm", new(2025, 8, 8))!.Next); // the day before
+
+        Assert.Equal("Ubuntu 24.04 LTS", Of("ubuntu", "jammy")!.Next!.Label);
+        Assert.Equal("Ubuntu 26.04 LTS", Of("ubuntu", "noble")!.Next!.Label);
+        Assert.Null(Of("ubuntu", "noble", releases: With("Dist: noble"))!.Next); // released, but not offered yet
+        Assert.Equal("Ubuntu 25.10", Of("ubuntu", "oracular")!.Next!.Label); // the one in between is over
+        Assert.True(Of("ubuntu", "oracular")!.HasEnded);
+
+        var proxmox = Of("debian", "bookworm", makers: ("pve-manager", "8.4.1"))!;
+        Assert.Equal(("Proxmox VE 8", "Proxmox VE 9", "https://pve.proxmox.com/wiki/Upgrade_from_8_to_9"), (proxmox.Current.Label, proxmox.Next!.Label, proxmox.Guide));
+        Assert.Null(Of("debian", "trixie", makers: ("pve-manager", "9.3.1"))!.Next);
+        Assert.Null(Of("debian", "bookworm", makers: ("proxmox-backup-server", "3.4-1")));
+        Assert.Throws<InvalidDataException>(() => VulnerabilityLists.ReadTable("<html>", "debian", null));
+        Assert.Throws<InvalidDataException>(() => VulnerabilityLists.ReadCycles("{}"));
+    }
+
     [Fact]
     public void News_only_leads_to_its_own_site()
     {
@@ -409,6 +460,10 @@ public sealed class VulnerabilityTests(PostgresFixture postgres)
         var sites = new FakeSites(url => url switch
         {
             _ when url.EndsWith("tracker/data/json") => new StringContent("""{"openssl":{"CVE-2026-0001":{"releases":{"bookworm":{"status":"open","urgency":"not yet assigned"}}},"CVE-2026-0009":{"releases":{"bookworm":{"status":"open","urgency":"low"}}}}}"""),
+            _ when url.EndsWith("/debian.csv") => new StringContent(DebianTable),
+            _ when url.EndsWith("/ubuntu.csv") => new StringContent(UbuntuTable),
+            _ when url.EndsWith("/meta-release-lts") => new StringContent("Dist: noble"),
+            _ when url.EndsWith("/proxmox-ve.json") => new StringContent(isBroken ? ProxmoxList : "[]"),
             _ when url.Contains("known_exploited") => new StringContent("""{"vulnerabilities":[]}"""),
             _ when url.EndsWith("-2011.json.gz") && isBroken => new ByteArrayContent(Packed(Rated).ToArray()[..60]), // breaks off halfway
             _ when url.EndsWith("-2027.json.gz") => null,
@@ -423,6 +478,8 @@ public sealed class VulnerabilityTests(PostgresFixture postgres)
         await refresh.RefreshAsync(now, Ct);
         Assert.Equal([("CVE-2026-0001", Severity.High), ("CVE-2026-0009", Severity.Low)], (await QueryAsync(db => db.Findings.OrderBy(f => f.Cve).ToListAsync(Ct))).Select(f => (f.Cve, f.Severity)));
         Assert.DoesNotContain(sites.Asked, url => url.Contains("CVE-2026") || url.Contains("openssl") || url.Contains("bookworm"));
+        Assert.Equal(4, sites.Asked.Count(url => url.EndsWith(".csv") || url.EndsWith("-lts") || url.EndsWith("proxmox-ve.json"))); // also about what is not here
+        Assert.Equal((3, 6, 2), await QueryAsync(async db => (await db.SystemReleases.CountAsync(r => r.System == "debian", Ct), await db.SystemReleases.CountAsync(r => r.System == "ubuntu", Ct), await db.SystemReleases.CountAsync(r => r.System == "proxmox", Ct))));
         var ratings = await QueryAsync(db => db.VulnerabilityFeeds.SingleAsync(f => f.Name == VulnerabilityFeed.Ratings, Ct));
         Assert.Equal((24, false, true), (ratings.Items.Count, ratings.Items.Contains("2011"), ratings.Problem is not null)); // 2002 to 2026 without that one
 
@@ -440,6 +497,7 @@ public sealed class VulnerabilityTests(PostgresFixture postgres)
         sites.Asked.Clear();
         await refresh.RefreshAsync(now.AddDays(10), Ct);
         Assert.Equal(27, sites.Asked.Count(u => u.Contains("nvdcve")));
+        Assert.Equal(2, await QueryAsync(db => db.SystemReleases.CountAsync(r => r.System == "proxmox", Ct))); // an empty answer wipes nothing out
 
         var html = await (await app.SignedInAsync(Role.Operator)).GetStringAsync("/software/advisories", Ct);
         Assert.Contains("Found here", html);
@@ -575,6 +633,39 @@ public sealed class SoftwareTests(PostgresFixture postgres) : IAsyncDisposable
         Assert.Contains("None that the machine knows of", await admin.GetStringAsync(Page, Ct));
         Assert.Equal(["software.confirmed", "software.applied"], await QueryAsync(db => db.Audit.Where(a => a.Action.StartsWith("software.")).OrderBy(a => a.Id).Select(a => a.Action).ToListAsync(Ct)));
         Assert.Equal(["Updated: openssl to 3.0.2-1"], await QueryAsync(db => db.Events.Where(e => e.Kind == EventKind.Software).Select(e => e.Text).ToListAsync(Ct)));
+    }
+
+    [Fact]
+    public async Task A_newer_release_is_shown_and_the_end_of_support_gives_an_alert()
+    {
+        await SetUpAsync();
+        var @operator = await _app.SignedInAsync(Role.Operator);
+        Assert.Contains("debian bookworm", await @operator.GetStringAsync(Page, Ct)); // no list yet
+        var today = DateOnly.FromDateTime(DateTime.UtcNow);
+        async Task<Problem?> ProblemAsync()
+        {
+            await using var scope = _app.Services.CreateAsyncScope();
+            return (await scope.ServiceProvider.GetRequiredService<FindProblems>().LookAsync(DateTimeOffset.UtcNow, Ct)).Find(p => p.Kind == AlertKind.EndOfSupport);
+        }
+        Task<int> EndsAsync(int days) => QueryAsync(async db =>
+        {
+            await db.SystemReleases.ExecuteDeleteAsync(Ct);
+            db.SystemReleases.AddRange(new SystemRelease { System = "debian", Key = "bookworm", Label = "Debian 12", ReleasedOn = today.AddYears(-3), EndsOn = today.AddDays(days) }, new SystemRelease { System = "debian", Key = "trixie", Label = "Debian 13", ReleasedOn = today.AddYears(-1) });
+            return await db.SaveChangesAsync(Ct);
+        });
+
+        await EndsAsync(200);
+        Assert.Null(await ProblemAsync());
+        var html = await @operator.GetStringAsync(Page, Ct);
+        Assert.Contains("Debian 13 is available", html);
+        Assert.Contains("https://www.debian.org/releases/trixie/releasenotes", html);
+        Assert.Contains("Debian 13 available", await @operator.GetStringAsync("/software", Ct));
+
+        await EndsAsync(30);
+        Assert.Equal(("The support of Debian 12 on server-1 ends soon", 0), ((await ProblemAsync())!.Title, (await ProblemAsync())!.Stage));
+        await EndsAsync(-1);
+        Assert.Equal(("The support of Debian 12 on server-1 has ended", 1), ((await ProblemAsync())!.Title, (await ProblemAsync())!.Stage));
+        Assert.Contains("Support has ended", await @operator.GetStringAsync("/software", Ct));
     }
 
     private async Task<HttpStatusCode> SayAsync(string? credential, Guid job, params string[] lines)

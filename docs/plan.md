@@ -624,6 +624,8 @@ Something installable is useful much earlier: the release workflow can be moved 
 - [x] News from CERT-EU and CERT-SE, with what may be about something here
 - [x] Several machines at once: choose machines, or a program wherever it has an update, and confirm all previews together
 - [x] What a machine says while it is at work, live on the page
+- [x] Whether a newer release of Debian, Ubuntu or Proxmox VE is available, and when the support of a release ends, with an alert
+- [ ] The same for Windows
 - [ ] A trial on a throwaway Windows machine: installing updates, and winget as SYSTEM
 - [ ] Other systems: dnf, and what else turns out to be needed
 
@@ -637,6 +639,7 @@ Something installable is useful much earlier: the release workflow can be moved 
 - **An order is given once.** When it got lost, or the machine stopped halfway, Nexus says "failed" or "unknown" and never repeats it.
 - **There is no undo.** The pages say so.
 - **Live:** the worker sends what apt, Windows Update or winget says to `POST /api/agents/work/progress`, about once a second. Nexus keeps the last 500 lines with the job. Over SignalR (`/live/software`) it only tells open pages that something moved. They load their part again, with the usual checks. The work never waits for this, and what was said while Nexus restarted follows later.
+- **Releases of systems** are only shown, never installed: that changes the package sources, asks questions and can remove packages. The next one is always one step further, and for an Ubuntu with long support only once Ubuntu itself offers it. The end of Debian is that of its long term support. Proxmox VE says that it is Debian, so it is known by its package `pve-manager`; its list comes from endoflife.date, because Proxmox publishes none for programs. Nothing is shown for Proxmox Backup Server and Mail Gateway.
 - **winget as SYSTEM** doesn't get the folders of the packages it needs from Windows, and ends with `0xC0000135` where nobody installed the runtime of Visual C++. The agent reads them from the manifest of winget and puts them on its path. When winget still fails, the updates of Windows go on without it, and the preview says so. A machine without winget, such as Server Core, only gets the updates of Windows, and that is no problem to report.
 - **Several machines at once** is one `SoftwareJob` per machine with the same `BatchId`. Each machine makes and checks its own preview, as always. The confirmation counts for exactly the previews that were on the page, and is only possible when none is still to come. A machine that can't take part is left out with the reason, and doesn't stop the others.
 - **A host is not restarted together with what runs in it**, or it could cut off a guest in the middle of an update. Its updates go on without the restart.

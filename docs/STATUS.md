@@ -32,6 +32,7 @@ Last updated: 2026-12-29. Read this first when picking the work up again, and up
 - Added after release 2026.12.5: software of several machines at once, with one page for all previews, and updates by program
 - Added after release 2026.12.5: `NEXUS_CHANGES_NEED_TWO_FACTOR=false` allows changes by an Admin without two-factor sign-in
 - Added after release 2026.12.6: what a machine says while it installs updates, live on the page; the updates of Windows go on when winget doesn't work; and devices with the same name can be told apart under Protected paths
+- Added after release 2026.12.6: a newer release of Debian, Ubuntu or Proxmox VE is shown, and an alert comes 90 days before the support of a release ends
 - Phase 16: what stops when a device goes down, an order to shut down in, a list of weak points, and the same in the preview of a change
 - Release 2026.12.6, with phase 16 and the three points above it in it
 - Phase 17: a copy of the configuration of pfSense and Juniper every day, with what changed. Not in a release yet
@@ -68,6 +69,7 @@ The security review looked at role checks, secrets, certificates and host keys, 
 - Software on Windows: reading updates and the list of winget was tried. Installing an update, winget as SYSTEM, and restarting were not. The CI only checks that the worker runs and asks. On a real machine winget as SYSTEM failed with `0xC0000135`. The agent now gives it the folders it needs, which was only checked against the list of what winget loads
 - Several machines at once: only in the tests, and in a browser with made-up machines
 - Update rules: only in the tests, not through a night on a machine
+- Releases of systems: the real lists were read. Whether Proxmox VE is recognised was only tried in the tests
 - Vulnerabilities: the real lists were read, and Debian was compared with a real machine. Ubuntu and Windows only in the tests
 - Scans of images from Port: only from a fake. Port gives them since 2026.12.5
 - What stops without a device: only in the tests, with made-up networks. Compare it with the real lab during the trial
