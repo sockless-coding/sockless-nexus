@@ -11,7 +11,7 @@ using Sockless.Nexus.Domain;
 namespace Sockless.Nexus.Features.Auth;
 
 [AllowAnonymous]
-public sealed class SignInModel(SignInManager<NexusUser> signIn, NexusDbContext db, IOptions<NexusOptions> options) : PageModel
+public sealed class SignInModel(SignInManager<NexusUser> signIn, NexusDbContext db, PasswordCheck passwords, IOptions<NexusOptions> options) : PageModel
 {
     public sealed class SignInInput
     {
@@ -51,6 +51,7 @@ public sealed class SignInModel(SignInManager<NexusUser> signIn, NexusDbContext 
                 return RedirectToPage("/Auth/SignInCode", new { ReturnUrl });
             if (result.Succeeded)
             {
+                passwords.Remember(HttpContext, user);
                 await AuditAsync(user, "auth.signed-in", ct);
                 return LocalRedirect(Url.IsLocalUrl(ReturnUrl) ? ReturnUrl : "/overview");
             }

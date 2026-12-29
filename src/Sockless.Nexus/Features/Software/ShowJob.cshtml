@@ -4,7 +4,7 @@
 @using Sockless.Nexus.Protocol
 @{
     var job = Model.Job; ViewData["Title"] = job.Summary; ViewData["Section"] = "Software";
-    var removed = job.Changes.Where(c => c.To is null).ToList(); var isPreview = job.State is JobState.Planned; var isDanger = removed.Count > 0 || job.MayRestart || job.Action == WorkAction.Restart;
+    var removed = job.Changes.Where(c => c.To is null).ToList(); var isPreview = job.State is JobState.Planned;
 }
 <p class="breadcrumbs"><a href="/software">Software</a> / @if (job.SourceId is { } source) { <a href="/software/machines/@source">@job.Machine</a> } else { @job.Machine }</p>
 <div class="page-header"><div><h1>@job.Summary</h1><p>By @job.By, <span class="mono">@Labels.Time(job.StartedAt ?? job.AskedAt)</span> <partial name="/Features/Software/_State.cshtml" model="job.State" /></p></div></div>
@@ -53,8 +53,7 @@
     @if (Model.MayConfirm)
     {
         <form method="post" class="card">
-            <div class="field"><label for="password">Your password</label><input id="password" name="password" type="password" autocomplete="current-password" required></div>
-            <button class="btn @(isDanger ? "danger" : "primary")" type="submit" asp-page-handler="Confirm">@job.Summary</button>
+            <button class="btn @(Model.IsDanger ? "danger" : "primary")" type="submit" asp-page-handler="Confirm">@job.Summary</button>
         </form>
     }
     else { <p class="secondary">Only @job.By can confirm this preview.</p> }

@@ -10,7 +10,7 @@ namespace Sockless.Nexus.Features.Auth;
 
 /// <summary>The second step of signing in: a code from the authenticator app, or a recovery code.</summary>
 [AllowAnonymous]
-public sealed class SignInCodeModel(SignInManager<NexusUser> signIn, NexusDbContext db) : PageModel
+public sealed class SignInCodeModel(SignInManager<NexusUser> signIn, NexusDbContext db, PasswordCheck passwords) : PageModel
 {
     public sealed class CodeInput
     {
@@ -51,6 +51,7 @@ public sealed class SignInCodeModel(SignInManager<NexusUser> signIn, NexusDbCont
             return Refused();
         }
 
+        passwords.Remember(HttpContext, user); // checked in the first step
         await AuditAsync(user, "auth.signed-in", ct);
         if (isRecovery)
         {

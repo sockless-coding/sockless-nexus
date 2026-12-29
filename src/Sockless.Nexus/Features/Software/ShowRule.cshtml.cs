@@ -1,5 +1,4 @@
 using Microsoft.AspNetCore.Authorization;
-using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.RazorPages;
 using Microsoft.EntityFrameworkCore;
@@ -11,7 +10,7 @@ namespace Sockless.Nexus.Features.Software;
 
 /// <summary>What a rule does, and where an Admin confirms it.</summary>
 [Authorize(Capabilities.RunCollections)]
-public sealed class ShowRuleModel(NexusDbContext db, SignInManager<NexusUser> signIn) : PageModel
+public sealed class ShowRuleModel(NexusDbContext db, PasswordCheck passwords) : PageModel
 {
     public sealed record Row(Source Source, int Updates, SoftwareJob? Last);
 
@@ -32,14 +31,14 @@ public sealed class ShowRuleModel(NexusDbContext db, SignInManager<NexusUser> si
         try
         {
             await ChangeRules.CheckAccountAsync(db, User, ct);
-            if (await this.WrongPasswordAsync(signIn, password) is { } wrong)
-                throw new ChangeRefusedException(wrong);
         }
         catch (ChangeRefusedException e)
         {
             ModelState.AddModelError("", e.Message);
             return Page();
         }
+        if (!await passwords.IsConfirmedAsync(this, password, $"Turn on {Rule.Name}"))
+            return Page();
         (Rule.ConfirmedAt, Rule.ConfirmedBy) = (DateTimeOffset.UtcNow, User.Identity!.Name);
         return await SaveAsync("update-rule.turned-on", ct);
     }

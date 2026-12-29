@@ -1,5 +1,4 @@
 using Microsoft.AspNetCore.Authorization;
-using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.RazorPages;
 using Microsoft.EntityFrameworkCore;
@@ -12,7 +11,7 @@ namespace Sockless.Nexus.Features.Changes;
 
 /// <summary>A preview, or what became of it. Everyone may look; the handlers that change something check for more.</summary>
 [Authorize(Capabilities.View)]
-public sealed class ShowChangeModel(NexusDbContext db, DeviceChanger changer, SignInManager<NexusUser> signIn) : PageModel
+public sealed class ShowChangeModel(NexusDbContext db, DeviceChanger changer, PasswordCheck passwords) : PageModel
 {
     private static readonly TimeSpan Wait = TimeSpan.FromSeconds(10);
 
@@ -29,8 +28,8 @@ public sealed class ShowChangeModel(NexusDbContext db, DeviceChanger changer, Si
             return Forbid();
         if (!await LoadAsync(ct))
             return NotFound();
-        if (Change.Request.IsRisky && await this.WrongPasswordAsync(signIn, password) is { } wrong)
-            return Problem(wrong);
+        if (Change.Request.IsRisky && !await passwords.IsConfirmedAsync(this, password, Change.Summary, isDanger: true, "Someone can lose their connection by this."))
+            return Page();
         try
         {
             var finished = await changer.ConfirmAsync(User, Id, ct);

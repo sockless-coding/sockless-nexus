@@ -61,7 +61,6 @@ else if (Model.TestError is not null) { <p class="callout danger" role="alert">@
             <p>Nexus only reads. To let Admins change settings here as well:</p>
             <ol class="notes">@foreach (var step in changer.Steps) { <li>@step</li> }</ol>
             <p>@changer.Safety</p>
-            <div class="field"><label for="password">Your password</label><input id="password" name="password" type="password" autocomplete="current-password" required></div>
             <button class="btn" type="submit" asp-page-handler="AllowChanges">Allow changes</button>
         }
     </form>

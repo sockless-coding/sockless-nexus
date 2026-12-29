@@ -1,5 +1,4 @@
 using Microsoft.AspNetCore.Authorization;
-using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.RazorPages;
 using Microsoft.EntityFrameworkCore;
@@ -13,7 +12,7 @@ namespace Sockless.Nexus.Features.Software;
 
 /// <summary>The software of one machine. Operators may look; the handlers are for Admins, and only ask for a preview.</summary>
 [Authorize(Capabilities.RunCollections)]
-public sealed class GetMachineModel(NexusDbContext db, SoftwareChanger changer, SignInManager<NexusUser> signIn) : PageModel
+public sealed class GetMachineModel(NexusDbContext db, SoftwareChanger changer, PasswordCheck passwords) : PageModel
 {
     private const int MaxShown = 200;
 
@@ -81,14 +80,14 @@ public sealed class GetMachineModel(NexusDbContext db, SoftwareChanger changer, 
             await ChangeRules.CheckAccountAsync(db, User, ct);
             if (!HasWorker)
                 throw new ChangeRefusedException("The agent on this machine can't change software.");
-            if (await this.WrongPasswordAsync(signIn, password) is { } wrong)
-                throw new ChangeRefusedException(wrong);
         }
         catch (ChangeRefusedException e)
         {
             ModelState.AddModelError("", e.Message);
             return Page();
         }
+        if (!await passwords.IsConfirmedAsync(this, password, $"Allow changes on {Source.Name}"))
+            return Page();
         return await SetAsync("agent.changes-on", true, ct);
     }
 

@@ -12,7 +12,7 @@ namespace Sockless.Nexus.Features.Sources;
 
 /// <summary>State and history of a source. Operators may start a run; the other handlers check for more.</summary>
 [Authorize(Capabilities.RunCollections)]
-public sealed class GetSourceModel(NexusDbContext db, CollectionRunner runner, SecretVault vault, DeviceChanger changer, UserManager<NexusUser> users, SignInManager<NexusUser> signIn, ILogger<GetSourceModel> logger) : PageModel
+public sealed class GetSourceModel(NexusDbContext db, CollectionRunner runner, SecretVault vault, DeviceChanger changer, UserManager<NexusUser> users, PasswordCheck passwords, ILogger<GetSourceModel> logger) : PageModel
 {
     [BindProperty(SupportsGet = true)] public Guid Id { get; set; }
 
@@ -89,9 +89,7 @@ public sealed class GetSourceModel(NexusDbContext db, CollectionRunner runner, S
             ModelState.AddModelError("", "Turn on two-factor sign-in for your account first. Whoever changes devices needs it.");
         else if (!State.Source.Enabled)
             ModelState.AddModelError("", "Turn this source on first.");
-        else if (!(await signIn.CheckPasswordSignInAsync(user, password ?? "", lockoutOnFailure: true)).Succeeded)
-            ModelState.AddModelError("", "The password is wrong, or was wrong too often.");
-        return ModelState.IsValid ? await ChangeAsync("source.changes-on", s => s.ChangesEnabled = true, ct) : Page();
+        return ModelState.IsValid && await passwords.IsConfirmedAsync(this, password, $"Allow changes on {State.Source.Name}") ? await ChangeAsync("source.changes-on", s => s.ChangesEnabled = true, ct) : Page();
     }
 
     private async Task<IActionResult> ChangeAsync(string action, Action<Source> change, CancellationToken ct)

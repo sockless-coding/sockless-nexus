@@ -22,13 +22,11 @@ else if (Model.IsOn)
     <form method="post" class="card">
         <h2>Recovery codes</h2>
         <p>@Model.CodesLeft of them are left. Making new ones cancels the old ones.</p>
-        <div class="field"><label for="codes-password">Your password</label><input id="codes-password" name="password" type="password" autocomplete="current-password" required></div>
         <button class="btn" type="submit" asp-page-handler="Codes">Make new recovery codes</button>
     </form>
     <form method="post" class="card">
         <h2>Turn off</h2>
         <p>To move to a new phone, turn it off and on again.</p>
-        <div class="field"><label for="off-password">Your password</label><input id="off-password" name="password" type="password" autocomplete="current-password" required></div>
         <button class="btn danger" type="submit" asp-page-handler="Off">Turn off two-factor sign-in</button>
     </form>
 }
@@ -50,7 +48,6 @@ else
 {
     <form method="post" class="card">
         <p>Someone who learns your password then still can't sign in. You need an authenticator app on your phone or in your password manager.</p>
-        <div class="field"><label for="start-password">Your password</label><input id="start-password" name="password" type="password" autocomplete="current-password" required></div>
         <button class="btn primary" type="submit" asp-page-handler="Start">Set up</button>
     </form>
 }

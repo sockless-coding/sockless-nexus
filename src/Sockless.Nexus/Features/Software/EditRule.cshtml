@@ -3,7 +3,7 @@
 @using Sockless.Nexus.Features.Software
 @{ var isNew = Model.Id is null; ViewData["Title"] = isNew ? "Add update rule" : "Edit update rule"; ViewData["Section"] = "Software"; }
 <p class="breadcrumbs"><a href="/software">Software</a> / <a href="/software/rules">Update rules</a> / @(isNew ? "Add" : "Edit")</p>
-<div class="page-header"><div><h1>@ViewData["Title"]</h1><p>Saving doesn't turn it on. The next page shows what it will do, and asks for your password.</p></div></div>
+<div class="page-header"><div><h1>@ViewData["Title"]</h1><p>Saving doesn't turn it on. The next page shows what it will do, and you confirm it there.</p></div></div>
 <form method="post" class="form">
     <partial name="/Common/Layout/_Errors.cshtml" />
     <section class="card">

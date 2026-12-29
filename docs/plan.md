@@ -90,7 +90,7 @@ Every change follows the same steps, whatever the vendor:
 1. **Ask.** A form in the slice makes a typed change, such as "reserve this address" or "put port 7 in VLAN 20".
 2. **Check.** Is the version supported, is the source open for changes, and does it break a protection below?
 3. **Preview.** Read the live state, and show what will differ and what is affected ("port 7: `nas-1` is connected").
-4. **Confirm.** Names the device and the change. Risky ones ask for the password again.
+4. **Confirm.** Names the device and the change. Risky ones ask for the password again, unless it was entered in the last 30 minutes.
 5. **Read again.** If the live state differs from the preview, stop and show a new one.
 6. **Save the old state**, then apply, one change at a time per device.
 7. **Verify.** Connect anew, read back, compare. On failure, undo.
@@ -444,6 +444,7 @@ Juniper has the best undo, but a mistake there is felt by everyone. So the machi
 
 - `Common/DeviceChange/DeviceChanger.cs` is the only class that gets an `IChanger`. A test fails when anything else asks for one, or when something other than a page asks for the `DeviceChanger`.
 - Changes are off for each source until an Admin turns them on, with their password. Whoever changes something needs two-factor sign-in. Changes that can cut someone off ask for the password again.
+- The password is asked in a dialog, only when it is needed. After that, or after signing in, it isn't asked again for 30 minutes in that browser (`Common/PasswordCheck.cs`). Using it doesn't make that longer. Turning two-factor sign-in on or off, and new recovery codes, always ask.
 - Ports are only changed when nothing about the protected paths is unknown, and when the last collection is less than two hours old. Protected VLANs are not checked for a port: an unprotected port is on no path. They matter once VLANs themselves are changed.
 - After "outcome unknown", Nexus reads again when the device can no longer change its mind, and says what it found. Until then nothing else is changed through that source.
 - pfSense: only on 2.7.2, because the source of later releases is not published and the tests run its real code. The script also passes on the development branch. The address has to be outside the DHCP range, as pfSense itself demands. A name only gets into DNS when the firewall is set to do that, and the preview says when it isn't.
@@ -630,7 +631,7 @@ Something installable is useful much earlier: the release workflow can be moved 
 - **The machine makes the preview**, because only it knows what a package drags along. Before it applies, it works it out again, and stops when that differs from what was confirmed.
 - **An order is given once.** When it got lost, or the machine stopped halfway, Nexus says "failed" or "unknown" and never repeats it.
 - **There is no undo.** The pages say so.
-- **Rules:** an Admin confirms the rule with a password, and again after every change to it. It starts once per window, by the clock of the machine. An update that would remove something is refused, and gives an alert.
+- **Rules:** an Admin confirms the rule, with the password unless it was entered shortly before, and again after every change to it. It starts once per window, by the clock of the machine. An update that would remove something is refused, and gives an alert.
 - **Protected paths:** a machine that Nexus or an Admin needs is never restarted. Updating it is allowed, with a warning in the preview, for a machine that never gets updates is worse.
 - **Vulnerabilities** come from the security tracker of Debian, the OVAL files of Ubuntu, the monthly documents of Microsoft, and the list of CISA of what is used in attacks. Versions are compared by the rules of Debian, or by the build of Windows.
 - **Not covered:** applications on Windows, because no list names them the way winget does; and packages from other sources, such as those of Proxmox itself. Ubuntu only lists what has an update.
