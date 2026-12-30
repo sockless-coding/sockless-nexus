@@ -7,12 +7,12 @@ using Sockless.Nexus.Domain;
 
 namespace Sockless.Nexus.Features.Zigbee;
 
-public enum ZigbeeView { Devices, Networks, Mesh, Radios }
+public enum ZigbeeView { Devices, Networks, Mesh, Thread, Radios }
 public enum ZigbeeFilter { Offline, BatteryNearlyEmpty, UpdateWaiting, DidntFinishJoining }
 
 /// <summary>
-/// The devices in Zigbee networks, the networks, who goes through which router, and the radios for Zigbee and Thread. One of them at a
-/// time. Everyone may look; questioning a network needs more.
+/// The devices in Zigbee networks, the networks, who goes through which router, the devices that use Thread, and the radios for both. One of
+/// them at a time. Everyone may look; questioning a network needs more.
 /// </summary>
 [Authorize(Capabilities.View)]
 public sealed class ListZigbeeModel(NexusDbContext db, MeshReader reader) : PageModel
@@ -24,6 +24,7 @@ public sealed class ListZigbeeModel(NexusDbContext db, MeshReader reader) : Page
 
     /// <param name="Hub">Null while it waits in the review list.</param>
     public sealed record NetworkRow(Source Source, Device? Hub, ZigbeeNetworkFact Facts, int Devices, int Offline);
+    public sealed record ThreadRow(Device Device, ThreadFact Facts, Source Source);
     public sealed record HubRow(Device Device, List<RadioFact> Radios);
 
     /// <param name="Id">Null for one that Nexus doesn't know, which then goes by its address.</param>
@@ -42,6 +43,7 @@ public sealed class ListZigbeeModel(NexusDbContext db, MeshReader reader) : Page
     /// <summary>All devices, also those that a filter leaves out.</summary>
     public int Total { get; private set; }
     public List<NetworkRow> Networks { get; private set; } = [];
+    public List<ThreadRow> Threads { get; private set; } = [];
     public List<HubRow> Hubs { get; private set; } = [];
     public List<MeshRow> Meshes { get; private set; } = [];
     public bool CanAsk => User.Can(Capabilities.RunCollections);
@@ -50,9 +52,8 @@ public sealed class ListZigbeeModel(NexusDbContext db, MeshReader reader) : Page
 
     public async Task OnGetAsync(CancellationToken ct)
     {
-        var sources = await db.Sources.AsNoTracking().Where(s => s.Kind == SourceKind.Zigbee2Mqtt || s.Kind == SourceKind.Slzb).ToDictionaryAsync(s => s.Id, ct);
+        var sources = await db.Sources.AsNoTracking().Where(s => s.Kind == SourceKind.Zigbee2Mqtt || s.Kind == SourceKind.Slzb || s.Kind == SourceKind.HomeAssistant).ToDictionaryAsync(s => s.Id, ct);
         HasSource = sources.Values.Any(s => s.Kind == SourceKind.Zigbee2Mqtt);
-        Late = [.. sources.Values.Where(s => !s.Enabled || s.Failures > 0 || s.IsUntrusted).OrderBy(s => s.Name, StringComparer.CurrentCultureIgnoreCase)];
         var ids = sources.Keys.ToList();
         var records = await db.Records.AsNoTracking().Where(r => ids.Contains(r.SourceId) && r.MissingSince == null).ToListAsync(ct);
         var devices = await db.Devices.AsNoTracking().Where(d => db.Records.Any(r => r.DeviceId == d.Id && ids.Contains(r.SourceId))).ToDictionaryAsync(d => d.Id, ct);
@@ -78,6 +79,14 @@ public sealed class ListZigbeeModel(NexusDbContext db, MeshReader reader) : Page
                        let row = new NetworkRow(sources[record.SourceId], DeviceOf(record), record.Facts.ZigbeeNetwork!, own.Count, own.Count(r => r.Facts.IsOffline))
                        orderby row.Source.Name
                        select row];
+        Threads = [.. from record in records
+                      where record.Facts.Thread is not null
+                      let device = DeviceOf(record)
+                      where device is not null
+                      orderby record.Facts.Thread!.IsOnline != false, Labels.SortKey(device.Name)
+                      select new ThreadRow(device, record.Facts.Thread!, sources[record.SourceId])];
+        // A Home Assistant without Thread devices has nothing to do with this page.
+        Late = [.. sources.Values.Where(s => (!s.Enabled || s.Failures > 0 || s.IsUntrusted) && (s.Kind != SourceKind.HomeAssistant || Threads.Exists(t => t.Source.Id == s.Id))).OrderBy(s => s.Name, StringComparer.CurrentCultureIgnoreCase)];
         Hubs = [.. from record in records
                    where record.Facts.Radios.Count > 0
                    let device = DeviceOf(record)
@@ -89,8 +98,10 @@ public sealed class ListZigbeeModel(NexusDbContext db, MeshReader reader) : Page
             var known = await db.ZigbeeMeshes.AsNoTracking().ToDictionaryAsync(m => m.SourceId, ct);
             Meshes = [.. Networks.Select(n => Mesh(n.Source, known.GetValueOrDefault(n.Source.Id), records.Where(r => r.SourceId == n.Source.Id).ToDictionary(r => r.Key), DeviceOf))];
         }
-        if (!Enum.IsDefined(View) || (View is ZigbeeView.Networks or ZigbeeView.Mesh && Networks.Count == 0) || (View == ZigbeeView.Radios && Hubs.Count == 0))
+        if (!Enum.IsDefined(View) || (View is ZigbeeView.Networks or ZigbeeView.Mesh && Networks.Count == 0) || (View == ZigbeeView.Thread && Threads.Count == 0) || (View == ZigbeeView.Radios && Hubs.Count == 0))
             View = ZigbeeView.Devices;
+        if (View == ZigbeeView.Devices && Total + Networks.Count == 0 && Threads.Count > 0)
+            View = ZigbeeView.Thread;
     }
 
     /// <summary>Has every router asked who it hears. The page shows the answers when they are there.</summary>

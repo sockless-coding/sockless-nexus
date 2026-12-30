@@ -127,7 +127,7 @@ Nexus shows the model, software, ports and disks, and how healthy the disks, RAI
 
 ### Home Assistant
 
-Nexus shows how Home Assistant itself is doing: its version, updates that are waiting, the problems under **Repairs**, and the last automatic backup. It doesn't list what Home Assistant controls.
+Nexus shows how Home Assistant itself is doing: its version, updates that are waiting, the problems under **Repairs**, and the last automatic backup. Of what Home Assistant controls, it only lists the Matter devices that use Thread.
 
 1. In Home Assistant, open **Settings > People > Users** and add a user for Nexus. Leave **Administrator** off.
 2. Sign in as that user, open its profile, and under **Security** create a long-lived access token.
@@ -157,11 +157,15 @@ Two sources, which work together:
 
 **Both could do more than read.** Whoever has the token can control your devices, and whoever has the password can change the coordinator. Nexus only listens to Zigbee2MQTT. The one message it can send asks which device goes through which router, and only after somebody pressed the button for it. What your devices measure or switch comes along, and Nexus throws it away.
 
-The devices are under **Zigbee**, and listed apart under **Devices**. Each can have a location, notes and a place on a floor map. One that is offline for half an hour, or whose battery is at 10% or less, gives an alert.
+The devices are under **Zigbee and Thread**, and listed apart under **Devices**. Each can have a location, notes and a place on a floor map. One that is offline for half an hour, or whose battery is at 10% or less, gives an alert.
 
-Which device goes through which router, only the routers know. Under **Zigbee > Who goes through whom**, an Operator can press **Question the network** to have each one asked. That takes some minutes, in which your devices may react slowly, so Nexus never does it by itself.
+Which device goes through which router, only the routers know. Under **Zigbee and Thread > Who goes through whom**, an Operator can press **Question the network** to have each one asked. That takes some minutes, in which your devices may react slowly, so Nexus never does it by itself.
 
-Devices that use Thread are not listed: the coordinator only passes on their traffic, and doesn't know them.
+**Thread**
+- The coordinator only passes on the traffic of Thread devices, and doesn't know them. Home Assistant does, when they use Matter. Add it as a source (see above), and they are under **Zigbee and Thread > Thread devices**. The user without administrator rights is enough.
+- To learn which devices use Thread, Home Assistant sends each Matter device one question over the radio. Nexus has that done once for each, and again after Nexus restarted.
+- One that is offline for half an hour gives an alert. Nexus doesn't know the battery of a Thread device.
+- Leave the port of the border router add-on closed. Whoever reaches it can read the key of your Thread network, without a password.
 
 ### Everything else
 

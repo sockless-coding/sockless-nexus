@@ -62,7 +62,8 @@ public sealed class FindProblems(NexusDbContext db)
         AlertKind.HomeAssistant => (await HomeAssistantsAsync(ct)).Exists(x => alert.Key.StartsWith(Alert.KeyFor(alert.Kind, $"{x.Record}/"), StringComparison.Ordinal)),
         AlertKind.HomeAssistantUpdate => (await HomeAssistantsAsync(ct)).Exists(x => alert.Key == Alert.KeyFor(alert.Kind, x.Record) && x.Facts.Updates.TrueForAll(u => u.IsWaiting is not null)),
         // Only when Zigbee2MQTT still says something about it. One that was turned off there, or that nobody checks any more, isn't solved.
-        AlertKind.ZigbeeOffline => (await ZigbeeDevicesAsync(ct)).Exists(x => alert.Key == Alert.KeyFor(alert.Kind, x.Record) && x.Facts is { IsDisabled: false, IsOnline: true }),
+        AlertKind.ZigbeeOffline => (await ZigbeeDevicesAsync(ct)).Exists(x => alert.Key == Alert.KeyFor(alert.Kind, x.Record) && x.Facts is { IsDisabled: false, IsOnline: true })
+            || (await ThreadDevicesAsync(ct)).Exists(x => alert.Key == Alert.KeyFor(alert.Kind, x.Record) && x.Facts.IsOnline == true),
         AlertKind.ZigbeeBattery => (await ZigbeeDevicesAsync(ct)).Exists(x => alert.Key == Alert.KeyFor(alert.Kind, x.Record) && x.Facts is { IsDisabled: false } facts && (facts.Battery is not null || facts.IsBatteryLow is not null)),
         _ => false,
     };
@@ -71,6 +72,11 @@ public sealed class FindProblems(NexusDbContext db)
         [.. (await db.Records.AsNoTracking().Where(r => r.MissingSince == null && db.Sources.Any(s => s.Id == r.SourceId && s.Enabled && s.Kind == SourceKind.Zigbee2Mqtt))
             .Join(db.Devices.AsNoTracking().Where(d => d.Status != DeviceStatus.Retired), r => r.DeviceId, d => d.Id, (r, d) => new { Record = r, Device = d }).ToListAsync(ct))
             .Where(x => x.Record.Facts.Zigbee is not null).Select(x => (x.Record.Id, x.Device, x.Record.Facts.Zigbee!))];
+
+    private async Task<List<(Guid Record, Device Device, ThreadFact Facts)>> ThreadDevicesAsync(CancellationToken ct) =>
+        [.. (await db.Records.AsNoTracking().Where(r => r.MissingSince == null && db.Sources.Any(s => s.Id == r.SourceId && s.Enabled && s.Kind == SourceKind.HomeAssistant))
+            .Join(db.Devices.AsNoTracking().Where(d => d.Status != DeviceStatus.Retired), r => r.DeviceId, d => d.Id, (r, d) => new { Record = r, Device = d }).ToListAsync(ct))
+            .Where(x => x.Record.Facts.Thread is not null).Select(x => (x.Record.Id, x.Device, x.Record.Facts.Thread!))];
 
     private async Task<List<Problem>> ZigbeeAsync(CancellationToken ct)
     {
@@ -84,6 +90,8 @@ public sealed class FindProblems(NexusDbContext db)
             if (facts.NeedsBattery(known.Contains(Alert.KeyFor(AlertKind.ZigbeeBattery, record)) ? ZigbeeFact.NearlyEmpty + 5 : ZigbeeFact.NearlyEmpty))
                 found.Add(new(AlertKind.ZigbeeBattery, record, device.Id, $"The battery of {Name(device.Name)} is nearly empty", facts.Battery is { } percent ? $"It says {percent}%." : "It says that it is low."));
         }
+        foreach (var (record, device, _) in (await ThreadDevicesAsync(ct)).Where(d => d.Facts.IsOnline == false))
+            found.Add(new(AlertKind.ZigbeeOffline, record, device.Id, $"{Name(device.Name)} is offline", "Home Assistant doesn't reach it any more over Thread.", ZigbeePatience));
         return found;
     }
 

@@ -249,7 +249,7 @@ Checked on 2026-12-27 as far as noted. Check endpoint, command and field names a
 | **TP-Link Easy Smart** | Its web page, over HTTP | Ports, VLANs, power | Never | No encryption. Not what is behind a port: that only the switch it hangs off can say |
 | **Other switches** | SNMPv3 | Ports, VLANs, the devices behind its ports, LLDP, serial number | Never | Only standard tables, and no power |
 | **QNAP NAS** | SNMPv3 | Model, serial number, software, memory, ports, disks, and the health of disks, RAID groups, volumes, fans and power supplies | Never | QTS seems to encrypt SNMP only with DES. No serial numbers of disks |
-| **Home Assistant** | REST and WebSocket API with a token, over HTTPS | Version, waiting updates, problems it found, last automatic backup | Never | No devices that it controls. Tokens can't be limited to reading, and it says no id of its own |
+| **Home Assistant** | REST and WebSocket API with a token, over HTTPS | Version, waiting updates, problems it found, last automatic backup; Matter devices that use Thread, and whether they are online | Never | No other devices that it controls. Tokens can't be limited to reading, and it says no id of its own |
 | **Zigbee2MQTT** | The WebSocket of its frontend, with its token | Zigbee devices with model, role, battery, signal, whether they are online, waiting updates; channel and version | Never | Often no encryption. The token can do everything, and what devices measure comes along |
 | **SLZB coordinator** | Its pages for Home Assistant, `/ha_info` and `/ha_sensors` | Radios with their use, firmware and temperature; MAC, software | Never | Usually no encryption, and one account. Knows no Zigbee or Thread devices |
 | **Proxmox VE** | REST API with an API token | Nodes, VMs, containers, their MACs and bridges; IPs through the guest agent | Start, stop, name, tags | IPs need the guest agent in the VM and more than `PVEAuditor` (`VM.GuestAgent.Audit` on PVE 9) |
@@ -777,7 +777,7 @@ Something installable is useful much earlier: the release workflow can be moved 
 
 - The host details, add-on list and backup list of the Supervisor need an administrator. They are not read: its updates and problems reach every user as entities and repair issues.
 - The lists of entities and problems are not in the public documentation of the API. When a version changes them, the run fails and what was known stays.
-- Of the entities, only updates of the Supervisor and HACS, and the last backup, are read one by one. The rest would tell who is at home.
+- Of the entities, only updates of the Supervisor and HACS, the last backup, and one of each Thread device (phase 21) are read one by one. The rest would tell who is at home.
 - It says no id or MAC address to such a user, so a person merges it with its virtual machine once.
 - While it starts, the run fails: it doesn't know its updates and problems yet, and they would look solved.
 - Problems that a person ignored in Home Assistant are left out.
@@ -790,7 +790,7 @@ Something installable is useful much earlier: the release workflow can be moved 
 - [x] Alerts for devices that are offline and batteries that are nearly empty
 - [ ] Both tried on real ones
 - [x] Which router each device goes through, with a button that has Zigbee2MQTT ask the whole network
-- [ ] Devices that use Thread. Only their border router knows them
+- [x] Matter devices that use Thread, from Home Assistant, in a list of their own and with an alert when one is offline
 
 **Done when:** every Zigbee device is listed with its state, and one with an empty battery gives an alert.
 
@@ -801,6 +801,10 @@ Something installable is useful much earlier: the release workflow can be moved 
 - Questioning the network is not a change, but it keeps the network busy for minutes. So it is no part of the collector: an Operator presses a button, there is no schedule, and it is in the audit log. It is the only message that Nexus sends to Zigbee2MQTT.
 - A device that moved is often still in the list of its old router. The strongest counts. Routers have several ways, so for those only who they hear is shown.
 - What stops without a router isn't worked out from it: its devices look for another one.
+- The border router add-on of Home Assistant has an interface of its own, but it asks for no password, tells the key of the network and can change it. So nobody should open it to the network, and Nexus doesn't use it. The commands of Home Assistant for the border router and for the map of the network need an administrator.
+- What is left for a normal user is the list of devices, and for one Matter device at a time how it is connected. For that, Home Assistant sends the device a question, which costs a battery a little. So Nexus asks each device once, and again after it restarted. One that didn't say is asked again after an hour, and makes the run partial until then.
+- Whether a Thread device is online comes from Home Assistant without asking the device: its entities are "unavailable". What else they say is thrown away.
+- Thread devices that Home Assistant doesn't control over Matter stay unknown.
 - What devices measure and switch would tell who is at home. It is thrown away in the collector, and never stored.
 - Nothing marks the end of what the frontend tells. It is there when every device in the list was heard. When some are missing after 20 seconds, the run is partial.
 - The IEEE address says which device it is. It is longer than a MAC address, so it isn't one here.

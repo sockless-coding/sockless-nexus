@@ -63,6 +63,9 @@ public sealed record DeviceFact(string Key)
     /// <summary>For a device in a Zigbee network.</summary>
     public ZigbeeFact? Zigbee { get; init; }
 
+    /// <summary>For a device in a Thread network.</summary>
+    public ThreadFact? Thread { get; init; }
+
     /// <summary>For the coordinator of a Zigbee network.</summary>
     public ZigbeeNetworkFact? ZigbeeNetwork { get; init; }
 
@@ -108,6 +111,10 @@ public sealed record ZigbeeFact(string Address, ZigbeeRole Role)
     public bool IsOffline => !IsDisabled && IsOnline == false;
 }
 
+/// <param name="Sleeps">It has a battery, and only listens now and then. Null when it doesn't say.</param>
+/// <param name="IsOnline">Null when nobody knows.</param>
+public sealed record ThreadFact(string? Network, bool? Sleeps, bool? IsOnline);
+
 public sealed record ZigbeeNetworkFact(string Version, int? Channel, string? PanId)
 {
     /// <summary>Any new device can join now.</summary>
@@ -124,7 +131,7 @@ public enum RadioRole { Unknown, Unused, ZigbeeCoordinator, ZigbeeRouter, Thread
 /// <param name="IsUsed">Whether something is connected to it over the network. Null when it doesn't say.</param>
 public sealed record RadioFact(string Name, RadioRole Role, string? Firmware, int? Temperature, bool? IsUsed, DateTimeOffset? UsedSince);
 
-/// <summary>What a Home Assistant says about itself. Nothing about what it controls.</summary>
+/// <summary>What a Home Assistant says about itself.</summary>
 public sealed record HomeAssistantFact(string Version, List<PartUpdateFact> Updates, List<IssueFact> Issues)
 {
     /// <summary>The last automatic backup that worked. Null when there is none, or when it doesn't say.</summary>

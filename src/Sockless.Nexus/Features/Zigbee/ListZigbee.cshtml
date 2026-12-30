@@ -1,16 +1,16 @@
 @page "/zigbee"
 @model ListZigbeeModel
 @using Sockless.Nexus.Features.Zigbee
-@{ ViewData["Title"] = "Zigbee"; ViewData["Section"] = "Zigbee"; }
-<div class="page-header"><div><h1>Zigbee</h1><p>The devices in your Zigbee networks, and the radios for Zigbee and Thread.</p></div></div>
+@{ ViewData["Title"] = "Zigbee and Thread"; ViewData["Section"] = "Zigbee and Thread"; }
+<div class="page-header"><div><h1>Zigbee and Thread</h1><p>The devices in your Zigbee and Thread networks, and the radios for them.</p></div></div>
 @if (Model.Late.Count > 0)
 {
     <p class="callout warning">Not up to date: @string.Join(", ", Model.Late.Select(s => s.Name + (s.Enabled ? " can't be read" : " is turned off"))). What is shown of it is from the last time that it was read.</p>
 }
-@if (Model.Total + Model.Networks.Count + Model.Hubs.Count > 0)
+@if (Model.Total + Model.Networks.Count + Model.Threads.Count + Model.Hubs.Count > 0)
 {
     <nav class="actions views no-print" aria-label="View">
-        @foreach (var (view, address, words, isThere) in new[] { (ZigbeeView.Devices, "/zigbee", $"Devices: {Model.Total}", true), (ZigbeeView.Networks, "/zigbee?view=networks", $"Networks: {Model.Networks.Count}", Model.Networks.Count > 0), (ZigbeeView.Mesh, "/zigbee?view=mesh", "Who goes through whom", Model.Networks.Count > 0), (ZigbeeView.Radios, "/zigbee?view=radios", $"Radios: {Model.Hubs.Sum(h => h.Radios.Count)}", Model.Hubs.Count > 0) })
+        @foreach (var (view, address, words, isThere) in new[] { (ZigbeeView.Devices, "/zigbee", $"Zigbee devices: {Model.Total}", Model.Total + Model.Networks.Count > 0), (ZigbeeView.Networks, "/zigbee?view=networks", $"Zigbee networks: {Model.Networks.Count}", Model.Networks.Count > 0), (ZigbeeView.Mesh, "/zigbee?view=mesh", "Who goes through whom", Model.Networks.Count > 0), (ZigbeeView.Thread, "/zigbee?view=thread", $"Thread devices: {Model.Threads.Count}", Model.Threads.Count > 0), (ZigbeeView.Radios, "/zigbee?view=radios", $"Radios: {Model.Hubs.Sum(h => h.Radios.Count)}", Model.Hubs.Count > 0) })
         {
             if (isThere) { <a class="btn" href="@address" aria-current="@(view == Model.View ? "true" : null)">@words</a> }
         }
@@ -43,6 +43,11 @@
     <partial name="/Features/Zigbee/_Mesh.cshtml" model="Model" />
     return;
 }
+@if (Model.View == ZigbeeView.Thread)
+{
+    <partial name="/Features/Zigbee/_Thread.cshtml" model="Model" />
+    return;
+}
 @if (Model.View == ZigbeeView.Radios)
 {
     @foreach (var hub in Model.Hubs)
@@ -52,7 +57,7 @@
             <partial name="/Features/Zigbee/_Radios.cshtml" model="hub.Radios" />
         </section>
     }
-    <p class="secondary">Which devices use Thread, the coordinator doesn't say.</p>
+    <p class="secondary">Which devices use Thread, the coordinator doesn't say. Home Assistant does, for Matter devices.</p>
     return;
 }
 @if (Model.Total == 0)

@@ -1,0 +1,4 @@
+@model ThreadFact
+@if (Model.IsOnline is null) { <span class="badge">Not known</span> }
+else if (Model.IsOnline.Value) { <span class="badge success">Online</span> }
+else { <span class="badge danger">Offline</span> }

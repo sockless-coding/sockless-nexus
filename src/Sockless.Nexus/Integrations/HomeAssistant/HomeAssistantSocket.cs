@@ -44,6 +44,11 @@ internal sealed class HomeAssistantSocket : IDisposable
     public Task<JsonElement?> IssueTextsAsync(string[] integrations, CancellationToken ct) =>
         AskAsync(id => new { id, type = "frontend/get_translations", language = "en", category = "issues", integration = integrations }, ct);
 
+    public Task<JsonElement?> DevicesAsync(CancellationToken ct) => AskAsync(id => new { id, type = "config/device_registry/list" }, ct);
+
+    /// <summary>How a Matter device is connected. Home Assistant sends the device a question for it, so not for every collection.</summary>
+    public Task<JsonElement?> MatterDeviceAsync(string device, CancellationToken ct) => AskAsync(id => new { id, type = "matter/node_diagnostics", device_id = device }, ct);
+
     /// <summary>Null when it refuses, such as for a command that this version doesn't have.</summary>
     private async Task<JsonElement?> AskAsync(Func<int, object> command, CancellationToken ct)
     {

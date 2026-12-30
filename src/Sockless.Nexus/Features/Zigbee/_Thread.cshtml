@@ -1,0 +1,21 @@
+@model ListZigbeeModel
+@using Sockless.Nexus.Features.Zigbee
+<div class="table-card">
+    <table>
+        <thead><tr><th>Name</th><th>What it is</th><th>State</th><th>Listens</th><th>Network</th><th>Known from</th></tr></thead>
+        <tbody>
+        @foreach (var row in Model.Threads)
+        {
+            <tr>
+                <td><a href="/devices/@row.Device.Id">@row.Device.Name</a></td>
+                <td>@row.Device.Model<div class="secondary small">@row.Device.Manufacturer</div></td>
+                <td><partial name="/Features/Zigbee/_Online.cshtml" model="row.Facts" /></td>
+                <td>@(row.Facts.Sleeps switch { true => "Now and then", false => "Always", null => "" })</td>
+                <td>@row.Facts.Network</td>
+                <td>@row.Source.Name</td>
+            </tr>
+        }
+        </tbody>
+    </table>
+</div>
+<p class="secondary">These are the Matter devices in Home Assistant that use Thread. Others, such as those of Apple Home, it doesn't know.</p>

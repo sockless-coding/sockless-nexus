@@ -8,11 +8,13 @@ using Sockless.Nexus.Domain;
 namespace Sockless.Nexus.Integrations.HomeAssistant;
 
 /// <summary>
-/// How a Home Assistant is doing itself: its version, updates that wait, the problems it found and its last backup. Not what it
-/// controls: of its entities, only those about itself are read.
+/// How a Home Assistant is doing itself: its version, updates that wait, the problems it found and its last backup. Of what it
+/// controls, only the devices that use Thread, because nothing else knows them, and never what they measure or switch.
 /// </summary>
-public sealed class HomeAssistantCollector : ICollector
+public sealed class HomeAssistantCollector(TimeProvider? time = null) : ICollector
 {
+    private readonly ThreadReader _thread = new(time ?? TimeProvider.System);
+
     private const string Supervisor = "hassio", Store = "hacs", Backup = "backup";
     private const string SystemTitle = "Home Assistant Operating System";
 
@@ -72,6 +74,7 @@ public sealed class HomeAssistantCollector : ICollector
             IsWhole = true, Name = config.Text("location_name"), Software = system is null ? $"Home Assistant {version}" : $"Home Assistant OS {system}",
             HomeAssistant = new(version, [.. updates.OrderBy(u => u.Name, StringComparer.OrdinalIgnoreCase)], await ReadIssuesAsync(socket, ct)) { LastBackupAt = backup },
         });
+        await _thread.ReadAsync(http, socket, connection, entities, id => StateAsync(http, id, ct), snapshot, ct);
         return snapshot;
     }
 

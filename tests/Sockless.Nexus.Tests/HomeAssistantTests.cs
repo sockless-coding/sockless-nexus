@@ -38,7 +38,7 @@ public sealed class HomeAssistantTests(PostgresFixture postgres) : IAsyncLifetim
     {
         var snapshot = await CollectAsync();
         Assert.Empty(snapshot.Problems);
-        var device = Assert.Single(snapshot.Devices);
+        var device = Assert.Single(snapshot.Devices, d => d.HomeAssistant is not null);
         Assert.Equal(("server", "Home", "Home Assistant OS 17.0"), (device.Key, device.Name, device.Software));
         var facts = device.HomeAssistant!;
         Assert.Equal(["Example app 1.0 1.0 False False", "Home Assistant Core 2026.12.3 2026.12.4 True False", "Home Assistant Operating System 17.0 17.0 False False", "Home Assistant Supervisor 2026.12.0 2026.12.1 True True"],
@@ -48,12 +48,97 @@ public sealed class HomeAssistantTests(PostgresFixture postgres) : IAsyncLifetim
     }
 
     [Fact]
-    public async Task Only_reads_and_asks_nothing_about_what_it_controls()
+    public async Task Only_reads_and_keeps_nothing_of_what_it_controls()
     {
-        await CollectAsync();
+        var kept = System.Text.Json.JsonSerializer.Serialize(await CollectAsync(), NetworkJson.Options);
         Assert.All(_home.Requests, r => Assert.StartsWith("GET ", r));
-        Assert.DoesNotContain(_home.Requests, r => r.Contains("person") || r.Contains("kitchen") || r.EndsWith("/api/states", StringComparison.Ordinal));
-        Assert.Equal(["config/entity_registry/list_for_display", "repairs/list_issues", "frontend/get_translations"], _home.Commands);
+        Assert.DoesNotContain(_home.Requests, r => r.Contains("person") || r.Contains("kitchen") || r.Contains("bulb") || r.EndsWith("/api/states", StringComparison.Ordinal));
+        Assert.Equal(["config/entity_registry/list_for_display", "repairs/list_issues", "frontend/get_translations", "config/device_registry/list", .. Enumerable.Repeat("matter/node_diagnostics", 4)], _home.Commands);
+        Assert.DoesNotContain("camera", kept);
+        Assert.DoesNotContain("Desk bulb", kept);
+    }
+
+    [Fact]
+    public async Task Lists_the_devices_that_use_Thread_and_asks_each_only_once()
+    {
+        var time = new Clock();
+        var collector = new HomeAssistantCollector(time);
+        Task<Snapshot> ReadAsync() => collector.CollectAsync(new(_home.Address, new Dictionary<string, string> { ["token"] = FakeHomeAssistant.Token }, _home.Fingerprint), Ct);
+        static string Say(DeviceFact d) => $"{d.Name}: {d.Thread!.Network} {d.Thread.Sleeps} {d.Thread.IsOnline}";
+
+        var snapshot = await ReadAsync();
+        Assert.Empty(snapshot.Problems);
+        Assert.Equal(["Cellar hatch: example-thread True True", "Heater plug: example-thread False False"], snapshot.Devices.Where(d => d.Thread is not null).Select(Say).Order());
+        Assert.Equal(["bridge", "bulb", "door", "plug"], _home.Asked.Order()); // not the one behind the bridge
+
+        // Going offline needs no question to the device.
+        _home.Asked.Clear();
+        _home.Matter["door"] = _home.Matter["door"] with { State = "unavailable" };
+        Assert.Contains("Cellar hatch: example-thread True False", (await ReadAsync()).Devices.Where(d => d.Thread is not null).Select(Say));
+        Assert.Empty(_home.Asked);
+
+        // One that doesn't say makes the run partial, so nothing goes missing. It is asked again later, and not every time.
+        _home.Matter["new"] = ("New one", null, null, "unknown", "on");
+        for (var i = 0; i < 2; i++)
+            Assert.Contains("New one", Assert.Single((await ReadAsync()).Problems));
+        Assert.Equal(["new"], _home.Asked);
+        _home.Matter["new"] = ("New one", null, "thread", "end_device", "on");
+        time.Now += TimeSpan.FromHours(1);
+        snapshot = await ReadAsync();
+        Assert.Empty(snapshot.Problems);
+        Assert.Equal(3, snapshot.Devices.Count(d => d.Thread is not null));
+        Assert.Equal(["new", "new"], _home.Asked);
+    }
+
+    [Fact]
+    public async Task Shows_Thread_devices_and_gives_an_alert_when_one_is_offline()
+    {
+        await _app.ReadyAsync();
+        var source = new Source { Name = "Home", Kind = SourceKind.HomeAssistant, Address = "https://192.0.2.1/", Enabled = true, NextRunAt = DateTimeOffset.UtcNow.AddDays(1) };
+        await QueryAsync(db => { db.Sources.Add(source); return db.SaveChangesAsync(Ct); });
+        async Task ReadAsync()
+        {
+            var snapshot = await CollectAsync();
+            await using var scope = _app.Services.CreateAsyncScope();
+            var db = scope.ServiceProvider.GetRequiredService<NexusDbContext>();
+            await CollectionRunner.SaveAsync(db, scope.ServiceProvider.GetRequiredService<Reconciler>(), await db.Sources.SingleAsync(s => s.Id == source.Id, Ct), snapshot, null, DateTimeOffset.UtcNow, Ct);
+        }
+        await ReadAsync();
+
+        var viewer = await _app.SignedInAsync(Role.Viewer);
+        var html = WebUtility.HtmlDecode(await viewer.GetStringAsync("/zigbee", Ct)); // there is no Zigbee here, so it starts with Thread
+        Assert.Contains("Thread devices: 2", html);
+        Assert.Contains("Heater plug", html);
+        Assert.DoesNotContain("Desk bulb", html);
+        var plug = await QueryAsync(db => db.Devices.AsNoTracking().SingleAsync(d => d.Discovered.Name == "Heater plug", Ct));
+        Assert.Equal(DeviceKind.SmartHome, plug.Kind);
+        Assert.Contains("example-thread", await viewer.GetStringAsync($"/devices/{plug.Id}", Ct));
+
+        // Nexus doesn't sign in to them. If it seemed so, each would be a gap in the protected paths and block changes.
+        await using (var scope = _app.Services.CreateAsyncScope())
+        {
+            var topology = scope.ServiceProvider.GetRequiredService<TopologyReader>();
+            var paths = await topology.ProtectAsync(await topology.ReadAsync(Ct), Ct);
+            Assert.DoesNotContain(paths.Gaps, g => g.Contains("Heater plug") || g.Contains("Cellar hatch"));
+        }
+
+        var now = DateTimeOffset.UtcNow;
+        async Task<List<string>> CheckAsync(DateTimeOffset at)
+        {
+            await _app.Services.GetRequiredService<WatchForProblems>().CheckAsync(at, Ct);
+            return await QueryAsync(db => db.Alerts.Where(a => a.Kind == AlertKind.ZigbeeOffline && a.OpenedAt != null).Select(a => a.Title).ToListAsync(Ct));
+        }
+        Assert.Empty(await CheckAsync(now)); // it has to last
+        Assert.Equal(["Heater plug is offline"], await CheckAsync(now + FindProblems.ZigbeePatience));
+        _home.Matter["plug"] = _home.Matter["plug"] with { State = "off" };
+        await ReadAsync();
+        Assert.Empty(await CheckAsync(now.AddHours(2)));
+    }
+
+    private sealed class Clock : TimeProvider
+    {
+        public DateTimeOffset Now { get; set; } = DateTimeOffset.UtcNow;
+        public override DateTimeOffset GetUtcNow() => Now;
     }
 
     [Fact]
@@ -79,6 +164,7 @@ public sealed class HomeAssistantTests(PostgresFixture postgres) : IAsyncLifetim
     [Fact]
     public async Task Gives_alerts_that_end_when_it_is_solved()
     {
+        _home.Matter.Clear();
         await _app.ReadyAsync();
         var source = new Source { Name = "Home", Kind = SourceKind.HomeAssistant, Address = "https://192.0.2.1/", Enabled = true, NextRunAt = DateTimeOffset.UtcNow.AddDays(1) };
         await QueryAsync(db => { db.Sources.Add(source); return db.SaveChangesAsync(Ct); });
