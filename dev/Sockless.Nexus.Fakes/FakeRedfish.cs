@@ -7,13 +7,19 @@ namespace Sockless.Nexus.Fakes;
 public sealed class FakeRedfish : FakeHttps
 {
     public const string User = "nexus", Password = "made-up-password";
-    public const string System = "/redfish/v1/Systems/1", Chassis = "/redfish/v1/Chassis/1", Manager = "/redfish/v1/Managers/1";
+    public const string System = "/redfish/v1/Systems/1", Chassis = "/redfish/v1/Chassis/1", Manager = "/redfish/v1/Managers/1", Reset = System + "/Actions/ComputerSystem.Reset";
 
     /// <summary>What it answers for each path. Tests change it.</summary>
     public Dictionary<string, JsonNode> Pages { get; } = Build();
 
     /// <summary>Paths with a status of their own, such as 403 without a licence.</summary>
     public Dictionary<string, int> Refused { get; } = [];
+
+    /// <summary>What it was asked to do, such as "ForceOff".</summary>
+    public List<string> Done { get; } = [];
+
+    /// <summary>It does what it is asked, but the connection breaks before it says so.</summary>
+    public bool LosesAnswers { get; set; }
 
     protected override async Task AnswerAsync(HttpContext context)
     {
@@ -22,10 +28,28 @@ public sealed class FakeRedfish : FakeHttps
             context.Response.StatusCode = 401;
         else if (Refused.TryGetValue(path, out var status))
             context.Response.StatusCode = status;
+        else if (context.Request.Method == "POST")
+            await ResetAsync(context, path);
         else if (Pages.TryGetValue(path, out var page))
             await context.Response.WriteAsync(page.ToJsonString());
         else
             context.Response.StatusCode = 404;
+    }
+
+    private async Task ResetAsync(HttpContext context, string path)
+    {
+        var type = context.Request.ContentLength > 0 ? (string?)(await JsonNode.ParseAsync(context.Request.Body))?["ResetType"] : null;
+        if (path != Reset || type is not ("On" or "ForceOn" or "ForceOff" or "ForceRestart"))
+        {
+            context.Response.StatusCode = path == Reset ? 400 : 404;
+            return;
+        }
+        Done.Add(type);
+        Pages[System]["PowerState"] = type == "ForceOff" ? "Off" : "On";
+        if (LosesAnswers)
+            context.Abort();
+        else
+            context.Response.StatusCode = 204;
     }
 
     private static Dictionary<string, JsonNode> Build()
@@ -43,6 +67,7 @@ public sealed class FakeRedfish : FakeHttps
               "ProcessorSummary": { "Count": 1, "LogicalProcessorCount": 16, "Model": "Example CPU 8C", "Status": { "State": "Enabled", "Health": "OK" } },
               "MemorySummary": { "TotalSystemMemoryGiB": 64, "Status": { "State": "Enabled", "Health": "OK" } },
               "EthernetInterfaces": { "@odata.id": "/redfish/v1/Systems/1/EthernetInterfaces" }, "Storage": { "@odata.id": "/redfish/v1/Systems/1/Storage" },
+              "Actions": { "#ComputerSystem.Reset": { "target": "/redfish/v1/Systems/1/Actions/ComputerSystem.Reset", "ResetType@Redfish.AllowableValues": [ "On", "ForceOff", "GracefulShutdown", "ForceRestart" ] } },
               "Links": { "Chassis": [ { "@odata.id": "/redfish/v1/Chassis/1" } ], "ManagedBy": [ { "@odata.id": "/redfish/v1/Managers/1" } ] }
             }
             """);

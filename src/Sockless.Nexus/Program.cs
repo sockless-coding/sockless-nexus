@@ -73,6 +73,7 @@ services.AddSingleton<IChanger, PfSenseChanger>();
 services.AddSingleton<IChanger, JuniperChanger>();
 services.AddSingleton<IChanger, ProxmoxChanger>();
 services.AddSingleton<IChanger, UniFiChanger>();
+services.AddSingleton<IChanger, RedfishChanger>();
 services.AddSingleton<IChanger, AmtChanger>();
 services.AddSingleton<IChanger>(new HomeAssistantChanger());
 services.AddSingleton<DeviceChanger>().AddHostedService(provider => provider.GetRequiredService<DeviceChanger>());
