@@ -19,7 +19,7 @@ partial class NexusDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261230174925_SwitchLinks";
+    public override string LastMigrationId => "20261230194629_MapRooms";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -1127,6 +1127,31 @@ partial class NexusDbContextModelSnapshot : ModelSnapshot
                 b.ToTable("Pins");
             });
 
+        modelBuilder.Entity("Sockless.Nexus.Domain.MapRoom", b =>
+            {
+                b.Property<Guid>("Id")
+                    .HasColumnType("uuid");
+
+                b.Property<string>("Corners")
+                    .IsRequired()
+                    .HasColumnType("jsonb");
+
+                b.Property<Guid>("LocationId")
+                    .HasColumnType("uuid");
+
+                b.Property<Guid>("MapId")
+                    .HasColumnType("uuid");
+
+                b.HasKey("Id");
+
+                b.HasIndex("LocationId")
+                    .IsUnique();
+
+                b.HasIndex("MapId");
+
+                b.ToTable("MapRooms");
+            });
+
         modelBuilder.Entity("Sockless.Nexus.Domain.Network", b =>
             {
                 b.Property<Guid>("Id")
@@ -2114,6 +2139,21 @@ partial class NexusDbContextModelSnapshot : ModelSnapshot
                     .OnDelete(DeleteBehavior.Cascade);
             });
 
+        modelBuilder.Entity("Sockless.Nexus.Domain.MapRoom", b =>
+            {
+                b.HasOne("Sockless.Nexus.Domain.Location", null)
+                    .WithMany()
+                    .HasForeignKey("LocationId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
+
+                b.HasOne("Sockless.Nexus.Domain.FloorMap", null)
+                    .WithMany("Rooms")
+                    .HasForeignKey("MapId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
+            });
+
         modelBuilder.Entity("Sockless.Nexus.Domain.NetworkInterface", b =>
             {
                 b.HasOne("Sockless.Nexus.Domain.Device", null)
@@ -2250,6 +2290,8 @@ partial class NexusDbContextModelSnapshot : ModelSnapshot
         modelBuilder.Entity("Sockless.Nexus.Domain.FloorMap", b =>
             {
                 b.Navigation("Pins");
+
+                b.Navigation("Rooms");
             });
 
         modelBuilder.Entity("Sockless.Nexus.Domain.NetworkInterface", b =>

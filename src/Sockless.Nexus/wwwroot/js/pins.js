@@ -78,16 +78,40 @@
     const rank = pin => isSelected(pin) ? 0 : pin.classList.contains('missing') ? 1 : isOther(pin) ? 3 : 2;
     single.sort((a, b) => rank(a.pin) - rank(b.pin) || a.y - b.y || a.x - b.x);
     for (const one of single) one.wide = nameOf(one.pin).getComputedTextLength() + 6;
-    for (const { pin, x, y, wide } of single) {
+    const names = ({ pin, x, y, wide }) => {
       const all = spots(wide), free = spot => { const box = moved(spot.box, x, y); return within(box, scale) && !taken.some(other => overlap(box, other)); };
       const spot = all.find(free) ?? (rank(pin) < 2 ? all.find(s => within(moved(s.box, x, y), scale)) ?? all[0] : null);
       pin.classList.toggle('nameless', !spot);
       put(nameOf(pin), spot ?? all[0]);
       if (spot) taken.push(moved(spot.box, x, y));
-    }
+    };
+    const first = single.filter(one => rank(one.pin) < 2);
+    first.forEach(names);
+    layer.querySelectorAll('.room-name').forEach(name => nameRoom(name, scale, taken));
+    single.slice(first.length).forEach(names);
 
     const found = document.querySelector('[data-map-search] output');
     if (found) found.textContent = words ? `${pins.length - pins.filter(isOther).length} found` : '';
+  };
+
+  // Up or down from the middle of the room, until it is clear of the pins and within the walls.
+  const nameRoom = (name, scale, taken) => {
+    name.classList.remove('nameless');
+    const wide = name.getComputedTextLength() + 6, corners = name.dataset.points.split(' ').map(c => c.split(',').map(Number)).map(([x, y]) => [x * scale.x, y * scale.y]);
+    const [x, y] = [name.dataset.x * scale.x, name.dataset.y * scale.y];
+    const inside = (px, py) => corners.reduce((is, [ax, ay], i) => {
+      const [bx, by] = corners[(i + 1) % corners.length];
+      return ay > py !== by > py && px < (bx - ax) * (py - ay) / (by - ay) + ax ? !is : is;
+    }, false);
+    for (let step = 0; step < 21; step++) {
+      const down = Math.ceil(step / 2) * (step % 2 ? 18 : -18), box = [x - wide / 2, y + down - 8, x + wide / 2, y + down + 8];
+      const fits = inside(box[0], box[1]) && inside(box[2], box[1]) && inside(box[0], box[3]) && inside(box[2], box[3]);
+      if (!fits || taken.some(other => overlap(box, other))) continue;
+      name.setAttribute('y', down + 4);
+      taken.push(box);
+      return;
+    }
+    name.classList.add('nameless');
   };
 
   const drawGroup = (one, scale) => {

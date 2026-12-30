@@ -1,3 +1,3 @@
 @model ShowFloorMapModel
 @using Sockless.Nexus.Features.FloorMaps
-<nav class="actions" aria-label="Layers">@foreach (var layer in Enum.GetValues<MapLayer>()) { <a class="btn" href="@(Model.View == FloorMapView.List ? $"/maps/{Model.Id}?layer={layer}&view=list" : Model.LinkTo(Model.Pin, layer))" aria-current="@(layer == Model.Layer ? "true" : null)">@ShowFloorMapModel.Name(layer)</a> }</nav>
+<nav class="actions" aria-label="Layers">@foreach (var layer in Enum.GetValues<MapLayer>()) { <a class="btn" href="@Model.LinkTo(layer)" aria-current="@(layer == Model.Layer ? "true" : null)">@ShowFloorMapModel.Name(layer)</a> }</nav>

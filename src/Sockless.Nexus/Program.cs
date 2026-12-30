@@ -165,6 +165,7 @@ services.AddRazorPages(pages =>
     pages.Conventions.AddPageRoute("/Racks/EditRack", "/racks/new");
     pages.Conventions.AddPageRoute("/Racks/EditRackItem", "/racks/{rackId:guid}/items/new");
     pages.Conventions.AddPageRoute("/FloorMaps/EditFloorMap", "/maps/new");
+    pages.Conventions.AddPageRoute("/FloorMaps/DrawRoom", "/maps/{id:guid}/rooms/new");
     pages.Conventions.AddPageRoute("/Cables/EditCable", "/devices/{deviceId:guid}/cables/new");
     pages.Conventions.AddPageRoute("/Software/EditRule", "/software/rules/new");
     pages.Conventions.AddPageRoute("/Sources/EditSource", "/sources/new/{kind}");

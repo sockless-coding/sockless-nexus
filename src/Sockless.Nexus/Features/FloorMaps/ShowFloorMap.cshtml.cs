@@ -9,7 +9,10 @@ using Sockless.Nexus.Domain;
 namespace Sockless.Nexus.Features.FloorMaps;
 
 /// <summary>The ways to look at what is on a map. One at a time.</summary>
-public enum FloorMapView { Map, List, Unplaced }
+public enum FloorMapView { Map, List, Rooms, Unplaced }
+
+/// <summary>What the location of something says about the room that its pin is in.</summary>
+public enum RoomFit { Same, Open, Other }
 
 /// <summary>One map with its pins. Everyone may look; the handlers that change something check for more.</summary>
 [Authorize(Capabilities.View)]
@@ -18,13 +21,15 @@ public sealed class ShowFloorMapModel(NexusDbContext db, TopologyReader topology
     public sealed record Shown(MapPin Pin, string Name, Device? Device, Rack? Rack)
     {
         public bool IsMissing { get; init; }
+        public MapRoom? Room { get; init; }
+        public Guid? LocationId => Device is null ? Rack!.LocationId : Device.LocationId;
         public string Kind => Device?.KindName ?? "Rack";
         public string Icon => Device?.KindIcon ?? "queue-list";
         public string Url => Device is null ? $"/racks/{Rack!.Id}" : $"/devices/{Device.Id}";
         public string Shape => Rack is not null ? "square" : Device!.Kind == DeviceKind.WallOutlet ? "diamond" : "circle";
     }
 
-    public sealed record Thing(Guid Id, string Name, string Kind, string Url);
+    public sealed record Thing(Guid Id, string Name, string Kind, string Url, Guid? LocationId);
 
     [BindProperty(SupportsGet = true)] public Guid Id { get; set; }
     [BindProperty(SupportsGet = true)] public MapLayer Layer { get; set; }
@@ -33,6 +38,9 @@ public sealed class ShowFloorMapModel(NexusDbContext db, TopologyReader topology
 
     /// <summary>What is about to get a place: the page asks where.</summary>
     [BindProperty(SupportsGet = true)] public Guid? Place { get; set; }
+
+    /// <summary>The selected room.</summary>
+    [BindProperty(SupportsGet = true)] public Guid? Room { get; set; }
 
     /// <summary>The selected one.</summary>
     [BindProperty(SupportsGet = true)] public Guid? Pin { get; set; }
@@ -48,14 +56,39 @@ public sealed class ShowFloorMapModel(NexusDbContext db, TopologyReader topology
     /// <summary>What has no place yet.</summary>
     public List<Thing> Unplaced { get; private set; } = [];
     public Thing? Placing => Unplaced.Find(t => t.Id == Place);
+    public List<MapRoom> Rooms { get; private set; } = [];
+    public MapRoom? SelectedRoom => Rooms.Find(r => r.Id == Room);
+    public IEnumerable<RoomShape> Shapes => Rooms.Select(r => new RoomShape(r, NameOf(r), Ratio, LinkToRoom(r, Layer), r.Id == Room));
+    private double Ratio => (double)Map.Width / Map.Height;
+    private LocationTree _tree = null!;
     private TopologyReader.Result _topology = null!;
     private Cabling _cabling = null!;
 
     public string LinkTo(Guid? pin, MapLayer layer) => $"/maps/{Id}?layer={layer}" + (pin is null ? "" : $"&pin={pin}");
+    public string LinkToRoom(MapRoom room, MapLayer layer) => $"/maps/{Id}?layer={layer}&room={room.Id}";
+    public string LinkTo(MapLayer layer) => View != FloorMapView.Map ? $"/maps/{Id}?layer={layer}&view={View.ToString().ToLowerInvariant()}" : SelectedRoom is { } room ? LinkToRoom(room, layer) : LinkTo(Pin, layer);
     public string LinkTo(FloorMapView view) => $"/maps/{Id}?layer={Layer}" + (view == FloorMapView.Map ? "" : $"&view={view.ToString().ToLowerInvariant()}");
     public static string Name(MapLayer layer) => layer == MapLayer.SmartHome ? "Smart home" : layer.Label();
     public static string Percent(double part) => (part * 100).ToString("0.##", CultureInfo.InvariantCulture);
     public string NameOf(Guid device) => _topology.Devices[device].Name;
+    public string NameOf(MapRoom room) => _tree.Nodes.Find(n => n.Location.Id == room.LocationId)!.Location.Name;
+    public string? PathOf(Guid? location) => _tree.Path(location);
+    public IEnumerable<Shown> In(MapRoom room) => All.Where(s => s.Room == room);
+
+    /// <summary>Says that it is in this room, but has no pin.</summary>
+    public IEnumerable<Thing> UnplacedIn(MapRoom room)
+    {
+        var within = _tree.Within(room.LocationId);
+        return Unplaced.Where(t => t.LocationId is { } at && within.Contains(at));
+    }
+
+    /// <summary>The room to suggest for something, from its location.</summary>
+    public MapRoom? RoomFor(Thing thing) => Rooms.Find(r => thing.LocationId is { } at && _tree.Within(r.LocationId).Contains(at));
+
+    /// <summary>Open: it has no location, or only one that the room is in, such as the floor.</summary>
+    public RoomFit Fit(Guid? location, MapRoom room) =>
+        location is not { } at || at != room.LocationId && _tree.Within(at).Contains(room.LocationId) ? RoomFit.Open
+        : _tree.Within(room.LocationId).Contains(at) ? RoomFit.Same : RoomFit.Other;
     public string? PortOf(LinkEnd end) => _topology.Devices[end.DeviceId].Interfaces.Find(i => i.Id == end.InterfaceId)?.Name;
     public IEnumerable<List<LinkEnd>> CablesOf(Guid device) => _cabling.Network(device).Select(c => _cabling.Follow(device, c));
     public IEnumerable<Connection> ConnectionsOf(Guid device) => _topology.Topology.Of(device).Where(c => c.Device.DeviceId == device);
@@ -67,10 +100,13 @@ public sealed class ShowFloorMapModel(NexusDbContext db, TopologyReader topology
     public async Task<IActionResult> OnGetImageAsync(CancellationToken ct) =>
         await db.FloorImages.AsNoTracking().FirstOrDefaultAsync(i => i.MapId == Id, ct) is { } image ? File(image.Content, "image/webp") : NotFound();
 
-    public Task<IActionResult> OnPostPlaceAsync(Guid? thing, string? x, string? y, CancellationToken ct) => ChangeAsync(async () =>
+    public Task<IActionResult> OnPostPlaceAsync(Guid? thing, string? x, string? y, Guid? inside, CancellationToken ct) => ChangeAsync(async () =>
     {
         Place = thing; // an error is shown next to the form
-        if (Position(x, y) is not { } at)
+        // A position is more exact than a room, so that goes first.
+        var chosen = string.IsNullOrWhiteSpace(x) && string.IsNullOrWhiteSpace(y) ? Rooms.Find(r => r.Id == inside) : null;
+        var free = chosen is null ? default : Outline.FreeSpot(chosen.Corners, Ratio, [.. Map.Pins.Select(p => new Corner(p.X, p.Y))]);
+        if ((chosen is null ? Position(x, y) : (free.X, free.Y)) is not { } at)
             return null;
         if (Unplaced.All(u => u.Id != thing))
         {
@@ -81,21 +117,70 @@ public sealed class ShowFloorMapModel(NexusDbContext db, TopologyReader topology
         var pin = new MapPin { MapId = Id, DeviceId = isRack ? null : thing, RackId = isRack ? thing : null, X = at.X, Y = at.Y };
         db.Pins.Add(pin);
         db.Record(User, "map.pin-placed", $"{Map.Name}: {Unplaced.Find(u => u.Id == thing)!.Name}", null, pin.Snapshot());
+        await FillInRoomAsync(pin, ct);
         return LinkTo(pin.Id, Layer);
     }, ct);
 
     /// <summary>From dragging, the arrow keys or the form.</summary>
-    public Task<IActionResult> OnPostMoveAsync(Guid moved, string? x, string? y, CancellationToken ct) => ChangeAsync(() =>
+    public Task<IActionResult> OnPostMoveAsync(Guid moved, string? x, string? y, CancellationToken ct) => ChangeAsync(async () =>
     {
         if (Position(x, y) is not { } at)
-            return Task.FromResult<string?>(null);
+            return null;
         if (All.Find(s => s.Pin.Id == moved) is not { } shown)
-            return Gone();
+            return await Gone();
         var before = shown.Pin.Snapshot();
         (shown.Pin.X, shown.Pin.Y) = at;
         db.Record(User, "map.pin-moved", $"{Map.Name}: {shown.Name}", before, shown.Pin.Snapshot());
-        return Task.FromResult<string?>(LinkTo(moved, Layer));
+        await FillInRoomAsync(shown.Pin, ct);
+        return LinkTo(moved, Layer);
     }, ct);
+
+    /// <summary>Makes the room on the map the location: of one thing, or of everything in the room that doesn't say yet which room it is in.</summary>
+    public Task<IActionResult> OnPostUseRoomAsync(Guid? moved, CancellationToken ct) => ChangeAsync(async () =>
+    {
+        if (moved is { } one)
+        {
+            if (All.Find(s => s.Pin.Id == one) is not { Room: { } own } shown)
+                return await Gone();
+            await SetRoomAsync(shown.Pin, own, ct);
+            return SelectedRoom is { } back ? LinkToRoom(back, Layer) : LinkTo(one, Layer);
+        }
+        if (SelectedRoom is not { } room)
+        {
+            ModelState.AddModelError("", "This room is no longer on the map.");
+            return null;
+        }
+        foreach (var shown in In(room).Where(s => Fit(s.LocationId, room) == RoomFit.Open))
+            await SetRoomAsync(shown.Pin, room, ct);
+        return LinkToRoom(room, Layer);
+    }, ct);
+
+    /// <summary>Only when nobody said which room it is in. Otherwise the page shows the difference.</summary>
+    private async Task FillInRoomAsync(MapPin pin, CancellationToken ct)
+    {
+        if (Map.RoomAt(pin.X, pin.Y) is not { } room)
+            return;
+        var now = pin.RackId is { } rack ? await db.Racks.Where(r => r.Id == rack).Select(r => r.LocationId).SingleAsync(ct) : _topology.Devices[pin.DeviceId!.Value].LocationId;
+        if (Fit(now, room) == RoomFit.Open)
+            this.Notify($"{await SetRoomAsync(pin, room, ct)} now has {NameOf(room)} as its location.");
+    }
+
+    private async Task<string> SetRoomAsync(MapPin pin, MapRoom room, CancellationToken ct)
+    {
+        if (pin.RackId is { } id)
+        {
+            var rack = await db.Racks.SingleAsync(r => r.Id == id, ct);
+            var was = rack.Snapshot();
+            rack.LocationId = room.LocationId;
+            db.Record(User, "rack.updated", rack.Name, was, rack.Snapshot());
+            return rack.Name;
+        }
+        var device = await db.Devices.SingleAsync(d => d.Id == pin.DeviceId, ct);
+        var before = device.Snapshot();
+        device.LocationId = room.LocationId;
+        db.Record(User, "device.updated", device.Name, before, device.Snapshot());
+        return device.Name;
+    }
 
     public Task<IActionResult> OnPostRemoveAsync(Guid moved, CancellationToken ct) => ChangeAsync(() =>
     {
@@ -150,23 +235,25 @@ public sealed class ShowFloorMapModel(NexusDbContext db, TopologyReader topology
 
     private async Task<bool> LoadAsync(CancellationToken ct)
     {
-        var maps = await db.FloorMaps.Include(m => m.Pins).ToListAsync(ct);
+        var maps = await db.FloorMaps.Include(m => m.Pins).Include(m => m.Rooms).AsSplitQuery().ToListAsync(ct);
         if (maps.Find(m => m.Id == Id) is not { } map)
             return false;
         Map = map;
-        LocationPath = new LocationTree(await db.Locations.AsNoTracking().ToListAsync(ct)).Path(map.LocationId);
+        _tree = new(await db.Locations.AsNoTracking().ToListAsync(ct));
+        LocationPath = _tree.Path(map.LocationId);
+        Rooms = [.. map.Rooms.OrderBy(NameOf, StringComparer.CurrentCultureIgnoreCase)];
         _topology = await topology.ReadAsync(ct);
         _cabling = new(_topology.Devices, await db.Cables.AsNoTracking().ToListAsync(ct));
         var racks = (await db.Racks.AsNoTracking().Include(r => r.Items).ToListAsync(ct)).ToDictionary(r => r.Id);
         All = [.. map.Pins.Select(p => p.RackId is { } id
             ? new Shown(p, racks[id].Name, null, racks[id]) { IsMissing = DevicesIn(racks[id]).Any(d => d.Status == DeviceStatus.Missing) }
             : new Shown(p, NameOf(p.DeviceId!.Value), _topology.Devices[p.DeviceId.Value], null) { IsMissing = _topology.Devices[p.DeviceId.Value].Status == DeviceStatus.Missing })
-            .OrderBy(s => s.Name, StringComparer.CurrentCultureIgnoreCase)];
+            .Select(s => s with { Room = map.RoomAt(s.Pin.X, s.Pin.Y) }).OrderBy(s => s.Name, StringComparer.CurrentCultureIgnoreCase)];
 
         // What is in a rack is placed with the rack.
         var places = new Places(maps, racks.Values);
-        Unplaced = [.. racks.Values.Where(r => places.Find(r.Id) is null).Select(r => new Thing(r.Id, r.Name, "Rack", $"/racks/{r.Id}"))
-            .Concat(_topology.Devices.Values.Where(d => Places.HasPlace(d) && places.Find(d.Id) is null && places.RackOf(d.Id) is null).Select(d => new Thing(d.Id, d.Name, d.KindName, $"/devices/{d.Id}")))
+        Unplaced = [.. racks.Values.Where(r => places.Find(r.Id) is null).Select(r => new Thing(r.Id, r.Name, "Rack", $"/racks/{r.Id}", r.LocationId))
+            .Concat(_topology.Devices.Values.Where(d => Places.HasPlace(d) && places.Find(d.Id) is null && places.RackOf(d.Id) is null).Select(d => new Thing(d.Id, d.Name, d.KindName, $"/devices/{d.Id}", d.LocationId)))
             .OrderBy(t => t.Name, StringComparer.CurrentCultureIgnoreCase)];
         return true;
     }

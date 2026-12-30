@@ -170,7 +170,7 @@ This is the hardest part of the project, so it is built and tested before the se
 | `ProtectedPath` | An interface, port or VLAN that changes must not touch, worked out or entered |
 | `Location` | Tree: site → building → floor → room |
 | `Rack`, `RackItem` | Height in U, numbering direction; an item has start U, height, face, depth, and a device or a label ("shelf", "blank") |
-| `FloorMap`, `MapPin` | Image and scale for a floor; a pin holds a device, rack or outlet at a position stored as a fraction of the image |
+| `FloorMap`, `MapPin`, `MapRoom` | Image and scale for a floor; a pin holds a device, rack or outlet at a position stored as a fraction of the image; a room is the outline of a location, stored the same way |
 | `AuditEntry` | Who changed what |
 
 A snapshot holds lists of facts: devices with their interfaces and addresses, networks, and later links. The outcome of matching is a C# 15 closed hierarchy (`SameDevice`, `NewDevice`, `Unclear`), so every outcome has to be handled or it doesn't compile.
@@ -518,6 +518,7 @@ Juniper has the best undo, but a mistake there is felt by everyone. So the machi
 - [x] Place, move and remove pins for devices, racks and wall outlets; zoom and pan
 - [x] Layers (network, wireless, power) and "show on map" from a device; a list of everything placed and not placed
 - [x] Added later: names only where they fit, pins that overlap as one group, a layer for the smart home, searching, and one view at a time
+- [x] Added later: rooms drawn on the map, placing something in a room, and what is in a room
 
 **Done when:** you can go from a device to its spot on the map, and from an outlet to its switch port.
 
@@ -529,6 +530,8 @@ Juniper has the best undo, but a mistake there is felt by everyone. So the machi
 - An outlet leads to its switch port through the cables that were entered in phase 8.
 - Browsers don't store the pictures, like everything else in Nexus.
 - Which names fit and which pins are a group is worked out in the browser (`wwwroot/js/pins.js`), because it depends on the size of the window and the zoom. Without a script, everything shows.
+- A room on a map is only an outline. The room itself is a location, and is drawn on one map at most. Deleting the outline keeps the location; deleting the location takes its outline with it.
+- Placing or moving a pin into a room fills in the location of the device or rack only when it has none, or one that the room is in, such as the floor. Any other location was chosen by a person: it stays, and the page shows the difference with a button. Drawing a room changes no device; the room has a button for everything in it that doesn't say which room it is in.
 
 ### Phase 10: Agent
 

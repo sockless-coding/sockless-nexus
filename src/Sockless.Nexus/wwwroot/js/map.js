@@ -81,6 +81,16 @@
       if (x < map.scrollLeft || x > map.scrollLeft + box.width || y < map.scrollTop || y > map.scrollTop + box.height)
         [map.scrollLeft, map.scrollTop] = [x - box.width / 2, y - box.height / 2];
     }
+    // A room fills the frame when it is chosen, and not again after something in it is changed.
+    const room = map.querySelector('.room.selected');
+    if (room && view.room !== room.dataset.room) {
+      const corners = room.querySelector('polygon').getAttribute('points').split(' ').map(c => c.split(',').map(Number));
+      const [left, right] = [Math.min(...corners.map(c => c[0])), Math.max(...corners.map(c => c[0]))], [top, bottom] = [Math.min(...corners.map(c => c[1])), Math.max(...corners.map(c => c[1]))];
+      const tall = sheetOf(map).getBoundingClientRect().height / view.zoom;
+      centre(map, (left + right) / 2, (top + bottom) / 2, Math.max(1, Math.min(steps.at(-1), 85 / (right - left), 0.85 * map.clientHeight / (tall * (bottom - top) / 100))));
+      [view.left, view.top] = [map.scrollLeft, map.scrollTop];
+    }
+    if (!map.classList.contains('drawing')) view.room = room?.dataset.room;
     map.addEventListener('scroll', () => { [view.left, view.top] = [map.scrollLeft, map.scrollTop]; });
     map.addEventListener('wheel', event => {
       if (!event.ctrlKey) return;
@@ -154,7 +164,9 @@
     }
     const place = document.getElementById('pin-place');
     if (!map || !place || event.target.closest('.pin, .pin-group, .map-list')) return;
+    if (event.target.closest('a')) { event.preventDefault(); event.stopPropagation(); } // a room, which would open
     const at = positionAt(map, event.clientX, event.clientY);
+    if (place.elements.inside) place.elements.inside.value = '';
     place.elements.x.value = round(at.x);
     place.elements.y.value = round(at.y);
     map.querySelector('.map-target')?.remove();
@@ -174,6 +186,14 @@
     link.closest('.map').append(copy);
     window.htmx.process(copy);
     copy.click();
+  });
+
+  // Choosing a room to place something in takes back the position.
+  document.addEventListener('change', event => {
+    if (event.target.id !== 'place-inside' || !event.target.value) return;
+    const { x, y } = event.target.form.elements;
+    x.value = y.value = '';
+    document.querySelector('.map-target')?.remove();
   });
 
   document.addEventListener('keydown', event => {
