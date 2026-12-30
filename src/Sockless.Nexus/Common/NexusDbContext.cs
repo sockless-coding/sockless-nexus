@@ -14,6 +14,7 @@ public sealed class NexusDbContext(DbContextOptions<NexusDbContext> options) : I
 {
     public DbSet<AuditEntry> Audit => Set<AuditEntry>();
     public DbSet<Device> Devices => Set<Device>();
+    public DbSet<ZigbeeMesh> ZigbeeMeshes => Set<ZigbeeMesh>();
     public DbSet<NetworkInterface> Interfaces => Set<NetworkInterface>();
     public DbSet<InterfaceAddress> Addresses => Set<InterfaceAddress>();
     public DbSet<Network> Networks => Set<Network>();
@@ -130,6 +131,13 @@ public sealed class NexusDbContext(DbContextOptions<NexusDbContext> options) : I
             Facts(e.Property(r => r.Facts));
             e.HasOne<Source>().WithMany().HasForeignKey(r => r.SourceId).OnDelete(DeleteBehavior.Cascade);
             e.HasOne<Device>().WithMany().HasForeignKey(r => r.DeviceId).OnDelete(DeleteBehavior.SetNull);
+        });
+        builder.Entity<ZigbeeMesh>(e =>
+        {
+            e.HasKey(m => m.SourceId);
+            e.Property(m => m.SourceId).ValueGeneratedNever();
+            Facts(e.Property(m => m.Facts));
+            e.HasOne<Source>().WithOne().HasForeignKey<ZigbeeMesh>(m => m.SourceId).OnDelete(DeleteBehavior.Cascade);
         });
         builder.Entity<Site>(e =>
         {

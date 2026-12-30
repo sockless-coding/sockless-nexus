@@ -10,7 +10,7 @@
 @if (Model.Total + Model.Networks.Count + Model.Hubs.Count > 0)
 {
     <nav class="actions views no-print" aria-label="View">
-        @foreach (var (view, address, words, isThere) in new[] { (ZigbeeView.Devices, "/zigbee", $"Devices: {Model.Total}", true), (ZigbeeView.Networks, "/zigbee?view=networks", $"Networks: {Model.Networks.Count}", Model.Networks.Count > 0), (ZigbeeView.Radios, "/zigbee?view=radios", $"Radios: {Model.Hubs.Sum(h => h.Radios.Count)}", Model.Hubs.Count > 0) })
+        @foreach (var (view, address, words, isThere) in new[] { (ZigbeeView.Devices, "/zigbee", $"Devices: {Model.Total}", true), (ZigbeeView.Networks, "/zigbee?view=networks", $"Networks: {Model.Networks.Count}", Model.Networks.Count > 0), (ZigbeeView.Mesh, "/zigbee?view=mesh", "Who goes through whom", Model.Networks.Count > 0), (ZigbeeView.Radios, "/zigbee?view=radios", $"Radios: {Model.Hubs.Sum(h => h.Radios.Count)}", Model.Hubs.Count > 0) })
         {
             if (isThere) { <a class="btn" href="@address" aria-current="@(view == Model.View ? "true" : null)">@words</a> }
         }
@@ -36,6 +36,11 @@
             </tbody>
         </table>
     </div>
+    return;
+}
+@if (Model.View == ZigbeeView.Mesh)
+{
+    <partial name="/Features/Zigbee/_Mesh.cshtml" model="Model" />
     return;
 }
 @if (Model.View == ZigbeeView.Radios)

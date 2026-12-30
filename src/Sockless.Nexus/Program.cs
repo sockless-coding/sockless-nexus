@@ -17,6 +17,7 @@ using Sockless.Nexus.Features.Alerts;
 using Sockless.Nexus.Features.Api;
 using Sockless.Nexus.Features.Auth;
 using Sockless.Nexus.Features.Software;
+using Sockless.Nexus.Features.Zigbee;
 using Sockless.Nexus.Integrations.Gate;
 using Sockless.Nexus.Integrations.HomeAssistant;
 using Sockless.Nexus.Integrations.Juniper;
@@ -70,6 +71,8 @@ services.AddSingleton<IChanger, ProxmoxChanger>();
 services.AddSingleton<IChanger, UniFiChanger>();
 services.AddSingleton<DeviceChanger>().AddHostedService(provider => provider.GetRequiredService<DeviceChanger>());
 services.AddSingleton<CollectionRunner>().AddHostedService(provider => provider.GetRequiredService<CollectionRunner>());
+services.AddSingleton<Zigbee2MqttMesh>();
+services.AddSingleton<MeshReader>().AddHostedService(provider => provider.GetRequiredService<MeshReader>());
 services.AddSingleton<ConfigBackupRunner>().AddHostedService(provider => provider.GetRequiredService<ConfigBackupRunner>());
 
 services.AddScoped<SoftwareChanger>();

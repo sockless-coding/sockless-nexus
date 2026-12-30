@@ -19,7 +19,7 @@ partial class NexusDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261230082526_RunningAndAway";
+    public override string LastMigrationId => "20261230151532_ZigbeeMesh";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -1748,6 +1748,29 @@ partial class NexusDbContextModelSnapshot : ModelSnapshot
                 b.ToTable("VulnerabilityFeeds");
             });
 
+        modelBuilder.Entity("Sockless.Nexus.Domain.ZigbeeMesh", b =>
+            {
+                b.Property<Guid>("SourceId")
+                    .HasColumnType("uuid");
+
+                b.Property<string>("Facts")
+                    .IsRequired()
+                    .HasColumnType("jsonb");
+
+                b.Property<string>("Problem")
+                    .HasColumnType("text");
+
+                b.Property<DateTimeOffset?>("ReadAt")
+                    .HasColumnType("timestamp with time zone");
+
+                b.Property<DateTimeOffset>("TriedAt")
+                    .HasColumnType("timestamp with time zone");
+
+                b.HasKey("SourceId");
+
+                b.ToTable("ZigbeeMeshes");
+            });
+
         modelBuilder.Entity("Microsoft.AspNetCore.Identity.IdentityUserClaim<System.Guid>", b =>
             {
                 b.HasOne("Sockless.Nexus.Domain.NexusUser", null)
@@ -2123,6 +2146,15 @@ partial class NexusDbContextModelSnapshot : ModelSnapshot
                 b.HasOne("Sockless.Nexus.Domain.Source", null)
                     .WithMany()
                     .HasForeignKey("SourceId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
+            });
+
+        modelBuilder.Entity("Sockless.Nexus.Domain.ZigbeeMesh", b =>
+            {
+                b.HasOne("Sockless.Nexus.Domain.Source", null)
+                    .WithOne()
+                    .HasForeignKey("Sockless.Nexus.Domain.ZigbeeMesh", "SourceId")
                     .OnDelete(DeleteBehavior.Cascade)
                     .IsRequired();
             });

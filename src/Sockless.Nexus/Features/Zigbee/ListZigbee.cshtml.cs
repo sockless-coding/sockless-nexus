@@ -7,12 +7,15 @@ using Sockless.Nexus.Domain;
 
 namespace Sockless.Nexus.Features.Zigbee;
 
-public enum ZigbeeView { Devices, Networks, Radios }
+public enum ZigbeeView { Devices, Networks, Mesh, Radios }
 public enum ZigbeeFilter { Offline, BatteryNearlyEmpty, UpdateWaiting, DidntFinishJoining }
 
-/// <summary>The devices in Zigbee networks, the networks, and the radios for Zigbee and Thread. One of them at a time.</summary>
+/// <summary>
+/// The devices in Zigbee networks, the networks, who goes through which router, and the radios for Zigbee and Thread. One of them at a
+/// time. Everyone may look; questioning a network needs more.
+/// </summary>
 [Authorize(Capabilities.View)]
-public sealed class ListZigbeeModel(NexusDbContext db) : PageModel
+public sealed class ListZigbeeModel(NexusDbContext db, MeshReader reader) : PageModel
 {
     public sealed record Row(Device Device, ZigbeeFact Facts, Source Source)
     {
@@ -22,6 +25,13 @@ public sealed class ListZigbeeModel(NexusDbContext db) : PageModel
     /// <param name="Hub">Null while it waits in the review list.</param>
     public sealed record NetworkRow(Source Source, Device? Hub, ZigbeeNetworkFact Facts, int Devices, int Offline);
     public sealed record HubRow(Device Device, List<RadioFact> Radios);
+
+    /// <param name="Id">Null for one that Nexus doesn't know, which then goes by its address.</param>
+    public sealed record MeshEnd(string Name, Guid? Id);
+    public sealed record MeshHub(MeshEnd Router, bool IsCoordinator, bool IsSilent, List<(MeshEnd End, int Signal)> Devices, List<(MeshEnd End, int Signal)> Hears);
+
+    /// <param name="Since">When it is being questioned now.</param>
+    public sealed record MeshRow(Source Source, DateTimeOffset? Since, DateTimeOffset? ReadAt, string? Problem, DateTimeOffset? TriedAt, List<MeshHub> Hubs, List<MeshEnd> Unheard);
 
     [BindProperty(SupportsGet = true)] public ZigbeeView View { get; set; }
     [BindProperty(SupportsGet = true)] public string? Q { get; set; }
@@ -33,6 +43,8 @@ public sealed class ListZigbeeModel(NexusDbContext db) : PageModel
     public int Total { get; private set; }
     public List<NetworkRow> Networks { get; private set; } = [];
     public List<HubRow> Hubs { get; private set; } = [];
+    public List<MeshRow> Meshes { get; private set; } = [];
+    public bool CanAsk => User.Can(Capabilities.RunCollections);
     public List<Source> Late { get; private set; } = [];
     public bool HasSource { get; private set; }
 
@@ -72,8 +84,43 @@ public sealed class ListZigbeeModel(NexusDbContext db) : PageModel
                    where device is not null
                    orderby device.Name
                    select new HubRow(device, record.Facts.Radios)];
-        if (!Enum.IsDefined(View) || (View == ZigbeeView.Networks && Networks.Count == 0) || (View == ZigbeeView.Radios && Hubs.Count == 0))
+        if (View == ZigbeeView.Mesh)
+        {
+            var known = await db.ZigbeeMeshes.AsNoTracking().ToDictionaryAsync(m => m.SourceId, ct);
+            Meshes = [.. Networks.Select(n => Mesh(n.Source, known.GetValueOrDefault(n.Source.Id), records.Where(r => r.SourceId == n.Source.Id).ToDictionary(r => r.Key), DeviceOf))];
+        }
+        if (!Enum.IsDefined(View) || (View is ZigbeeView.Networks or ZigbeeView.Mesh && Networks.Count == 0) || (View == ZigbeeView.Radios && Hubs.Count == 0))
             View = ZigbeeView.Devices;
+    }
+
+    /// <summary>Has every router asked who it hears. The page shows the answers when they are there.</summary>
+    public async Task<IActionResult> OnPostAskAsync(Guid source, CancellationToken ct)
+    {
+        if (!CanAsk)
+            return Forbid();
+        if (await db.Sources.AsNoTracking().FirstOrDefaultAsync(s => s.Id == source && s.Enabled && s.Kind == SourceKind.Zigbee2Mqtt, ct) is not { } network)
+            return NotFound();
+        if (reader.Start(network))
+        {
+            db.Record(User, "zigbee.questioned", network.Name, null, null);
+            await db.SaveChangesAsync(ct);
+        }
+        return Redirect("/zigbee?view=mesh");
+    }
+
+    private MeshRow Mesh(Source source, ZigbeeMesh? mesh, Dictionary<string, SourceRecord> records, Func<SourceRecord, Device?> deviceOf)
+    {
+        var facts = mesh?.Facts ?? new([], [], []);
+        MeshEnd End(string address) => records.TryGetValue(address, out var record) && deviceOf(record) is { } device ? new(device.Name, device.Id) : new(address, null);
+        bool IsCoordinator(string address) => records.TryGetValue(address, out var record) && record.Facts.ZigbeeNetwork is not null;
+
+        var ways = facts.Links.Select(l => l.Device).Concat(records.Values.Where(r => r.Facts.Zigbee is { IsDisabled: false, Role: not ZigbeeRole.GreenPower }).Select(r => r.Key)).Distinct().Where(a => !facts.Routers.Contains(a) && !IsCoordinator(a))
+            .Select(a => (Address: a, Way: facts.WayOf(a))).ToList();
+        var through = ways.Where(w => w.Way is not null).ToLookup(w => w.Way!.Router, w => w.Way!);
+        List<(MeshEnd End, int Signal)> Named(IEnumerable<ZigbeeLinkFact> links) => [.. links.Select(l => (End(l.Device), l.Signal))];
+        var hubs = facts.Routers.Select(r => new MeshHub(End(r), IsCoordinator(r), facts.Silent.Contains(r), [.. Named(through[r]).OrderBy(d => Labels.SortKey(d.End.Name), StringComparer.CurrentCulture)], Named(facts.HeardBy(r))));
+        return new(source, reader.RunningSince(source.Id), mesh?.ReadAt, mesh?.Problem, mesh?.TriedAt, [.. hubs.OrderBy(h => !h.IsCoordinator).ThenBy(h => Labels.SortKey(h.Router.Name), StringComparer.CurrentCulture)],
+            [.. ways.Where(w => w.Way is null).Select(w => End(w.Address)).OrderBy(e => Labels.SortKey(e.Name), StringComparer.CurrentCulture)]);
     }
 
     /// <summary>Every word has to be found somewhere.</summary>

@@ -37,7 +37,7 @@ public static class Lab
         await home.StartAsync(18123);
         Console.WriteLine($"Home Assist. {home.Address}   token {FakeHomeAssistant.Token}");
 
-        var (zigbee, slzb) = (new FakeZigbee2Mqtt(), new FakeSlzb());
+        var (zigbee, slzb) = (new FakeZigbee2Mqtt { Takes = TimeSpan.FromSeconds(8) }, new FakeSlzb());
         await zigbee.StartAsync(18082);
         await slzb.StartAsync(18081);
         Console.WriteLine($"Zigbee2MQTT  {zigbee.Address}   token {FakeZigbee2Mqtt.Token}");

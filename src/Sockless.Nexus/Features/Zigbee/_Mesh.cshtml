@@ -1,0 +1,44 @@
+@model ListZigbeeModel
+@using Sockless.Nexus.Features.Zigbee
+<div id="mesh" class="form">
+@if (Model.Meshes.Exists(m => m.Since is not null))
+{
+    <p class="callout" role="status" data-live hx-get="/zigbee?view=mesh" hx-trigger="every 5s" hx-target="#mesh" hx-select="#mesh" hx-swap="outerHTML" hx-push-url="false" hx-sync="closest .shell:drop">The routers are being asked, one after the other. This takes a few seconds for each, and longer for one that doesn't answer. Until then, your devices may react slowly. You can leave this page.</p>
+}
+@foreach (var mesh in Model.Meshes)
+{
+    <section class="card">
+        <div class="card-header">
+            <h2>@mesh.Source.Name</h2>
+            @if (mesh.Since is { } since) { <span class="badge">Asking since @Labels.Time(since)…</span> }
+            else if (Model.CanAsk && mesh.Source.Enabled) { <form method="post" action="/zigbee?handler=Ask" asp-antiforgery="true"><input type="hidden" name="source" value="@mesh.Source.Id"><button class="btn" type="submit" aria-label="Question the network @mesh.Source.Name">Question the network</button></form> }
+        </div>
+        @if (mesh.Problem is not null && mesh.Since is null) { <p class="callout warning">The last try, at @Labels.Time(mesh.TriedAt!.Value), failed. @mesh.Problem</p> }
+        @if (mesh.ReadAt is not { } at)
+        {
+            <p class="secondary">Not known yet. Only the routers know which devices go through them, and Zigbee2MQTT has to ask each one. That keeps the network busy for some minutes, so it only happens when somebody asks for it.</p>
+        }
+        else
+        {
+            <p class="secondary">As it was at <span class="mono">@Labels.Time(at)</span>. Devices choose another router by themselves when they have to. The number behind a name is the signal, from 0 to 255, as the router hears it.</p>
+            <table>
+                <thead><tr><th>Router</th><th>Devices that go through it</th><th>Routers that it hears</th></tr></thead>
+                <tbody>
+                @foreach (var hub in mesh.Hubs)
+                {
+                    <tr>
+                        <td><partial name="/Features/Zigbee/_MeshDevice.cshtml" model="(hub.Router, (int?)null)" />@if (hub.IsCoordinator) { <div class="secondary small">Coordinator</div> } @if (hub.IsSilent) { <span class="badge warning">Didn't answer</span> }</td>
+                        <td>@foreach (var (end, signal) in hub.Devices) { <div><partial name="/Features/Zigbee/_MeshDevice.cshtml" model="(end, (int?)signal)" /></div> }</td>
+                        <td>@foreach (var (end, signal) in hub.Hears) { <div><partial name="/Features/Zigbee/_MeshDevice.cshtml" model="(end, (int?)signal)" /></div> }</td>
+                    </tr>
+                }
+                </tbody>
+            </table>
+            @if (mesh.Unheard.Count > 0)
+            {
+                <p class="secondary">No router named these. They may be off, or go through a router that didn't answer: @for (var i = 0; i < mesh.Unheard.Count; i++) { @(i == 0 ? "" : ", ")<partial name="/Features/Zigbee/_MeshDevice.cshtml" model="(mesh.Unheard[i], (int?)null)" /> }</p>
+            }
+        }
+    </section>
+}
+</div>
