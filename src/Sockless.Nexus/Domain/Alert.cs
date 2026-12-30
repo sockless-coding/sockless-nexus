@@ -1,7 +1,7 @@
 namespace Sockless.Nexus.Domain;
 
 /// <summary>What messages can be turned on and off by. Stored by name.</summary>
-public enum AlertKind { NewDevice, NewPrivateDevice, MissingDevice, Source, Agent, AddressConflict, Identity, Change, Warranty, Software, Vulnerability, Backup, EndOfSupport, Storage }
+public enum AlertKind { NewDevice, NewPrivateDevice, MissingDevice, Source, Agent, AddressConflict, Identity, Change, Warranty, Software, Vulnerability, Backup, EndOfSupport, Storage, HomeAssistant, HomeAssistantUpdate }
 
 /// <summary>A problem that is going on. Kept in the database, so a restart neither forgets nor repeats it.</summary>
 public sealed class Alert

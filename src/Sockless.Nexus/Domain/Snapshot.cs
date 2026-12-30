@@ -58,7 +58,23 @@ public sealed record DeviceFact(string Key)
     public List<VlanFact> Vlans { get; init; } = [];
     public List<InterfaceFact> Interfaces { get; init; } = [];
     public HardwareFact? Hardware { get; init; }
+    public HomeAssistantFact? HomeAssistant { get; init; }
 }
+
+/// <summary>What a Home Assistant says about itself. Nothing about what it controls.</summary>
+public sealed record HomeAssistantFact(string Version, List<PartUpdateFact> Updates, List<IssueFact> Issues)
+{
+    /// <summary>The last automatic backup that worked. Null when there is none, or when it doesn't say.</summary>
+    public DateTimeOffset? LastBackupAt { get; init; }
+}
+
+/// <param name="Key">Its own name for it, which stays the same.</param>
+/// <param name="IsWaiting">Null when it doesn't know. An update that a person skipped isn't waiting.</param>
+/// <param name="IsAutomatic">It installs this one by itself.</param>
+public sealed record PartUpdateFact(string Key, string Name, string? Installed, string? Latest, bool? IsWaiting, bool IsAutomatic);
+
+/// <param name="Key">Its own name for it, which stays the same.</param>
+public sealed record IssueFact(string Key, string Title, StateFact Severity);
 
 public sealed record HardwareFact(string? Processor, int? Cores, long? MemoryBytes, List<DiskFact> Disks)
 {

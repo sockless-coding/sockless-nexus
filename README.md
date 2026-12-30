@@ -125,6 +125,19 @@ Containers don't become devices, because they are made again with every update. 
 
 Nexus shows the model, software, ports and disks, and how healthy the disks, RAID groups, volumes, fans and power supplies are. A failing one gives an alert, and so does a volume that is 90% full. What Nexus shows is what the NAS says about itself, so keep its own notifications on too.
 
+### Home Assistant
+
+Nexus shows how Home Assistant itself is doing: its version, updates that are waiting, the problems under **Repairs**, and the last automatic backup. It doesn't list what Home Assistant controls.
+
+1. In Home Assistant, open **Settings > People > Users** and add a user for Nexus. Leave **Administrator** off.
+2. Sign in as that user, open its profile, and under **Security** create a long-lived access token.
+3. Add the source with that token. It needs HTTPS. Without a port, 443 is used.
+4. The first time, it becomes a device of its own. Is it a virtual machine that Nexus knows already? Then open one of the two and choose **Merge**. Nexus remembers that.
+
+**The token can do more than read.** Home Assistant has no read-only tokens, so whoever has it can also switch things on and off. Nexus stores it encrypted and only reads with it.
+
+Add one source for each Home Assistant. Problems and waiting updates give an alert, which can be turned off by kind. An update that you skipped, or that installs itself, gives none.
+
 ### Everything else
 
 Enter any other device by hand, with its ports, or import a list under **Devices**. Other sources still see what is connected.

@@ -33,6 +33,7 @@ public abstract class FakeHttps : IAsyncDisposable
         builder.Logging.ClearProviders();
         builder.WebHost.UseKestrelHttpsConfiguration().ConfigureKestrel(k => k.Listen(IPAddress.Loopback, port, l => { if (HasCertificate) l.UseHttps(certificate); }));
         _app = builder.Build();
+        _app.UseWebSockets();
         _app.Run(context =>
         {
             Requests.Enqueue($"{context.Request.Method} {context.Request.Path}");

@@ -19,7 +19,7 @@ It is part of the suite with [Sockless Gate](https://github.com/sockless-coding/
 - ASP.NET Core, C# 15, .NET 11, in vertical slices.
 - Deployed as a Docker container, with agents that collect device information.
 - The UI follows `sockless-guidelines`: Sockless theme, **Workshop** variant, **web app** surface.
-- Sources: pfSense, UniFi, Proxmox, Juniper EX switches of the older generation, TP-Link Easy Smart switches, other switches over SNMP, and QNAP NAS.
+- Sources: pfSense, UniFi, Proxmox, Juniper EX switches of the older generation, TP-Link Easy Smart switches, other switches over SNMP, QNAP NAS, and Home Assistant.
 - Where an agent can run, the agent collects. Everywhere else Nexus signs in to the device with a **dedicated Nexus account**, pfSense included.
 - pfSense is reached over **SSH**. The unofficial REST API package is not installed.
 - Nexus can **configure devices**, not only read them.
@@ -249,6 +249,7 @@ Checked on 2026-12-27 as far as noted. Check endpoint, command and field names a
 | **TP-Link Easy Smart** | Its web page, over HTTP | Ports, VLANs, power | Never | No encryption. Not what is behind a port: that only the switch it hangs off can say |
 | **Other switches** | SNMPv3 | Ports, VLANs, the devices behind its ports, LLDP, serial number | Never | Only standard tables, and no power |
 | **QNAP NAS** | SNMPv3 | Model, serial number, software, memory, ports, disks, and the health of disks, RAID groups, volumes, fans and power supplies | Never | QTS seems to encrypt SNMP only with DES. No serial numbers of disks |
+| **Home Assistant** | REST and WebSocket API with a token, over HTTPS | Version, waiting updates, problems it found, last automatic backup | Never | No devices that it controls. Tokens can't be limited to reading, and it says no id of its own |
 | **Proxmox VE** | REST API with an API token | Nodes, VMs, containers, their MACs and bridges; IPs through the guest agent | Start, stop, name, tags | IPs need the guest agent in the VM and more than `PVEAuditor` (`VM.GuestAgent.Audit` on PVE 9) |
 | **UniFi switches** | SNMPv3, as a part of the UniFi source | LLDP neighbours, forwarding table, VLANs of ports | Never | Optional. Small models have fewer tables, or no SNMP at all |
 | **Agent** | HTTPS to Nexus | Hardware, serial numbers, disks, OS, interfaces; scan of its own network | Never. It takes no commands | See the agent phase |
@@ -761,6 +762,23 @@ Something installable is useful much earlier: the release workflow can be moved 
 - "Failed" is not believed for a fan that turns, or for the only power supply: then the NAS wouldn't answer.
 - Each part has an alert of its own. Taking a bad disk out ends its alert, but nobody is told that it is solved.
 - Old models without SNMPv3 are entered by hand.
+
+### Phase 20: Home Assistant
+
+- [x] Version, waiting updates, problems and the last automatic backup, with the token of a user who isn't an administrator
+- [x] Alerts for problems, and one for all waiting updates of an instance
+- [ ] Tried on a real one
+
+**Done when:** a waiting update or a problem in Home Assistant gives an alert in Nexus.
+
+**Status: built.** It was only read from a fake, written from the source of Home Assistant 2026.12. Notes:
+
+- The host details, add-on list and backup list of the Supervisor need an administrator. They are not read: its updates and problems reach every user as entities and repair issues.
+- The lists of entities and problems are not in the public documentation of the API. When a version changes them, the run fails and what was known stays.
+- Of the entities, only updates of the Supervisor and HACS, and the last backup, are read one by one. The rest would tell who is at home.
+- It says no id or MAC address to such a user, so a person merges it with its virtual machine once.
+- While it starts, the run fails: it doesn't know its updates and problems yet, and they would look solved.
+- Problems that a person ignored in Home Assistant are left out.
 
 ## Design guideline work
 

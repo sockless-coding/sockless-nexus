@@ -33,6 +33,7 @@ public sealed class FindProblems(NexusDbContext db)
         [
             .. await NewDevicesAsync(now, ct), .. await MissingDevicesAsync(ct), .. await SourcesAsync(sources, ct), .. Backups(sources), .. await AgentsAsync(now, ct),
             .. await ConflictsAsync(sources, now, ct), .. await ChangesAsync(now, ct), .. await WarrantiesAsync(now, ct), .. await SoftwareAsync(now, ct), .. await VulnerabilitiesAsync(ct), .. await EndOfSupportAsync(now, ct), .. await StorageAsync(ct),
+            .. await HomeAssistantAsync(ct),
         ];
     }
 
@@ -54,8 +55,32 @@ public sealed class FindProblems(NexusDbContext db)
         AlertKind.EndOfSupport => await db.Machines.AnyAsync(m => m.SourceId == alert.SubjectId, ct),
         // Only when that very part is fine again. One that was taken out is not solved, and neither is one that nobody asks about any more.
         AlertKind.Storage => (await HardwareAsync(ct)).SelectMany(h => Parts(h.Device, h.Hardware, _ => false)).Any(p => p.Key == alert.Key && p.IsGood),
+        // Only when Home Assistant still answers for itself, and knows about every update.
+        AlertKind.HomeAssistant => (await HomeAssistantsAsync(ct)).Exists(x => alert.Key.StartsWith(Alert.KeyFor(alert.Kind, $"{x.Record}/"), StringComparison.Ordinal)),
+        AlertKind.HomeAssistantUpdate => (await HomeAssistantsAsync(ct)).Exists(x => alert.Key == Alert.KeyFor(alert.Kind, x.Record) && x.Facts.Updates.TrueForAll(u => u.IsWaiting is not null)),
         _ => false,
     };
+
+    private async Task<List<(Guid Record, Device Device, HomeAssistantFact Facts)>> HomeAssistantsAsync(CancellationToken ct) =>
+        [.. (await db.Records.AsNoTracking().Where(r => r.MissingSince == null && db.Sources.Any(s => s.Id == r.SourceId && s.Enabled && s.Kind == SourceKind.HomeAssistant))
+            .Join(db.Devices.AsNoTracking().Where(d => d.Status != DeviceStatus.Retired), r => r.DeviceId, d => d.Id, (r, d) => new { Record = r, Device = d }).ToListAsync(ct))
+            .Where(x => x.Record.Facts.HomeAssistant is not null).Select(x => (x.Record.Id, x.Device, x.Record.Facts.HomeAssistant!))];
+
+    /// <summary>One alert for each problem, and one for all updates of an instance: they come often, and are installed together.</summary>
+    private async Task<List<Problem>> HomeAssistantAsync(CancellationToken ct)
+    {
+        List<Problem> found = [];
+        foreach (var (record, device, facts) in await HomeAssistantsAsync(ct))
+        {
+            found.AddRange(facts.Issues.Where(i => i.Severity.IsProblem).Select(i => new Problem(AlertKind.HomeAssistant, $"{record}/{i.Key}", device.Id, $"Home Assistant on {Name(device.Name)}: {Name(i.Title)}",
+                "Open Settings > System > Repairs in Home Assistant.", Stage: i.Severity.Health == Health.Failed ? 1 : 0)));
+            var waiting = facts.Updates.Where(u => u is { IsWaiting: true, IsAutomatic: false }).ToList();
+            if (waiting.Count > 0)
+                found.Add(new(AlertKind.HomeAssistantUpdate, record, device.Id, $"Home Assistant on {Name(device.Name)} has updates waiting",
+                    $"{string.Join(", ", waiting.Take(5).Select(u => $"{Name(u.Name)} {Name(u.Latest ?? "")}".TrimEnd()))}{(waiting.Count > 5 ? $" and {waiting.Count - 5} more" : "")}."));
+        }
+        return found;
+    }
 
     private async Task<List<(Device Device, HardwareFact Hardware)>> HardwareAsync(CancellationToken ct) =>
         [.. (await db.Records.AsNoTracking().Where(r => r.MissingSince == null && db.Sources.Any(s => s.Id == r.SourceId && s.Enabled && s.Kind == SourceKind.Qnap))
