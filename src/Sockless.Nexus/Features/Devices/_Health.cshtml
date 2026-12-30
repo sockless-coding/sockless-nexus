@@ -1,0 +1,2 @@
+@model StateFact?
+@if (Model is not null) { <span class="badge @(Model.Health switch { Health.Good => "success", Health.Busy or Health.Warning => "warning", Health.Failed => "danger", _ => "" })">@Model.Text</span> }

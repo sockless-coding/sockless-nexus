@@ -248,7 +248,7 @@ Checked on 2026-12-27 as far as noted. Check endpoint, command and field names a
 | **Juniper EX** (older generation) | NETCONF over SSH | Ports, VLANs, the devices behind its ports, LLDP, serial number | Port description, on or off, VLANs | Older models get no more fixes, and only know old SSH algorithms |
 | **TP-Link Easy Smart** | Its web page, over HTTP | Ports, VLANs, power | Never | No encryption. Not what is behind a port: that only the switch it hangs off can say |
 | **Other switches** | SNMPv3 | Ports, VLANs, the devices behind its ports, LLDP, serial number | Never | Only standard tables, and no power |
-| **QNAP NAS** | SNMPv3 | Model, serial number, software, memory, ports, disks | Never | QTS seems to encrypt SNMP only with DES. No serial numbers of disks |
+| **QNAP NAS** | SNMPv3 | Model, serial number, software, memory, ports, disks, and the health of disks, RAID groups, volumes, fans and power supplies | Never | QTS seems to encrypt SNMP only with DES. No serial numbers of disks |
 | **Proxmox VE** | REST API with an API token | Nodes, VMs, containers, their MACs and bridges; IPs through the guest agent | Start, stop, name, tags | IPs need the guest agent in the VM and more than `PVEAuditor` (`VM.GuestAgent.Audit` on PVE 9) |
 | **UniFi switches** | SNMPv3, as a part of the UniFi source | LLDP neighbours, forwarding table, VLANs of ports | Never | Optional. Small models have fewer tables, or no SNMP at all |
 | **Agent** | HTTPS to Nexus | Hardware, serial numbers, disks, OS, interfaces; scan of its own network | Never. It takes no commands | See the agent phase |
@@ -742,18 +742,24 @@ Something installable is useful much earlier: the release workflow can be moved 
 ### Phase 19: NAS
 
 - [x] QNAP: model, serial number, software, memory, ports and disks, over SNMPv3
-- [ ] Tried on a real NAS
-- [ ] Health: status and temperature of disks, RAID groups, volumes and how full they are
-- [ ] Alerts for a failing disk, a degraded RAID group and a nearly full volume
-- [ ] A drawing for volumes and their health in the guidelines, before it is built here
+- [x] The inventory tried on a real NAS
+- [x] Health: status and temperature of disks, RAID groups, volumes and how full they are, fans and power supplies
+- [x] Alerts for a failing disk, a degraded RAID group and a nearly full volume
+- [ ] The health tried on a real NAS
+- [ ] A drawing for volumes and their health in the guidelines, before it is built here. Until then it is a table with badges
 
 **Done when:** a NAS is listed with its disks, and a failing one gives an alert.
 
-**Status: the inventory is built, and only read from a fake.** Notes:
+**Status: built.** The inventory works on a real NAS. The health was only read from a fake. Notes:
 
 - Bridges and bundles call themselves Ethernet, so only names such as `eth0` tell the real ports apart. The others are shown when they have an address, except those of the NAS's own containers.
 - An expansion unit is not a device of its own. Its disks are listed with the NAS, with the number of the unit.
-- For the health: disks on USB are said to report "Abnormal" although they only don't have SMART. That must not give an alert.
+- Disks on USB are said to report "Abnormal" although they only don't have SMART. That gives no alert. Nexus knows such a disk by "USB" in its model, which was not seen on a real one.
+- RAID groups and volumes say how they are in words that QNAP lists nowhere. Nexus looks for parts of words, such as "degraded" and "fail". What it doesn't recognise is shown as it is, and gives no alert.
+- Rebuilding is still a problem, because another disk that fails can take everything with it. Synchronizing is not.
+- A volume is nearly full from 90%, and the alert ends below 88%. A pool that is given out completely is normal, so that gives none.
+- "Failed" is not believed for a fan that turns, or for the only power supply: then the NAS wouldn't answer.
+- Each part has an alert of its own. Taking a bad disk out ends its alert, but nobody is told that it is solved.
 - Old models without SNMPv3 are entered by hand.
 
 ## Design guideline work
