@@ -8,6 +8,9 @@ using Sockless.Nexus.Domain;
 
 namespace Sockless.Nexus.Features.FloorMaps;
 
+/// <summary>The ways to look at what is on a map. One at a time.</summary>
+public enum FloorMapView { Map, List, Unplaced }
+
 /// <summary>One map with its pins. Everyone may look; the handlers that change something check for more.</summary>
 [Authorize(Capabilities.View)]
 public sealed class ShowFloorMapModel(NexusDbContext db, TopologyReader topology) : PageModel
@@ -21,8 +24,15 @@ public sealed class ShowFloorMapModel(NexusDbContext db, TopologyReader topology
         public string Shape => Rack is not null ? "square" : Device!.Kind == DeviceKind.WallOutlet ? "diamond" : "circle";
     }
 
+    public sealed record Thing(Guid Id, string Name, string Kind, string Url);
+
     [BindProperty(SupportsGet = true)] public Guid Id { get; set; }
     [BindProperty(SupportsGet = true)] public MapLayer Layer { get; set; }
+
+    [BindProperty(SupportsGet = true)] public FloorMapView View { get; set; }
+
+    /// <summary>What is about to get a place: the page asks where.</summary>
+    [BindProperty(SupportsGet = true)] public Guid? Place { get; set; }
 
     /// <summary>The selected one.</summary>
     [BindProperty(SupportsGet = true)] public Guid? Pin { get; set; }
@@ -36,11 +46,14 @@ public sealed class ShowFloorMapModel(NexusDbContext db, TopologyReader topology
     public IEnumerable<Shown> Visible => All.Where(s => s.Pin.Id == Pin || IsIn(Layer, s));
 
     /// <summary>What has no place yet.</summary>
-    public List<(Guid Id, string Name)> Unplaced { get; private set; } = [];
+    public List<Thing> Unplaced { get; private set; } = [];
+    public Thing? Placing => Unplaced.Find(t => t.Id == Place);
     private TopologyReader.Result _topology = null!;
     private Cabling _cabling = null!;
 
     public string LinkTo(Guid? pin, MapLayer layer) => $"/maps/{Id}?layer={layer}" + (pin is null ? "" : $"&pin={pin}");
+    public string LinkTo(FloorMapView view) => $"/maps/{Id}?layer={Layer}" + (view == FloorMapView.Map ? "" : $"&view={view.ToString().ToLowerInvariant()}");
+    public static string Name(MapLayer layer) => layer == MapLayer.SmartHome ? "Smart home" : layer.Label();
     public static string Percent(double part) => (part * 100).ToString("0.##", CultureInfo.InvariantCulture);
     public string NameOf(Guid device) => _topology.Devices[device].Name;
     public string? PortOf(LinkEnd end) => _topology.Devices[end.DeviceId].Interfaces.Find(i => i.Id == end.InterfaceId)?.Name;
@@ -56,6 +69,7 @@ public sealed class ShowFloorMapModel(NexusDbContext db, TopologyReader topology
 
     public Task<IActionResult> OnPostPlaceAsync(Guid? thing, string? x, string? y, CancellationToken ct) => ChangeAsync(async () =>
     {
+        Place = thing; // an error is shown next to the form
         if (Position(x, y) is not { } at)
             return null;
         if (Unplaced.All(u => u.Id != thing))
@@ -66,7 +80,7 @@ public sealed class ShowFloorMapModel(NexusDbContext db, TopologyReader topology
         var isRack = await db.Racks.AnyAsync(r => r.Id == thing, ct);
         var pin = new MapPin { MapId = Id, DeviceId = isRack ? null : thing, RackId = isRack ? thing : null, X = at.X, Y = at.Y };
         db.Pins.Add(pin);
-        db.Record(User, "map.pin-placed", $"{Map.Name}: {Unplaced.Find(u => u.Id == thing).Name}", null, pin.Snapshot());
+        db.Record(User, "map.pin-placed", $"{Map.Name}: {Unplaced.Find(u => u.Id == thing)!.Name}", null, pin.Snapshot());
         return LinkTo(pin.Id, Layer);
     }, ct);
 
@@ -130,6 +144,7 @@ public sealed class ShowFloorMapModel(NexusDbContext db, TopologyReader topology
         MapLayer.Network => shown.Rack is not null || shown.Device!.Kind is DeviceKind.Router or DeviceKind.Switch or DeviceKind.AccessPoint or DeviceKind.PatchPanel or DeviceKind.WallOutlet,
         MapLayer.Wireless => shown.Device is { } device && (device.Kind == DeviceKind.AccessPoint || _topology.Topology.Of(device.Id).Any(c => c.IsWireless)),
         MapLayer.Power => shown.Rack is not null || shown.Device!.Kind is DeviceKind.Ups or DeviceKind.PowerStrip || _cabling.Supply(shown.Device.Id).Count > 0 || _cabling.Supplies(shown.Device.Id).Any(),
+        MapLayer.SmartHome => shown.Device is { IsSmartHome: true },
         _ => true,
     };
 
@@ -150,9 +165,9 @@ public sealed class ShowFloorMapModel(NexusDbContext db, TopologyReader topology
 
         // What is in a rack is placed with the rack.
         var places = new Places(maps, racks.Values);
-        Unplaced = [.. racks.Values.Where(r => places.Find(r.Id) is null).Select(r => (r.Id, r.Name + " (rack)"))
-            .Concat(_topology.Devices.Values.Where(d => Places.HasPlace(d) && places.Find(d.Id) is null && places.RackOf(d.Id) is null).Select(d => (d.Id, $"{d.Name} ({d.KindName})")))
-            .OrderBy(x => x.Item2, StringComparer.CurrentCultureIgnoreCase)];
+        Unplaced = [.. racks.Values.Where(r => places.Find(r.Id) is null).Select(r => new Thing(r.Id, r.Name, "Rack", $"/racks/{r.Id}"))
+            .Concat(_topology.Devices.Values.Where(d => Places.HasPlace(d) && places.Find(d.Id) is null && places.RackOf(d.Id) is null).Select(d => new Thing(d.Id, d.Name, d.KindName, $"/devices/{d.Id}")))
+            .OrderBy(t => t.Name, StringComparer.CurrentCultureIgnoreCase)];
         return true;
     }
 }

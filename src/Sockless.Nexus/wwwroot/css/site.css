@@ -217,12 +217,18 @@ a.rack-item { outline: none; } a.rack-item:hover rect, a.rack-item:focus-visible
 .map-bar { flex-wrap: wrap; } .map-bar .btn[aria-current], .views .btn[aria-current] { border-color: var(--sl-accent); background: color-mix(in srgb, var(--sl-accent) 20%, transparent); }
 .map { max-height: 70vh; overflow: auto; background: var(--sl-surface); border: 1px solid var(--sl-border); border-radius: var(--sl-radius-sm); cursor: grab; user-select: none; } .map:active { cursor: grabbing; }
 .map-level { min-width: 3rem; text-align: center; font: 0.875rem var(--sl-font-mono); color: var(--sl-text-secondary); }
-.map-sheet { position: relative; } .map-sheet img { display: block; width: 100%; height: auto; opacity: 0.7; } .map-pins { position: absolute; inset: 0; width: 100%; height: 100%; overflow: hidden; } .map-pins svg { overflow: visible; }
+.map-sheet { position: relative; margin-inline: auto; } .map-sheet img { display: block; width: 100%; height: auto; opacity: 0.7; } .map-pins { position: absolute; inset: 0; width: 100%; height: 100%; overflow: hidden; } .map-pins svg { overflow: visible; }
 .pin { outline: none; } .pin > rect, .pin > circle, .pin > .shape { fill: var(--sl-card); stroke: var(--sl-text-secondary); stroke-width: 2; } .pin .icon { color: var(--sl-text); stroke-width: 1.5; }
-.pin text { font: 0.75rem var(--sl-font-body); fill: var(--sl-text); stroke: var(--sl-card); stroke-width: 5px; stroke-linejoin: round; paint-order: stroke; }
+.pin text, .pin-hover text { font: 0.75rem var(--sl-font-body); fill: var(--sl-text); stroke: var(--sl-card); stroke-width: 5px; stroke-linejoin: round; paint-order: stroke; }
 .pin.missing > rect, .pin.missing > circle, .pin.missing > .shape { stroke: var(--sl-danger); } .pin .mark text { font-weight: 600; font-size: 1rem; fill: var(--sl-danger); }
 .pin:hover > rect, .pin:hover > circle, .pin:hover > .shape { stroke: var(--sl-accent); }
 .pin.selected > rect, .pin.selected > circle, .pin.selected > .shape, .pin:focus-visible > rect, .pin:focus-visible > circle, .pin:focus-visible > .shape { stroke: var(--sl-accent); filter: drop-shadow(0 0 2px var(--sl-accent)) drop-shadow(0 0 2px var(--sl-accent)); }
+.pin-group { cursor: pointer; outline: none; } .pin-group circle { fill: var(--sl-card); stroke: var(--sl-text-secondary); stroke-width: 2; } .pin-group .count { font: 600 0.875rem var(--sl-font-mono); fill: var(--sl-text); }
+.pin-group.missing circle { stroke: var(--sl-danger); } .pin-group .mark { font: 600 1rem var(--sl-font-body); fill: var(--sl-danger); stroke: var(--sl-card); stroke-width: 5px; stroke-linejoin: round; paint-order: stroke; }
+.pin-group:hover circle, .pin-group:focus-visible circle { stroke: var(--sl-accent); } .pin-group:focus-visible circle { filter: drop-shadow(0 0 2px var(--sl-accent)) drop-shadow(0 0 2px var(--sl-accent)); }
+.pin.grouped, .pin.nameless > text { display: none; } .pin.other, .pin-group.other { opacity: 0.3; } .pin-hover { pointer-events: none; }
+.map-list { position: absolute; z-index: 1; margin: 0; padding: var(--sl-space-sm) var(--sl-space-md); list-style: none; font-size: 0.875rem; background: var(--sl-card); border: 1px solid var(--sl-border); border-radius: var(--sl-radius-md); cursor: auto; } .map-list li + li { margin-top: var(--sl-space-xs); }
+.map-search:not([hidden]) { display: flex; align-items: center; gap: var(--sl-space-sm); } .map-search input { width: 12rem; padding: var(--sl-space-xs) 0.75rem; font: 0.875rem var(--sl-font-body); color: var(--sl-text); background: var(--sl-raised); border: 1px solid var(--sl-border); border-radius: var(--sl-radius-sm); } .map-search input:focus { outline: none; border-color: var(--sl-accent-line); box-shadow: 0 0 0 2px color-mix(in srgb, var(--sl-accent-line) 35%, transparent); }
 .map-target { fill: none; stroke: var(--sl-accent); stroke-width: 2; stroke-dasharray: 4 3; pointer-events: none; }
 
 /* On paper: black on white, without what only works on a screen. The tokens change, so that everything follows. */
