@@ -118,7 +118,7 @@ internal sealed class ThreadReader(TimeProvider time)
     }
 
     /// <summary>What Matter calls the device, which stays the same until it joins anew.</summary>
-    private static string? KeyOf(JsonElement device) =>
+    internal static string? KeyOf(JsonElement device) =>
         device.Items("identifiers").Where(i => i.ValueKind == JsonValueKind.Array && i.GetArrayLength() == 2 && i[0].ValueKind == JsonValueKind.String && i[0].GetString() == Matter && i[1].ValueKind == JsonValueKind.String)
             .Select(i => i[1].GetString()!).Where(i => i.StartsWith(IdPrefix, StringComparison.Ordinal)).Order(StringComparer.Ordinal).FirstOrDefault()?[IdPrefix.Length..];
 }

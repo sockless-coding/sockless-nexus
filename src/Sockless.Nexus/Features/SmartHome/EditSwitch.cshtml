@@ -1,0 +1,24 @@
+@page "/smart-home/switching/{sourceId:guid}/{entity}"
+@model EditSwitchModel
+@using Sockless.Nexus.Features.SmartHome
+@{ ViewData["Title"] = Model.Name; ViewData["Section"] = "Smart home"; }
+<p class="breadcrumbs"><a href="/smart-home">Smart home</a> / <a href="/smart-home/switching">Switching</a> / @Model.Name</p>
+<div class="page-header"><div><h1>@Model.Name</h1><p class="mono">@Model.Entity</p></div></div>
+<form method="post" class="form">
+    <partial name="/Common/Layout/_Errors.cshtml" />
+    <section class="card">
+        <div class="field">
+            <label for="Device">Which device it is</label>
+            <select id="Device" name="Device">
+                <option value="">Choose</option>
+                <option value="@EditSwitchModel.AsNew" selected="@(Model.Device == EditSwitchModel.AsNew)">Not in Nexus yet, add it as a new device</option>
+                @foreach (var device in Model.Devices) { <option value="@device.Id" selected="@(Model.Device == device.Id.ToString())">@device.Name (@device.KindName.ToLowerInvariant())</option> }
+            </select>
+            <p class="hint">Only devices that belong to the smart home, or that have no kind yet.</p>
+            <field-error for="Device" />
+        </div>
+        <div class="check"><input asp-for="IsImportant" type="checkbox"><label asp-for="IsImportant">Something important depends on it</label><p class="hint">Such as a server or a switch. Then only an Admin can switch it, after a preview. That is also so when its power cables say that such a device gets its power from it.</p></div>
+    </section>
+    <div class="actions"><button class="btn primary" type="submit">@(Model.Link is null ? "Allow switching it" : "Save")</button><a class="btn" href="/smart-home/switching">Cancel</a></div>
+</form>
+@if (Model.Link is not null) { <form method="post"><button class="btn danger" type="submit" asp-page-handler="Delete">Stop allowing switching it</button></form> }

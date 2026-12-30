@@ -35,6 +35,26 @@ public sealed class FakeHomeAssistant : FakeHttps
         ["behind"] = ("Lamp behind the bridge", "bridge", "ethernet", "bridge", "on"),
     };
 
+    /// <param name="Address">Its MAC address, or its address in a Zigbee network. Null for one that works through a cloud.</param>
+    public sealed record Switch(string Device, string Name, string? Address, string State, string Platform = "example", string? Part = null, bool IsSetting = false);
+
+    /// <summary>What it can turn on and off.</summary>
+    public System.Collections.Concurrent.ConcurrentDictionary<string, Switch> Switches { get; } = new(new Dictionary<string, Switch>
+    {
+        ["light.kitchen_lamp"] = new("lamp", "Kitchen lamp", "0x00124b0000000011", "off", "mqtt"),
+        ["switch.rack_plug"] = new("rack", "Rack plug", "00:00:5e:00:53:71", "on"),
+        ["switch.rack_plug_child_lock"] = new("rack", "Rack plug", "00:00:5e:00:53:71", "off", IsSetting: true),
+        ["switch.cloud_plug"] = new("cloud", "Cloud plug", null, "off"),
+        ["switch.core_port_1"] = new("core", "Core switch", "00:00:5e:00:53:11", "on", "unifi"),
+    });
+
+    /// <summary>Those that don't do what they are asked.</summary>
+    public HashSet<string> Stuck { get; } = [];
+
+    /// <summary>Everything that was switched, as "light.turn_on light.desk".</summary>
+    public System.Collections.Concurrent.ConcurrentQueue<string> Switched { get; } = [];
+    public string Version { get; set; } = "2026.12.3";
+
     /// <summary>The devices that were asked something over the radio.</summary>
     public System.Collections.Concurrent.ConcurrentQueue<string> Asked { get; } = [];
 
@@ -60,7 +80,17 @@ public sealed class FakeHomeAssistant : FakeHttps
         else if (context.Request.Headers.Authorization != $"Bearer {Token}")
             context.Response.StatusCode = 401;
         else if (path == "/api/config")
-            await context.Response.WriteAsJsonAsync(new { version = "2026.12.3", location_name = "Home", state = State });
+            await context.Response.WriteAsJsonAsync(new { version = Version, location_name = "Home", state = State });
+        else if (path.StartsWith("/api/states/", StringComparison.Ordinal) && Switches.TryGetValue(path[12..], out var state))
+            await context.Response.WriteAsJsonAsync(new { entity_id = path[12..], state = state.State });
+        else if (path.StartsWith("/api/services/", StringComparison.Ordinal) && context.Request.Method == "POST")
+        {
+            var entity_id = (await context.Request.ReadFromJsonAsync<JsonElement>()).GetProperty("entity_id").GetString()!;
+            Switched.Enqueue($"{path["/api/services/".Length..].Replace('/', '.')} {entity_id}");
+            if (!Stuck.Contains(entity_id) && Switches.TryGetValue(entity_id, out var item))
+                Switches[entity_id] = item with { State = path.EndsWith("/turn_on", StringComparison.Ordinal) ? "on" : "off" };
+            await context.Response.WriteAsJsonAsync(Array.Empty<object>());
+        }
         else if (path.StartsWith("/api/states/", StringComparison.Ordinal) && Entities.TryGetValue(path[12..], out var entity))
             await context.Response.WriteAsJsonAsync(new { entity_id = path[12..], state = entity.State, attributes = entity.Attributes });
         else if (path.StartsWith("/api/states/switch.", StringComparison.Ordinal) && Matter.TryGetValue(path["/api/states/switch.".Length..], out var device))
@@ -102,8 +132,13 @@ public sealed class FakeHomeAssistant : FakeHttps
             Commands.Enqueue(type);
             object? result = type switch
             {
-                "config/entity_registry/list_for_display" => new { entity_categories = new { }, entities = Entities.Select(e => new { ei = e.Key, pl = e.Value.Platform, tk = e.Value.Key, di = (string?)null }).Concat(Matter.Keys.Select(k => new { ei = "switch." + k, pl = "matter", tk = (string?)null, di = (string?)k })) },
+                "config/entity_registry/list_for_display" => new { entity_categories = new { }, entities = Entities.Select(e => (object)new { ei = e.Key, pl = e.Value.Platform, tk = e.Value.Key, di = (string?)null }).Concat(Switches.Select(s => s.Value.IsSetting ? (object)new { ei = s.Key, pl = s.Value.Platform, di = s.Value.Device, ec = 0 } : new { ei = s.Key, pl = s.Value.Platform, di = s.Value.Device, en = s.Value.Part })).Concat(Matter.Keys.Select(k => (object)new { ei = "switch." + k, pl = "matter", tk = (string?)null, di = (string?)k })) },
                 "config/device_registry/list" => Matter.Select(d => Device(d.Key, d.Value.Name, d.Value.Via, "matter", $"deviceid_00000000000000AA-{d.Key}-MatterNodeDevice"))
+                    .Concat(Switches.Values.DistinctBy(s => s.Device).Select(s => (object)new
+                    {
+                        id = s.Device, name = s.Name, disabled_by = (string?)null, model = "SW-1", connections = s.Address is { Length: 17 } mac ? new[] { new[] { "mac", mac } } : [],
+                        identifiers = new[] { new[] { s.Platform, s.Address is { Length: 18 } zigbee ? $"zigbee2mqtt_{zigbee}" : s.Device } },
+                    }))
                     .Append(Device("cam", "Somebody's camera", null, "example", "camera-1")),
                 "matter/node_diagnostics" => Diagnose(message.GetProperty("device_id").GetString()!),
                 "repairs/list_issues" => new { issues = Issues },

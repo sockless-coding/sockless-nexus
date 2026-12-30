@@ -19,7 +19,7 @@ partial class NexusDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261230173419_DeviceTypes";
+    public override string LastMigrationId => "20261230174925_SwitchLinks";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -1682,6 +1682,41 @@ partial class NexusDbContextModelSnapshot : ModelSnapshot
                 b.ToTable("Records");
             });
 
+        modelBuilder.Entity("Sockless.Nexus.Domain.SwitchLink", b =>
+            {
+                b.Property<Guid>("Id")
+                    .HasColumnType("uuid");
+
+                b.Property<Guid>("DeviceId")
+                    .HasColumnType("uuid");
+
+                b.Property<string>("Entity")
+                    .IsRequired()
+                    .HasColumnType("text");
+
+                b.Property<string>("HomeDevice")
+                    .IsRequired()
+                    .HasColumnType("text");
+
+                b.Property<bool>("IsImportant")
+                    .HasColumnType("boolean");
+
+                b.Property<string>("Part")
+                    .HasColumnType("text");
+
+                b.Property<Guid>("SourceId")
+                    .HasColumnType("uuid");
+
+                b.HasKey("Id");
+
+                b.HasIndex("DeviceId");
+
+                b.HasIndex("SourceId", "Entity")
+                    .IsUnique();
+
+                b.ToTable("SwitchLinks");
+            });
+
         modelBuilder.Entity("Sockless.Nexus.Domain.SystemRelease", b =>
             {
                 b.Property<string>("System")
@@ -2175,6 +2210,21 @@ partial class NexusDbContextModelSnapshot : ModelSnapshot
                     .WithMany()
                     .HasForeignKey("DeviceId")
                     .OnDelete(DeleteBehavior.SetNull);
+
+                b.HasOne("Sockless.Nexus.Domain.Source", null)
+                    .WithMany()
+                    .HasForeignKey("SourceId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
+            });
+
+        modelBuilder.Entity("Sockless.Nexus.Domain.SwitchLink", b =>
+            {
+                b.HasOne("Sockless.Nexus.Domain.Device", null)
+                    .WithMany()
+                    .HasForeignKey("DeviceId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
 
                 b.HasOne("Sockless.Nexus.Domain.Source", null)
                     .WithMany()

@@ -34,6 +34,15 @@
         <p class="secondary">Discovered, but replaced by what was entered: @string.Join("; ", overruled.Select(o => $"{o.Field.ToLowerInvariant()} \"{o.Value}\""))</p>
     }
 </section>
+@if (Model.Switches.Count > 0)
+{
+    <section class="card">
+        <h2>Switch</h2>
+        <form id="switch" method="post" asp-antiforgery="true"></form>
+        <partial name="/Features/SmartHome/_Switch.cshtml" model='(device, Model.Switches, "/devices/" + device.Id)' />
+        <p class="secondary">Through Home Assistant.</p>
+    </section>
+}
 @if (Model.Zigbee is { } zigbee)
 {
     <section class="card">

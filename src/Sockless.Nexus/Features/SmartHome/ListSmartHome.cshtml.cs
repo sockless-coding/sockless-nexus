@@ -36,6 +36,8 @@ public sealed class ListSmartHomeModel(NexusDbContext db) : PageModel
 
     /// <summary>With the filters, also those that don't fit on the page.</summary>
     public int Found { get; private set; }
+    /// <summary>What this person can turn on and off.</summary>
+    public ILookup<Guid, SwitchLink> Switches { get; private set; } = Array.Empty<SwitchLink>().ToLookup(l => l.DeviceId);
     public int Total { get; private set; }
     public int Unsorted { get; private set; }
     public KindChoices Kinds { get; private set; } = new([]);
@@ -84,6 +86,8 @@ public sealed class ListSmartHomeModel(NexusDbContext db) : PageModel
     private async Task LoadAsync(CancellationToken ct)
     {
         Kinds = new(await db.DeviceTypes.AsNoTracking().ToListAsync(ct));
+        if (User.Can(Capabilities.SwitchDevices))
+            Switches = (await db.SwitchLinks.AsNoTracking().Where(l => db.Sources.Any(s => s.Id == l.SourceId && s.Enabled && s.ChangesEnabled)).ToListAsync(ct)).OrderBy(l => l.Part).ToLookup(l => l.DeviceId);
         Tree = new(await db.Locations.AsNoTracking().ToListAsync(ct));
         var all = await db.Devices.AsNoTracking().Include(d => d.Interfaces).ThenInclude(i => i.Addresses).AsSplitQuery().Where(d => d.Status != DeviceStatus.Retired).ToListAsync(ct);
         (Total, Unsorted) = (all.Count(d => d.IsSmartHome), all.Count(IsUnsorted));

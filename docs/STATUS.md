@@ -46,7 +46,7 @@ Last updated: 2026-12-30. Read this first when picking the work up again, and up
 - Release 2026.12.7, with phase 17. Release 2026.12.8, with live software updates, newer releases of systems and the exposures as a map
 - Release 2026.12.9, with phase 18, machines that come and go, the copy buttons and the inventory of phase 19
 - Release 2026.12.10, with the health of a NAS (phase 19), Home Assistant (phase 20), and Zigbee and Thread (phase 21)
-- Phase 22, the first part: kinds for smart plugs, lights, sensors and more, types of your own, and a page for the smart home where several devices get a kind at once. After release 2026.12.10
+- Phase 22, except reading devices on Wi-Fi: kinds for smart plugs, lights, sensors and more, types of your own, a page for the smart home, and lights and plugs switched through Home Assistant. After release 2026.12.10
 - Phase 13, except for the trial: the first release (2026.12.1), release workflow, backup and restore, README with setup per vendor, and a security review
 
 The security review looked at role checks, secrets, certificates and host keys, commands and scripts, what agents and devices send, uploads, CSV, logs, the containers and known problems in packages. It found one thing: on Windows, any local user could prepare the folder for the agent's credential and read it later. It is in Program Files now.
@@ -61,7 +61,8 @@ The security review looked at role checks, secrets, certificates and host keys, 
 6. Look at the health of a real NAS, and compare the words it uses for RAID groups and volumes with those that Nexus knows
 7. Add Home Assistant as a source, a test instance first, and merge it with its virtual machine
 8. Add Zigbee2MQTT and the SLZB coordinator as sources, and merge the two coordinators
-9. The rest of phase 22: reading smart devices on Wi-Fi, and switching them. Open questions 5 and 6 in the plan come first
+9. Allow changes on the test instance of Home Assistant, choose one lamp, and switch it
+10. The rest of phase 22: reading smart devices on Wi-Fi. Open question 5 in the plan comes first
 
 ## Not proven yet
 
@@ -81,6 +82,7 @@ The security review looked at role checks, secrets, certificates and host keys, 
 - Slow answers over SNMP: after release 2026.12.10, Nexus waits up to 15 seconds for a table instead of 2, and says at which one a device stopped. Only tried with a made-up slow table. Open: whether that is why a real NAS stopped being read after the update to 2026.12.10
 - Home Assistant: only read from a fake, written from its source code. Open: whether a reverse proxy in front of it passes the WebSocket on
 - Kinds of smart devices: only worked out from made-up answers of Zigbee2MQTT and Home Assistant. Look at a few real ones, such as a wall switch and a remote control
+- Switching through Home Assistant: only against a fake. Open: how long real Zigbee and cloud devices take to say that they switched. After 8 seconds without that, Nexus switches them back
 - Thread devices: only read from a fake, written from the source of Home Assistant and of its Matter client
 - Zigbee2MQTT and SLZB: only read from fakes, written from the source of Zigbee2MQTT and of pysmlight. Open: what a box with two radios says about the one for Thread, and how long questioning a real network takes
 - Gate and Port: read from fakes, and once from answers that the real code of both wrote in its tests. Not from a running one
@@ -108,6 +110,8 @@ The security review looked at role checks, secrets, certificates and host keys, 
 - The worker of the agent runs from the installed program. On Windows that file can then be renamed, but not written to.
 - Nexus gives an order to apply once. Anything that asks for work with the credential of an agent, such as a second worker, makes it look lost.
 - `Device.Kind` decides what Nexus does with a device, `KindName` and `KindIcon` are what a person sees. Set it with `Device.Choose`, never through `Entered.Kind`, or a type of your own stays in front of it.
+- `DeviceChanger.SwitchAsync` is the only way without a preview. Anything new that it should do needs a decision first.
+- The buttons to switch belong to a form of their own, with `form="switch"`. Inside the form around a table, Enter would press the first one.
 - A new `DeviceKind` goes at the end, needs an icon in `Labels.Icon`, and a place in `IsSmartHome` when it belongs there.
 - A new `WorkAction` can't be read by an older worker, which then fails at every start. Have the worker say that it knows it, as with `WorkRequest.KnowsPower`, and check that before an order is made.
 - Whether an agent is silent is one question, and whether that means anything another. Ask `AgentPresence.At`, and not `Agent.IsSilent`.

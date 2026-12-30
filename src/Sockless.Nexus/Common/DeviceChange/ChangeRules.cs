@@ -31,6 +31,7 @@ public static class ChangeRules
         GuestChange change => CheckGuest(change, device, source, last, all, paths, now),
         SetVlan change => CheckVlan(change, device, paths, isUndo),
         SetReservation change => CheckReservation(change, device, paths),
+        SwitchPower => [], // see CheckSwitch
     };
 
     private static List<string> CheckPort(PortChange change, Device device, Source source, CollectionRun? last, TopologyReader.Result all, ProtectedPaths paths, DateTimeOffset now)
@@ -118,6 +119,34 @@ public static class ChangeRules
         return [$"Whatever uses VLAN {change.Id} on {device.Name}. When something there still does, it is refused."];
     }
 
+    /// <summary>
+    /// Whether something hangs on it that isn't a lamp or the like. Then it can't be switched with one press, also when nobody marked it.
+    /// </summary>
+    public static bool NeedsConfirmation(SwitchLink link, OutageReader.Result read) =>
+        link.IsImportant || new Cabling(read.Network.Devices, read.Cables).Supplies(link.DeviceId).Any(c => read.Network.Devices.GetValueOrDefault(c.FromId)?.IsSmartHome != true);
+
+    /// <summary>What loses its power, for the preview.</summary>
+    /// <exception cref="ChangeRefusedException">Nexus or an Admin needs it.</exception>
+    public static List<string> CheckSwitch(SwitchPower change, Device device, OutageReader.Result read, ProtectedPaths paths)
+    {
+        if (change.On)
+            return [$"{device.Name} and what gets its power from it."];
+        var outage = read.Without(device);
+        var gone = read.Network.Devices.Values.Where(d => d.Id != device.Id && outage.IsGone(d.Id)).ToList();
+        if (gone.Count == 0)
+            return [$"{device.Name}. Nexus doesn't know of anything that gets its power from it. If there is something, enter its power cable first."];
+        if (!paths.KnowsNexus)
+            throw new ChangeRefusedException("It is not known where Nexus runs, so it could depend on this. Enter it under Protected paths.");
+        foreach (var other in gone)
+            if (paths.Devices.TryGetValue(other.Id, out var reason))
+                throw new ChangeRefusedException($"{device.Name} is protected, because {other.Name} depends on it: {reason}");
+            else if (paths.Between.TryGetValue(other.Id, out var way))
+                throw new ChangeRefusedException($"{device.Name} is protected, because {other.Name} depends on it, and that is {way}.");
+        if (paths.UnknownWays.Count > 0 && gone.Exists(d => d.Kind is DeviceKind.Router or DeviceKind.Switch or DeviceKind.AccessPoint))
+            throw new ChangeRefusedException($"What depends on {device.Name} could be on the way to something that Nexus needs. {string.Join(" ", paths.UnknownWays)} See Protected paths.");
+        return [$"{device.Name} and what gets its power from it.", .. OutageLines.Stop(device, read, isShort: false)];
+    }
+
     private static List<string> CheckReservation(SetReservation change, Device device, ProtectedPaths paths)
     {
         var mac = MacAddress.Parse(change.Mac);
@@ -148,5 +177,6 @@ public static class ChangeRules
         SetGuestName { Name: { } name } => $"Rename {device.Name} to {name}",
         SetGuestName => $"Remove the name of {device.Name}",
         SetGuestTags => $"Change the tags of {device.Name}",
+        SwitchPower change => $"Turn {(change.On ? "on" : "off")} {device.Name}{(change.Part is null ? "" : $", {change.Part}")}",
     };
 }

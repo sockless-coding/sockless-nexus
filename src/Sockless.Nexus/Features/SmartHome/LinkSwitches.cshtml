@@ -1,0 +1,61 @@
+@page "/smart-home/switching"
+@model LinkSwitchesModel
+@using Sockless.Nexus.Features.SmartHome
+@{ ViewData["Title"] = "Switching"; ViewData["Section"] = "Smart home"; }
+<p class="breadcrumbs"><a href="/smart-home">Smart home</a> / Switching</p>
+<div class="page-header"><div><h1>Switching</h1><p>Which lights and plugs of Home Assistant can be switched from Nexus. Operators can do that with one press, so choose with care.</p></div></div>
+<partial name="/Common/Layout/_Errors.cshtml" />
+@if (Model.Groups.Count == 0)
+{
+    <section class="card empty"><svg class="icon" aria-hidden="true"><use href="/icons.svg#power"/></svg><p>Nothing can be switched yet</p><p>It goes through Home Assistant. Add it under <a href="/sources">Sources</a>, and allow changes on its page.</p></section>
+    return;
+}
+@foreach (var group in Model.Groups)
+{
+    <form method="post" class="form">
+        <input type="hidden" name="source" value="@group.Source.Id">
+        <div class="card-header"><h2>@group.Source.Name</h2>@if (group.Rows.Exists(r => r.Match is not null)) { <a class="btn" href="/smart-home/switching?choose=true">Choose all that Nexus recognised (@group.Rows.Count(r => r.Match is not null))</a> }</div>
+        @if (group.Problem is not null) { <p class="callout warning">Home Assistant can't be read now. @group.Problem</p> }
+        else if (group.Rows.Count == 0) { <p class="secondary">It has no lights or switches that belong to a device.</p> }
+        @if (group.Rows.Count > 0)
+        {
+            <div class="table-card">
+                <table>
+                    <thead><tr><th>In Home Assistant</th><th>Device in Nexus</th><th>Switching</th><th class="row-actions">Actions</th></tr></thead>
+                    <tbody>
+                    @foreach (var row in group.Rows)
+                    {
+                        <tr>
+                            <td>
+                                <div class="check">
+                                    <input type="checkbox" name="entities" value="@row.Entity" checked="@(Model.Choose && row.Match is not null)" disabled="@(row.Match is null)" aria-label="Choose @(row.Item?.Name ?? row.Entity) @row.Item?.Part">
+                                    <div>@(row.Item?.Name ?? row.Entity)@(row.Item?.Part is { } part ? $", {part}" : "")<div class="mono secondary small">@row.Entity</div></div>
+                                </div>
+                            </td>
+                            <td>
+                                @if (row.Device is { } device) { <a href="/devices/@device.Id">@device.Name</a> }
+                                else if (row.Match is { } match) { <a href="/devices/@match.Device.Id">@match.Device.Name</a> <div class="secondary small">@match.Reason</div> }
+                                else { <span class="secondary">Not recognised</span> }
+                            </td>
+                            <td>
+                                @if (row.Link is null) { <span class="badge">Not allowed</span> }
+                                else if (row.Item is null && group.Problem is null) { <span class="badge warning">Gone from Home Assistant</span> }
+                                else if (row.Link.IsImportant) { <span class="badge info">Allowed, with a preview</span> }
+                                else { <span class="badge success">Allowed</span> }
+                            </td>
+                            <td class="row-actions"><a class="btn" href="/smart-home/switching/@group.Source.Id/@row.Entity" aria-label="@(row.Link is null ? "Choose the device of" : "Edit") @(row.Item?.Name ?? row.Entity)">@(row.Link is null ? "Choose device" : "Edit")</a></td>
+                        </tr>
+                    }
+                    </tbody>
+                </table>
+            </div>
+        }
+        @if (group.Rows.Exists(r => r.Match is not null))
+        {
+            <section class="card bulk" aria-label="Allow switching">
+                <div class="actions"><button class="btn primary" type="submit">Allow switching the chosen ones</button></div>
+                <p class="hint">Does a plug power a server, a switch or something else that has to stay on? Then mark it as important afterwards, with Edit.</p>
+            </section>
+        }
+    </form>
+}

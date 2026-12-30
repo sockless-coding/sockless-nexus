@@ -1,0 +1,13 @@
+@model (Device Device, List<SwitchLink> Links, string Back)
+@* Belongs to the form with the id "switch", which has to be on the page. In the form around a table, Enter would press the first one. *@
+@foreach (var link in Model.Links)
+{
+    <div class="switch">
+        @if (link.Part is not null && Model.Links.Count > 1) { <span class="secondary small">@link.Part</span> }
+        @foreach (var on in new[] { true, false })
+        {
+            <button class="btn" type="submit" form="switch" formaction="/smart-home/switch/@link.Id?on=@(on ? "true" : "false")&back=@Uri.EscapeDataString(Model.Back)" aria-label="Turn @(on ? "on" : "off") @Model.Device.Name @link.Part">@(on ? "On" : "Off")</button>
+        }
+        @if (link.IsImportant) { <span class="badge info">Asks first</span> }
+    </div>
+}
