@@ -32,7 +32,7 @@
             {
                 var device = Model.DeviceOf(item);
                 <tr>
-                    <td>@if (device is null) { @item.Label } else { <a href="/devices/@device.Id">@device.Name</a> @if (device.Status != DeviceStatus.Active) { <partial name="/Features/Devices/_Status.cshtml" model="device.Status" /> } }</td>
+                    <td>@if (device is null) { @item.Label } else { <a href="/devices/@device.Id">@device.Name</a> @if (device.Status != DeviceStatus.Active) { <partial name="/Features/Devices/_Status.cshtml" model="device" /> } }</td>
                     <td class="mono">@(item.Unit == 0 ? "None" : item.Height == 1 ? $"{item.Unit}" : $"{item.Unit}–{item.Last}")</td>
                     <td>@item.Face.Label()@(item.IsHalfDepth ? ", half depth" : "")</td>
                     <td>@device?.Model <div class="mono secondary">@device?.SerialNumber</div></td>

@@ -19,7 +19,7 @@ partial class NexusDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261229220351_PowerOrders";
+    public override string LastMigrationId => "20261230082526_RunningAndAway";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -197,6 +197,9 @@ partial class NexusDbContextModelSnapshot : ModelSnapshot
                     .IsRequired()
                     .HasColumnType("text[]");
 
+                b.Property<DateTimeOffset?>("SilenceSeenAt")
+                    .HasColumnType("timestamp with time zone");
+
                 b.Property<string>("System")
                     .IsRequired()
                     .HasColumnType("text");
@@ -211,6 +214,12 @@ partial class NexusDbContextModelSnapshot : ModelSnapshot
                     .IsRequired()
                     .HasColumnType("text");
 
+                b.Property<string>("WhenSilent")
+                    .IsRequired()
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("text")
+                    .HasDefaultValue("Learned");
+
                 b.Property<DateTimeOffset?>("WorkAskedAt")
                     .HasColumnType("timestamp with time zone");
 
@@ -220,6 +229,22 @@ partial class NexusDbContextModelSnapshot : ModelSnapshot
                     .IsUnique();
 
                 b.ToTable("Agents");
+            });
+
+        modelBuilder.Entity("Sockless.Nexus.Domain.AgentAbsence", b =>
+            {
+                b.Property<Guid>("SourceId")
+                    .HasColumnType("uuid");
+
+                b.Property<DateTimeOffset>("From")
+                    .HasColumnType("timestamp with time zone");
+
+                b.Property<DateTimeOffset>("Until")
+                    .HasColumnType("timestamp with time zone");
+
+                b.HasKey("SourceId", "From");
+
+                b.ToTable("AgentAbsences");
             });
 
         modelBuilder.Entity("Sockless.Nexus.Domain.AgentInvitation", b =>
@@ -639,6 +664,9 @@ partial class NexusDbContextModelSnapshot : ModelSnapshot
 
                 b.Property<Guid?>("DiscoveredParentId")
                     .HasColumnType("uuid");
+
+                b.Property<bool?>("IsRunning")
+                    .HasColumnType("boolean");
 
                 b.Property<bool>("IsTransient")
                     .HasColumnType("boolean");
@@ -1766,6 +1794,15 @@ partial class NexusDbContextModelSnapshot : ModelSnapshot
                 b.HasOne("Sockless.Nexus.Domain.Source", null)
                     .WithOne()
                     .HasForeignKey("Sockless.Nexus.Domain.Agent", "SourceId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
+            });
+
+        modelBuilder.Entity("Sockless.Nexus.Domain.AgentAbsence", b =>
+            {
+                b.HasOne("Sockless.Nexus.Domain.Source", null)
+                    .WithMany()
+                    .HasForeignKey("SourceId")
                     .OnDelete(DeleteBehavior.Cascade)
                     .IsRequired();
             });

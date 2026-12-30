@@ -9,6 +9,7 @@
     <dl>
         <dt>Device</dt><dd>@if (Model.Device is { } device) { <a href="/devices/@device.Id">@device.Name</a> } else { @("None: it has not reported one, or it waits in the review list") }</dd>
         <dt>Last contact</dt><dd class="mono">@Labels.Time(agent.LastContactAt)</dd>
+        <dt>When it stops reporting</dt><dd>@Model.State.WhenSilent</dd>
         <dt>Enrolled</dt><dd class="mono">@Labels.Time(agent.EnrolledAt)</dd>
         <dt>System</dt><dd class="mono">@agent.System</dd>
         <dt>Version</dt><dd class="mono">@agent.Version @if (Model.State.IsOld) { <span class="badge warning">Nexus is @Model.State.Nexus.Text</span> }</dd>
@@ -22,6 +23,14 @@
     <form method="post" class="card">
         <h2>Settings</h2>
         <div class="field"><label for="interval">Reports every, minutes</label><input id="interval" name="interval" type="number" min="5" max="1440" value="@source.IntervalMinutes"></div>
+        <div class="field">
+            <label for="when-silent">When it stops reporting</label>
+            <select id="when-silent" name="whenSilent">
+                <option value="Learned" selected="@(agent.WhenSilent == SilenceRule.Learned)">Learn whether that is normal</option>
+                <option value="Always" selected="@(agent.WhenSilent == SilenceRule.Always)">Always give an alert</option>
+                <option value="Never" selected="@(agent.WhenSilent == SilenceRule.Never)">Never give an alert</option>
+            </select>
+        </div>
         <fieldset>
             <legend>Look for devices in</legend>
             @foreach (var (at, network) in Model.Networks.Index()) { <div class="check"><input id="network-@at" type="checkbox" name="networks" value="@network" checked="@agent.ScanNetworks.Contains(network)"><label for="network-@at" class="mono">@network</label></div> }

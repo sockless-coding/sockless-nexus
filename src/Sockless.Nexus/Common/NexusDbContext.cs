@@ -21,6 +21,7 @@ public sealed class NexusDbContext(DbContextOptions<NexusDbContext> options) : I
     public DbSet<Location> Locations => Set<Location>();
     public DbSet<Source> Sources => Set<Source>();
     public DbSet<Agent> Agents => Set<Agent>();
+    public DbSet<AgentAbsence> AgentAbsences => Set<AgentAbsence>();
     public DbSet<AgentInvitation> Invitations => Set<AgentInvitation>();
     public DbSet<SourceRecord> Records => Set<SourceRecord>();
     public DbSet<Site> Sites => Set<Site>();
@@ -112,8 +113,14 @@ public sealed class NexusDbContext(DbContextOptions<NexusDbContext> options) : I
         {
             e.HasKey(a => a.SourceId);
             e.HasIndex(a => a.CredentialHash).IsUnique();
+            e.Property(a => a.WhenSilent).HasConversion<string>().HasDefaultValue(SilenceRule.Learned);
             e.Property(a => a.AutoUpdate).HasDefaultValue(true).HasSentinel(true);
             e.HasOne<Source>().WithOne().HasForeignKey<Agent>(a => a.SourceId).OnDelete(DeleteBehavior.Cascade);
+        });
+        builder.Entity<AgentAbsence>(e =>
+        {
+            e.HasKey(a => new { a.SourceId, a.From });
+            e.HasOne<Source>().WithMany().HasForeignKey(a => a.SourceId).OnDelete(DeleteBehavior.Cascade);
         });
         builder.Entity<AgentInvitation>(e => e.HasKey(i => i.TokenHash));
         builder.Entity<SourceRecord>(e =>

@@ -13,10 +13,14 @@ public sealed class OverviewModel(NexusDbContext db) : PageModel
 {
     private const int Shown = 10;
 
-    public sealed record SourceRow(Source Source, DateTimeOffset? LastAt);
+    /// <param name="IsAway">A machine whose agent is silent, as it often is.</param>
+    public sealed record SourceRow(Source Source, DateTimeOffset? LastAt, bool IsAway);
 
     public int Devices { get; private set; }
     public int Missing { get; private set; }
+    /// <summary>Virtual machines and containers of which their host says whether they are running.</summary>
+    public int Machines { get; private set; }
+    public int Running { get; private set; }
     public int Networks { get; private set; }
     public int ToReview { get; private set; }
 
@@ -33,6 +37,8 @@ public sealed class OverviewModel(NexusDbContext db) : PageModel
         db.ChangeTracker.QueryTrackingBehavior = QueryTrackingBehavior.NoTracking;
         Devices = await db.Devices.CountAsync(d => d.Status != DeviceStatus.Retired && !d.IsTransient, ct);
         Missing = await db.Devices.CountAsync(d => d.Status == DeviceStatus.Missing && !d.IsTransient, ct);
+        var machines = db.Devices.Where(d => d.Status == DeviceStatus.Active && d.IsRunning != null);
+        (Machines, Running) = (await machines.CountAsync(ct), await machines.CountAsync(d => d.IsRunning == true, ct));
         Networks = await db.Networks.CountAsync(ct);
         ToReview = await db.Records.CountAsync(r => r.DeviceId == null && r.MissingSince == null, ct);
 
@@ -41,8 +47,11 @@ public sealed class OverviewModel(NexusDbContext db) : PageModel
         var fresh = db.Devices.Where(Device.IsNew(DateTimeOffset.UtcNow));
         (New, AllNew) = (await fresh.Include(d => d.Interfaces).ThenInclude(i => i.Addresses).AsSplitQuery().OrderBy(d => d.IsTransient).ThenByDescending(d => d.NewSince).Take(Shown).ToListAsync(ct), await fresh.CountAsync(ct));
         if (User.Can(Capabilities.RunCollections))
+        {
+            var agents = await db.ReadPresenceAsync(ct);
             Sources = [.. (await db.Sources.Where(s => s.Enabled).Select(s => new { Source = s, At = db.Runs.Where(r => r.SourceId == s.Id && r.Outcome != RunOutcome.Failed).Max(r => (DateTimeOffset?)r.EndedAt) }).ToListAsync(ct))
-                .OrderBy(s => s.Source.Name, StringComparer.CurrentCultureIgnoreCase).Select(s => new SourceRow(s.Source, s.At))];
+                .OrderBy(s => s.Source.Name, StringComparer.CurrentCultureIgnoreCase).Select(s => new SourceRow(s.Source, s.At, agents.GetValueOrDefault(s.Source.Id)?.At(DateTimeOffset.UtcNow) == Silence.Expected))];
+        }
         Events = await db.Events.OrderByDescending(e => e.Id).Take(Shown).ToListAsync(ct);
     }
 

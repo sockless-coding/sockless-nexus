@@ -4,7 +4,7 @@
 @{ var device = Model.Device; ViewData["Title"] = device.Name; ViewData["Section"] = "Devices"; var canEdit = User.Can(Capabilities.EditInventory); }
 <p class="breadcrumbs"><a href="/devices">Devices</a> / @device.Name</p>
 <div class="page-header">
-    <div><h1>@device.Name</h1><p>@device.Kind.Label() <partial name="/Features/Devices/_Status.cshtml" model="device.Status" />@if (device.NewSince is not null) { @(" ") <span class="badge info">New</span> }</p></div>
+    <div><h1>@device.Name</h1><p>@device.Kind.Label() <partial name="/Features/Devices/_Status.cshtml" model="device" />@if (device.NewSince is not null) { @(" ") <span class="badge info">New</span> }</p></div>
     <div class="actions">
         @if (device.Status != DeviceStatus.Retired) { <a class="btn" href="/devices/@device.Id/outage">What stops without it</a> }
         @if (Model.CanChangeGuest) { <a class="btn" href="/devices/@device.Id/machine">Change machine</a> }
@@ -167,7 +167,7 @@
 }
 @if (Model.Children.Count > 0)
 {
-    <section class="card"><h2>Runs here</h2><ul class="notes">@foreach (var child in Model.Children) { <li><a href="/devices/@child.Id">@child.Name</a>, @child.Kind.Label().ToLowerInvariant()</li> }</ul></section>
+    <section class="card"><h2>Runs here</h2><ul class="notes">@foreach (var child in Model.Children) { <li><a href="/devices/@child.Id">@child.Name</a>, @child.Kind.Label().ToLowerInvariant() <partial name="/Features/Devices/_Status.cshtml" model="child" /></li> }</ul></section>
 }
 @if (canEdit)
 {

@@ -32,6 +32,7 @@ public static class Projection
         (facts.Name, facts.Kind, facts.Manufacturer) = (First(f => f.Name), First(f => f.Kind), First(f => f.Manufacturer));
         (facts.Model, facts.SerialNumber, facts.Software) = (First(f => f.Model), First(f => f.SerialNumber), First(f => f.Software));
         device.DiscoveredParentId = origins.Where(o => o.Record.Facts.ParentKey is not null).Select(o => parents(o.Record.SourceId, o.Record.Facts.ParentKey!)).FirstOrDefault(p => p is not null && p != device.Id);
+        device.IsRunning = First(f => f.IsRunning);
         ApplyInterfaces(device, origins);
 
         device.IsTransient = Identity.Of(device, all.Select(o => o.Record)).IsTransient;

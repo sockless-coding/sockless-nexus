@@ -1,2 +1,3 @@
-@model DeviceStatus
-<span class="badge @(Model switch { DeviceStatus.Active => "success", DeviceStatus.Missing => "warning", _ => "" })">@Model.Label()</span>
+@model Device
+@{ var (tone, text) = (Model.Status, Model.IsRunning) switch { (DeviceStatus.Active, true) => ("success", "Running"), (DeviceStatus.Active, false) => ("", "Shut down"), (DeviceStatus.Active, _) => ("success", "Active"), (DeviceStatus.Missing, _) => ("warning", "Missing"), _ => ("", Model.Status.Label()) }; }
+<span class="badge @tone">@text</span>

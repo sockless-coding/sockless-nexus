@@ -80,7 +80,7 @@ public sealed class TopologyMap
     }
 
     /// <summary>How a device is connected, in words.</summary>
-    public string TextOf(Node node) => (node.Device.Status == DeviceStatus.Missing ? "missing, " : "") + node.How + (_cables.TryGetValue(node.Device.Id, out var cables) ? $", {cables} cables" : "");
+    public string TextOf(Node node) => (node.Device.Status == DeviceStatus.Missing ? "missing, " : node.Device.IsRunning == false ? "shut down, " : "") + node.How + (_cables.TryGetValue(node.Device.Id, out var cables) ? $", {cables} cables" : "");
 
     /// <summary>SVG doesn't cut off text by itself.</summary>
     public static string Short(string text, int length) => text.Length <= length ? text : text[..(length - 1)].TrimEnd() + "…";
