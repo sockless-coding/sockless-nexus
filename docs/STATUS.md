@@ -52,6 +52,7 @@ Last updated: 2026-12-30. Read this first when picking the work up again, and up
 - Added to phase 9 as well: rooms drawn on a floor map, which fill in the location of what is placed in them
 - Phase 23, reading only: servers with IPMI over Redfish, with fans, power supplies, sensors, disks and alerts. After release 2026.12.11
 - Added to phase 23: computers with Intel AMT, over HTTPS or, when an Admin allows it for that source, HTTP. An Admin can turn them on or off, or reset them, with a preview
+- Release 2026.12.12, with readable floor maps, rooms, and phase 23: servers over Redfish and computers with Intel AMT
 - Phase 13, except for the trial: the first release (2026.12.1), release workflow, backup and restore, README with setup per vendor, and a security review
 
 The security review looked at role checks, secrets, certificates and host keys, commands and scripts, what agents and devices send, uploads, CSV, logs, the containers and known problems in packages. It found one thing: on Windows, any local user could prepare the folder for the agent's credential and read it later. It is in Program Files now.
