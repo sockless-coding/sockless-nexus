@@ -1,9 +1,9 @@
 using System.Net;
-using System.Text;
 using System.Text.Json;
 using Sockless.Nexus.Common;
 using Sockless.Nexus.Common.Collection;
 using Sockless.Nexus.Domain;
+using static Sockless.Nexus.Integrations.Redfish.RedfishSession;
 
 namespace Sockless.Nexus.Integrations.Redfish;
 
@@ -14,9 +14,6 @@ namespace Sockless.Nexus.Integrations.Redfish;
 /// </summary>
 public sealed class RedfishCollector : ICollector
 {
-    private const string Root = "/redfish/v1/";
-    private const int MaxMembers = 200;
-
     public SourceKind Kind => SourceKind.Redfish;
     public string Label => "Server with IPMI (Redfish)";
     public string AddressHint => "bmc.example.com. The address of its management page, not of the server itself. Port 443 is used when there is none.";
@@ -33,34 +30,28 @@ public sealed class RedfishCollector : ICollector
 
     public async Task<Snapshot> CollectAsync(SourceConnection connection, CancellationToken ct)
     {
-        using var http = new PinnedHttp(connection.Address, connection.Pin);
-        http.AddHeader("Authorization", "Basic " + Convert.ToBase64String(Encoding.UTF8.GetBytes($"{connection["user"]}:{connection["password"]}")));
-        return await new Reading(http, ct).ReadAsync();
+        using var session = new RedfishSession(connection);
+        return await new Reading(session, ct).ReadAsync();
     }
 
-    private sealed class Reading(PinnedHttp http, CancellationToken ct)
+    private sealed class Reading(RedfishSession session, CancellationToken ct)
     {
         private readonly Snapshot _snapshot = new();
         private readonly DateTimeOffset _now = DateTimeOffset.UtcNow;
 
         public async Task<Snapshot> ReadAsync()
         {
-            var systems = Link(await RequireAsync(Root), "Systems") ?? throw new SourceException("It doesn't answer like Redfish.");
-            var links = (await RequireAsync(systems)).Items("Members").Select(Link).OfType<string>().ToList();
-            if (links.Count == 0)
-                throw new SourceException("It lists no server.");
-            foreach (var link in links.Take(MaxMembers))
-                await ReadServerAsync(await RequireAsync(link));
+            foreach (var system in await session.ReadServersAsync(ct))
+                await ReadServerAsync(system);
             return _snapshot;
         }
 
         private async Task ReadServerAsync(JsonElement system)
         {
             var maker = Clean(system.Text("Manufacturer"));
-            var serial = Serial.From(maker, Clean(system.Text("SerialNumber")));
-            Guid? id = Guid.TryParse(system.Text("UUID"), out var uuid) && Identity.IsReal(uuid) ? uuid : null;
-            // An address can be given to another BMC, so it never says which server this is.
-            var key = id is not null ? $"system/{id}" : serial is not null ? $"serial/{serial.Number}" : throw new SourceException("It says neither a system id nor a serial number, so Nexus can't tell which server it is.");
+            var (key, id, serial) = Identify(system);
+            if (key is null)
+                throw new SourceException("It says neither a system id nor a serial number, so Nexus can't tell which server it is.");
 
             // Fans and voltages of a server that is off look broken.
             var isOn = system.Text("PowerState") switch { "On" => true, "Off" => false, _ => (bool?)null };
@@ -161,22 +152,6 @@ public sealed class RedfishCollector : ICollector
             return [.. disks.GroupBy(d => d.Name).SelectMany(g => g.Select((d, at) => at == 0 ? d : d with { Name = $"{d.Name} ({at + 1})" }))];
         }
 
-        private async Task<JsonElement> RequireAsync(string path)
-        {
-            try
-            {
-                return await http.GetAsync(path, ct);
-            }
-            catch (HttpStatusException e) when (e.Status == HttpStatusCode.Unauthorized)
-            {
-                throw new SourceException("It refused the user or password.", e);
-            }
-            catch (HttpStatusException e) when (e.Status == HttpStatusCode.NotFound && path == Root)
-            {
-                throw new SourceException("It has no Redfish. Is this the address of the management page? Then turn Redfish on there, or update the software of the BMC.", e);
-            }
-        }
-
         /// <summary>A part that may be left out. What the account or the licence doesn't allow stays that way, so it doesn't make the run partial.</summary>
         private async Task<JsonElement?> TryAsync(string? path, string what)
         {
@@ -184,7 +159,7 @@ public sealed class RedfishCollector : ICollector
                 return null;
             try
             {
-                return await http.GetAsync(path, ct) is { ValueKind: JsonValueKind.Object } answer ? answer : throw new SourceException("The answer is empty.");
+                return await session.Http.GetAsync(path, ct) is { ValueKind: JsonValueKind.Object } answer ? answer : throw new SourceException("The answer is empty.");
             }
             catch (HttpStatusException e) when (e.Status is HttpStatusCode.Forbidden or HttpStatusCode.NotFound)
             {
@@ -218,9 +193,6 @@ public sealed class RedfishCollector : ICollector
         }
     }
 
-    /// <summary>Only a path below Redfish on this very BMC. Another address would get the password.</summary>
-    private static string? Link(JsonElement json) => json.Text("@odata.id") is { } path && path.StartsWith("/redfish/v1/", StringComparison.Ordinal) ? path : null;
-    private static string? Link(JsonElement json, string name) => json.Field(name) is { } link ? Link(link) : null;
     private static List<string> Links(JsonElement json, string name) => json.Field("Links") is { } links ? [.. links.Items(name).Select(Link).OfType<string>().Distinct()] : [];
 
     private static bool IsAbsent(JsonElement part) => part.Field("Status")?.Text("State") is "Absent" or "Disabled" or "UnavailableOffline";
@@ -250,6 +222,4 @@ public sealed class RedfishCollector : ICollector
 
     private static System.Net.NetworkInformation.PhysicalAddress? Mac(JsonElement port) =>
         ((string[])["PermanentMACAddress", "MACAddress"]).Select(name => MacAddress.Parse(port.Text(name))).FirstOrDefault(mac => mac is not null && !MacAddress.IsShared(mac));
-
-    private static string? Clean(string? text) => string.Concat((text ?? "").Where(c => !char.IsControl(c) && !char.IsSurrogate(c))).Trim() switch { "" => null, { Length: > 200 } value => value[..200], var value => value };
 }

@@ -122,7 +122,7 @@ Every change follows the same steps, whatever the vendor:
 | Install, update and remove software, install updates of the system, restart, shut down | Machines with an agent | High. No undo |
 | Turn a light or plug on or off | Home Assistant | Low, or medium when something depends on it |
 | Wake over the network (Wake-on-LAN) | Any device, through a machine with an agent in its network | Low |
-| Turn a computer on or off, or reset it, without its system | Intel AMT | High when it is on: the power goes at once. No undo |
+| Turn a computer on or off, or reset it, without its system | Redfish, Intel AMT | High when it is on: the power goes at once. No undo |
 | New VLAN across firewall and switches | All of them together | High. Several devices can't change as one, so this is a guided list of single changes. What has to be done by hand on the TP-Link is a step in it |
 
 **Left out for now:** firewall rules, NAT, VPN and routing, firmware updates of network devices, and passwords on devices. The firewall's own UI does these better, and a mistake there is the most expensive.
@@ -256,7 +256,7 @@ Checked on 2026-12-27 as far as noted. Check endpoint, command and field names a
 | **TP-Link Easy Smart** | Its web page, over HTTP | Ports, VLANs, power | Never | No encryption. Not what is behind a port: that only the switch it hangs off can say |
 | **Other switches** | SNMPv3 | Ports, VLANs, the devices behind its ports, LLDP, serial number | Never | Only standard tables, and no power |
 | **QNAP NAS** | SNMPv3 | Model, serial number, software, memory, ports, disks, and the health of disks, RAID groups, volumes, fans and power supplies | Never | QTS seems to encrypt SNMP only with DES. No serial numbers of disks |
-| **Server with a BMC** | Redfish, over HTTPS | Model, serial number, system id, BIOS, memory, network ports, address and software of the BMC, whether it is on, and the health of fans, power supplies, sensors and disks | Never | Some makers ask for a licence. Only the disks that the BMC knows |
+| **Server with a BMC** | Redfish, over HTTPS | Model, serial number, system id, BIOS, memory, network ports, address and software of the BMC, whether it is on, and the health of fans, power supplies, sensors and disks | Turning it on or off, and resetting it | Some makers ask for a licence. Only the disks that the BMC knows |
 | **Computer with Intel AMT** | WS-Management, over HTTPS, or HTTP when an Admin allows it for that source | Model, serial number, system id, BIOS, memory, version of AMT, and whether it is on | Turning it on or off, and resetting it | No fans or temperatures |
 | **Home Assistant** | REST and WebSocket API with a token, over HTTPS | Version, waiting updates, problems it found, last automatic backup; Matter devices that use Thread, and whether they are online | Never | No other devices that it controls. Tokens can't be limited to reading, and it says no id of its own |
 | **Zigbee2MQTT** | The WebSocket of its frontend, with its token | Zigbee devices with model, role, battery, signal, whether they are online, waiting updates; channel and version | Never | Often no encryption. The token can do everything, and what devices measure comes along |
@@ -330,7 +330,7 @@ These have a web page and a Windows utility, meant for people. No firmware note 
 
 - Redfish and not IPMI over the network: IPMI 2.0 gives a hash of the password to anyone who asks for it, and needs a library of its own. Redfish is JSON over HTTPS, with a certificate to pin.
 - The names come from the schemas that DMTF publishes, not from one maker. Nexus follows the links in the answers, because the paths differ.
-- It only sends GET. Signing in with a session would create something on the BMC, so the password goes along with each request.
+- Collecting only sends GET. Signing in with a session would create something on the BMC, so the password goes along with each request.
 - A link counts only when it is a path below `/redfish/v1/`. Anything else could send the password elsewhere.
 
 ### Computers with Intel AMT
@@ -880,12 +880,13 @@ Something installable is useful much earlier: the release workflow can be moved 
 - [x] HTTPS by default. HTTP only for a source where an Admin ticked the box for it
 - [x] Reading both tried on a real one
 - [ ] Turning a real computer on and off through Intel AMT
-- [ ] Proposed: turning a server on, off or restarting it through its BMC, with a preview
+- [x] Turning a server on or off or resetting it through its BMC, with a preview
+- [ ] The same tried on a real server
 - [ ] Newer BMCs that only have `ThermalSubsystem` and `PowerSubsystem`
 
 **Done when:** a server is listed with its health, and a failing fan gives an alert.
 
-**Status: reading is built, and power through Intel AMT.** Reading works on a real server and a real computer, the latter over HTTP. HTTPS with AMT and turning on or off were only tried against a fake. Notes:
+**Status: reading is built, and power through both.** Reading works on a real server and a real computer, the latter over HTTP. HTTPS with AMT, and turning on or off, were only tried against a fake. Notes:
 
 - The server and its BMC are one device. The BMC is a management port of it, so its address doesn't show up as a stranger.
 - It goes together with an agent on that server by the system id, or else by a network port. Proxmox says neither of its nodes, so without an agent a person merges them once.
@@ -895,8 +896,9 @@ Something installable is useful much earlier: the release workflow can be moved 
 - What a licence or the role doesn't allow is a note and doesn't make the run partial, because it stays that way. An error does.
 - A warning of a sensor has to last 20 minutes, because it can come and go with the load. A critical one gives an alert right away.
 - Many BMCs have a second network port to the server itself, with the same made-up address on every board. It is left out.
-- Turning on is allowed for every computer with AMT. Turning off and resetting follow the protected paths, with one difference: a device that Nexus only reaches through its BMC or AMT may be turned off, because those keep answering. One that Nexus also reaches through its system, such as a Proxmox node that is a source, stays refused.
-- AMT cuts the power, and never asks the system to shut down. The preview says so, and lists what stops.
+- Turning on is allowed for every computer with a BMC or AMT. Turning off and resetting follow the protected paths, with one difference: a device that Nexus only reaches through its BMC or AMT may be turned off, because those keep answering. One that Nexus also reaches through its system, such as a Proxmox node that is a source, stays refused.
+- Redfish has no version to go by, so Nexus only does what the BMC itself lists as possible for its reset, and refuses when it lists nothing.
+- Both cut the power, and never ask the system to shut down. The preview says so, and lists what stops.
 - An action is asked once. When the answer gets lost, the outcome is unknown and Nexus doesn't try again.
 
 ## Design guideline work

@@ -135,7 +135,15 @@ Servers with IPMI have a small computer of their own on the board, the BMC. It a
 
 Nexus shows the model, serial number, BIOS, memory, network ports and the address of the BMC, whether the server is on, and its fans, power supplies, temperatures, voltages and the disks that the BMC knows. One that is critical gives an alert, and so does a warning of a sensor that lasts for 20 minutes.
 
-Nexus only reads: it can't turn the server on or off this way. Some makers ask for a licence for a part of Redfish. What Nexus could not read is on the page of the source.
+Some makers ask for a licence for a part of Redfish. What Nexus could not read is on the page of the source.
+
+To let an Admin turn the server on or off, or reset it, from Nexus:
+
+1. Give the user of Nexus the role **Operator** on the management page, and choose **Allow changes** on the source. To only read, leave both as they are.
+2. Under **Topology > Protected paths**, enter where Nexus runs. Until then, Nexus can turn the server on, but not off.
+3. On the page of the device, choose **Power**. The preview shows what stops with it.
+
+**Turning off and resetting are immediate**, as when you hold the power button. Virtual machines on it are not shut down first. Nexus refuses both when it needs the server itself, for example because it runs there, or because the server is a Proxmox node that Nexus also reads. It never refuses to turn the server on for that reason.
 
 **Whoever controls a BMC controls the server.** Keep it in a network that only you and Nexus reach, and install its updates.
 

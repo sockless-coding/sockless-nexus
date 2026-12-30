@@ -40,13 +40,9 @@ public sealed class AmtChanger : IChanger
             throw new ChangeRefusedException($"Nexus only does this with Intel AMT {Oldest} or newer.");
         var power = await amt.ReadPowerAsync(ct);
         var now = power switch { { IsOn: true } => "On", { IsOn: false } => "Off", { IsAsleep: true } => "Asleep", _ => throw new ChangeRefusedException($"Nexus doesn't know what its state {power.Now} means.") };
-        if (change.To == MachinePower.Reset && now != "On")
-            throw new ChangeRefusedException("It isn't on. Turn it on instead.");
-        var plan = new ChangePlan([new("Power", now, change.To switch { MachinePower.On => "On", MachinePower.Off => "Off", _ => "Off and on" })], null, []);
+        var plan = MachinePowerPlan.Make(now, change.To);
         if (!plan.IsDone && power.Can.Count > 0 && !power.Can.Contains(Number(change.To)))
             throw new ChangeRefusedException("AMT says that this isn't possible now.");
-        if (change.To != MachinePower.On)
-            plan.Notes.Add("The power goes at once, as when somebody holds the button. Nothing is saved, and virtual machines on it are not shut down first. When its system still answers, shut it down there.");
         if (!PinnedHttp.IsEncrypted(connection.Address))
             plan.Notes.Add("This goes over the network without encryption.");
         return plan;
