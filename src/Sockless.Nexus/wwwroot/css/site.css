@@ -156,6 +156,8 @@ fieldset { margin: 0; padding: 0; border: 0; min-width: 0; }
 .content:has(.bulk) { scroll-padding-bottom: 7rem; }
 @media (max-width: 768px) { .bulk { position: static; } }
 .bulk > * + * { margin-top: var(--sl-space-sm); }
+.bulk .field.inline { display: flex; align-items: center; gap: var(--sl-space-sm); margin: 0; } .bulk .field.inline label { margin: 0; white-space: nowrap; }
+td > .icon { width: 1rem; height: 1rem; vertical-align: -2px; color: var(--sl-text-secondary); }
 .bulk .check { margin: 0 0 0 var(--sl-space-sm); }
 
 /* Asking before deleting */

@@ -143,7 +143,9 @@ public sealed class Reconciler(NexusDbContext db)
             child.DiscoveredParentId = child.Id == to.Id ? null : to.Id;
 
         var (a, b) = (to.Entered, from.Entered);
-        (a.Name, a.Kind, a.Manufacturer) = (a.Name ?? b.Name, a.Kind ?? b.Kind, a.Manufacturer ?? b.Manufacturer);
+        if (a.Kind is null && to.TypeId is null)
+            to.Choose(b.Kind, from.Type);
+        (a.Name, a.Manufacturer) = (a.Name ?? b.Name, a.Manufacturer ?? b.Manufacturer);
         (a.Model, a.SerialNumber, a.Software) = (a.Model ?? b.Model, a.SerialNumber ?? b.SerialNumber, a.Software ?? b.Software);
         (to.Owner, to.LocationId, to.PurchasedOn, to.WarrantyEndsOn) = (to.Owner ?? from.Owner, to.LocationId ?? from.LocationId, to.PurchasedOn ?? from.PurchasedOn, to.WarrantyEndsOn ?? from.WarrantyEndsOn);
         to.ParentId ??= from.ParentId == to.Id ? null : from.ParentId;

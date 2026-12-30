@@ -15,8 +15,8 @@ public sealed class ShowFloorMapModel(NexusDbContext db, TopologyReader topology
     public sealed record Shown(MapPin Pin, string Name, Device? Device, Rack? Rack)
     {
         public bool IsMissing { get; init; }
-        public string Kind => Device?.Kind.Label() ?? "Rack";
-        public string Icon => Device?.Kind.Icon() ?? "queue-list";
+        public string Kind => Device?.KindName ?? "Rack";
+        public string Icon => Device?.KindIcon ?? "queue-list";
         public string Url => Device is null ? $"/racks/{Rack!.Id}" : $"/devices/{Device.Id}";
         public string Shape => Rack is not null ? "square" : Device!.Kind == DeviceKind.WallOutlet ? "diamond" : "circle";
     }
@@ -151,7 +151,7 @@ public sealed class ShowFloorMapModel(NexusDbContext db, TopologyReader topology
         // What is in a rack is placed with the rack.
         var places = new Places(maps, racks.Values);
         Unplaced = [.. racks.Values.Where(r => places.Find(r.Id) is null).Select(r => (r.Id, r.Name + " (rack)"))
-            .Concat(_topology.Devices.Values.Where(d => Places.HasPlace(d) && places.Find(d.Id) is null && places.RackOf(d.Id) is null).Select(d => (d.Id, $"{d.Name} ({d.Kind.Label()})")))
+            .Concat(_topology.Devices.Values.Where(d => Places.HasPlace(d) && places.Find(d.Id) is null && places.RackOf(d.Id) is null).Select(d => (d.Id, $"{d.Name} ({d.KindName})")))
             .OrderBy(x => x.Item2, StringComparer.CurrentCultureIgnoreCase)];
         return true;
     }

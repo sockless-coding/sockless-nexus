@@ -19,7 +19,7 @@ partial class NexusDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261230151532_ZigbeeMesh";
+    public override string LastMigrationId => "20261230173419_DeviceTypes";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -697,6 +697,9 @@ partial class NexusDbContextModelSnapshot : ModelSnapshot
                     .IsRequired()
                     .HasColumnType("text[]");
 
+                b.Property<Guid?>("TypeId")
+                    .HasColumnType("uuid");
+
                 b.Property<DateOnly?>("WarrantyEndsOn")
                     .HasColumnType("date");
 
@@ -754,7 +757,30 @@ partial class NexusDbContextModelSnapshot : ModelSnapshot
 
                 b.HasIndex("ParentId");
 
+                b.HasIndex("TypeId");
+
                 b.ToTable("Devices");
+            });
+
+        modelBuilder.Entity("Sockless.Nexus.Domain.DeviceType", b =>
+            {
+                b.Property<Guid>("Id")
+                    .HasColumnType("uuid");
+
+                b.Property<string>("Icon")
+                    .IsRequired()
+                    .HasColumnType("text");
+
+                b.Property<bool>("IsSmartHome")
+                    .HasColumnType("boolean");
+
+                b.Property<string>("Name")
+                    .IsRequired()
+                    .HasColumnType("text");
+
+                b.HasKey("Id");
+
+                b.ToTable("DeviceTypes");
             });
 
         modelBuilder.Entity("Sockless.Nexus.Domain.Distinction", b =>
@@ -1916,6 +1942,13 @@ partial class NexusDbContextModelSnapshot : ModelSnapshot
                     .WithMany()
                     .HasForeignKey("ParentId")
                     .OnDelete(DeleteBehavior.SetNull);
+
+                b.HasOne("Sockless.Nexus.Domain.DeviceType", "Type")
+                    .WithMany()
+                    .HasForeignKey("TypeId")
+                    .OnDelete(DeleteBehavior.Restrict);
+
+                b.Navigation("Type");
             });
 
         modelBuilder.Entity("Sockless.Nexus.Domain.Distinction", b =>

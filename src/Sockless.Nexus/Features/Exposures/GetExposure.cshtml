@@ -32,7 +32,7 @@
                 else { <li>@way.How</li> }
                 @if (way.Device is { } device)
                 {
-                    <li>@(way.Container is null ? "That is" : "That is on") <a href="/devices/@device.Id">@device.Name</a>, @device.Kind.Label().ToLowerInvariant()@(way.IsByAddress ? ". Only known by its address, so it can be out of date" : "").</li>
+                    <li>@(way.Container is null ? "That is" : "That is on") <a href="/devices/@device.Id">@device.Name</a>, @device.KindName.ToLowerInvariant()@(way.IsByAddress ? ". Only known by its address, so it can be out of date" : "").</li>
                     @foreach (var host in Model.Below(device)) { <li>Which runs on <a href="/devices/@host.Id">@host.Name</a>.</li> }
                     @if (Model.Cabling(device) is { } cabling)
                     {

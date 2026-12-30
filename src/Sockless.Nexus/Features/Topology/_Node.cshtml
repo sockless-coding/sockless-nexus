@@ -5,12 +5,12 @@
     @if (isHome)
     {
         <details open>
-            <summary><svg class="icon" aria-hidden="true"><use href="/icons.svg#@Model.Device.Kind.Icon()"/></svg><a href="/devices/@Model.Device.Id">@Model.Device.Name</a> <span class="secondary small">@(Model.Device is { Status: DeviceStatus.Active, IsRunning: false } ? "shut down, " : "")@Model.How</span></summary>
+            <summary><svg class="icon" aria-hidden="true"><use href="/icons.svg#@Model.Device.KindIcon"/></svg><a href="/devices/@Model.Device.Id">@Model.Device.Name</a> <span class="secondary small">@(Model.Device is { Status: DeviceStatus.Active, IsRunning: false } ? "shut down, " : "")@Model.How</span></summary>
             <ul>
                 @foreach (var child in Model.Children) { <partial name="/Features/Topology/_Node.cshtml" model="child" /> }
                 @if (Model.Phones > 0) { <li class="secondary">@Model.Phones that made up their address</li> }
             </ul>
         </details>
     }
-    else { <div class="leaf"><svg class="icon" aria-hidden="true"><use href="/icons.svg#@Model.Device.Kind.Icon()"/></svg><a href="/devices/@Model.Device.Id">@Model.Device.Name</a> <span class="secondary small">@(Model.Device is { Status: DeviceStatus.Active, IsRunning: false } ? "shut down, " : "")@Model.How</span></div> }
+    else { <div class="leaf"><svg class="icon" aria-hidden="true"><use href="/icons.svg#@Model.Device.KindIcon"/></svg><a href="/devices/@Model.Device.Id">@Model.Device.Name</a> <span class="secondary small">@(Model.Device is { Status: DeviceStatus.Active, IsRunning: false } ? "shut down, " : "")@Model.How</span></div> }
 </li>

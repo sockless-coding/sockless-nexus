@@ -1,0 +1,30 @@
+@page "/devices/types"
+@model ListDeviceTypesModel
+@using Sockless.Nexus.Features.DeviceTypes
+@{ ViewData["Title"] = "Device types"; ViewData["Section"] = "Devices"; }
+<p class="breadcrumbs"><a href="/devices">Devices</a> / Types</p>
+<div class="page-header">
+    <div><h1>Device types</h1><p>Your own types, next to those that Nexus knows, such as light, sensor and switch.</p></div>
+    <a class="btn" href="/devices/types/new"><svg class="icon" aria-hidden="true"><use href="/icons.svg#plus"/></svg>Add type</a>
+</div>
+@if (Model.Rows.Count == 0)
+{
+    <section class="card empty"><svg class="icon" aria-hidden="true"><use href="/icons.svg#puzzle-piece"/></svg><p>No types of your own yet</p><p>Add one for what Nexus has no kind for, such as a robot vacuum or a doorbell.</p></section>
+    return;
+}
+<div class="table-card">
+    <table>
+        <thead><tr><th>Name</th><th>Listed under</th><th>Devices</th><th class="row-actions">Actions</th></tr></thead>
+        <tbody>
+        @foreach (var (type, devices) in Model.Rows)
+        {
+            <tr>
+                <td><svg class="icon" aria-hidden="true"><use href="/icons.svg#@type.Icon"/></svg> @type.Name</td>
+                <td>@(type.IsSmartHome ? "Smart home" : "Devices")</td>
+                <td><a class="mono" href="/devices?kind=@type.Id" aria-label="Devices of type @type.Name">@devices</a></td>
+                <td class="row-actions"><a class="btn" href="/devices/types/@type.Id" aria-label="Edit @type.Name">Edit</a></td>
+            </tr>
+        }
+        </tbody>
+    </table>
+</div>

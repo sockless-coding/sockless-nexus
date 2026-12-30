@@ -54,5 +54,5 @@ else if (Model.Trees.Count > 0 && Model.View == TopologyView.Table)
 }
 @if (Model.Unplaced.Count > 0 && (Model.Trees.Count == 0 || Model.View == TopologyView.Unplaced))
 {
-    <section class="card"><h2>Devices without a known place</h2><p class="secondary">Enter on the page of a device where it is plugged in, and it joins the others.</p><ul class="notes">@foreach (var device in Model.Unplaced) { <li><a href="/devices/@device.Id">@device.Name</a>, @device.Kind.Label().ToLowerInvariant()</li> }</ul></section>
+    <section class="card"><h2>Devices without a known place</h2><p class="secondary">Enter on the page of a device where it is plugged in, and it joins the others.</p><ul class="notes">@foreach (var device in Model.Unplaced) { <li><a href="/devices/@device.Id">@device.Name</a>, @device.KindName.ToLowerInvariant()</li> }</ul></section>
 }

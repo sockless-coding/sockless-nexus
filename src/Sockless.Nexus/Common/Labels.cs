@@ -14,6 +14,8 @@ public static partial class Labels
         "Ups" => "UPS",
         "Dhcp" => "DHCP",
         "SmartHome" => "Smart home device",
+        "SmartPlug" => "Smart plug or switch",
+        "WiFi" => "Wi-Fi",
         var text => string.Concat(text[..1], WordStart().Replace(text[1..], " $0").ToLowerInvariant()),
     };
 
@@ -71,6 +73,15 @@ public static partial class Labels
         DeviceKind.PowerStrip => "battery-100",
         DeviceKind.SmartHome => "light-bulb",
         DeviceKind.SmartHomeHub => "signal",
+        DeviceKind.SmartPlug => "power",
+        DeviceKind.Light => "light-bulb",
+        DeviceKind.Sensor => "eye",
+        DeviceKind.RemoteControl => "cursor-arrow-rays",
+        DeviceKind.Thermostat => "fire",
+        DeviceKind.Blind => "window",
+        DeviceKind.Lock => "lock-closed",
+        DeviceKind.Speaker => "speaker-wave",
+        DeviceKind.Appliance => "wrench",
         _ => "cpu-chip",
     };
 

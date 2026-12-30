@@ -123,7 +123,7 @@ public sealed class ExposureMap
         if (to.Device is { } device)
         {
             var isMissing = device.Status == DeviceStatus.Missing;
-            Connect(answer, Add(device.Id, RunsOn, device.Name, (isMissing ? "Missing, " : "") + device.Kind.Label(), device.Kind.Icon(), $"/devices/{device.Id}", isWrong: isMissing), to.IsByAddress);
+            Connect(answer, Add(device.Id, RunsOn, device.Name, (isMissing ? "Missing, " : "") + device.KindName, device.KindIcon, $"/devices/{device.Id}", isWrong: isMissing), to.IsByAddress);
         }
         else if (to.Host is { } unknown)
             Connect(answer, Add(unknown.Id, RunsOn, unknown.Facts.Name, "Device not known", "question-mark-circle", $"/exposures/hosts/{unknown.Id}", isUnknown: true));

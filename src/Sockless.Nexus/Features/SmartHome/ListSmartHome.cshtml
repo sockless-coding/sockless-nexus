@@ -1,0 +1,83 @@
+@page "/smart-home"
+@model ListSmartHomeModel
+@using Sockless.Nexus.Features.SmartHome
+@{
+    ViewData["Title"] = "Smart home"; ViewData["Section"] = "Smart home";
+    var isUnsorted = Model.View == SmartHomeView.Unsorted;
+    var canEdit = Model.CanEdit;
+}
+<div class="page-header">
+    <div><h1>Smart home</h1><p>Plugs, lights, sensors and the like, whatever they are connected with.</p></div>
+    <div class="actions">
+        @if (User.Can(Capabilities.ManageTypes)) { <a class="btn" href="/devices/types">Types</a> }
+        @if (canEdit) { <a class="btn" href="/devices/new"><svg class="icon" aria-hidden="true"><use href="/icons.svg#plus"/></svg>Add device</a> }
+    </div>
+</div>
+<nav class="actions views no-print" aria-label="View">
+    <a class="btn" href="/smart-home" aria-current="@(isUnsorted ? null : "true")">Smart devices: @Model.Total</a>
+    <a class="btn" href="/smart-home?view=Unsorted" aria-current="@(isUnsorted ? "true" : null)">Devices without a kind: @Model.Unsorted</a>
+</nav>
+<partial name="/Common/Layout/_Errors.cshtml" />
+@if ((isUnsorted ? Model.Unsorted : Model.Total) == 0)
+{
+    <section class="card empty">
+        <svg class="icon" aria-hidden="true"><use href="/icons.svg#light-bulb"/></svg>
+        <p>@(isUnsorted ? "Every device has a kind" : "No smart devices yet")</p>
+        <p>@(isUnsorted ? "New ones on your network appear here until you say what they are." : "They come from Zigbee2MQTT and Home Assistant. For those on Wi-Fi, look under devices without a kind and say what they are.")</p>
+    </section>
+    return;
+}
+<form method="get" class="filters" role="search">
+    @if (isUnsorted) { <input type="hidden" name="view" value="Unsorted"> }
+    <div class="field"><label asp-for="Q">Search</label><input asp-for="Q" type="search" placeholder="Name, address, manufacturer…"></div>
+    @if (!isUnsorted) { <div class="field"><label asp-for="Kind">Kind</label><select asp-for="Kind" asp-items="Model.Kinds.Options(onlySmartHome: true)"><option value="">All</option></select></div> }
+    <div class="field"><label asp-for="Connection">Connected with</label><select asp-for="Connection" asp-items="Labels.Options<SmartConnection>()"><option value="">All</option></select></div>
+    <div class="field"><label asp-for="Location">Location</label><select asp-for="Location"><option value="">All</option>@foreach (var node in Model.Tree.Nodes) { <option value="@node.Location.Id">@node.Path</option> }</select></div>
+    <button class="btn" type="submit">Search</button>
+</form>
+@if (Model.Rows.Count == 0)
+{
+    <section class="card empty"><svg class="icon" aria-hidden="true"><use href="/icons.svg#light-bulb"/></svg><p>No device matches</p><p>Try another word or fewer filters.</p></section>
+    return;
+}
+<form method="post" action="/smart-home@(isUnsorted ? "?view=Unsorted" : "")" class="form" asp-antiforgery="true">
+    <div class="table-card">
+        <table>
+            <thead><tr><th>Name</th><th>Kind</th><th>Connected with</th><th>State</th><th>Addresses</th><th>Location</th></tr></thead>
+            <tbody>
+            @foreach (var row in Model.Rows)
+            {
+                var device = row.Device;
+                <tr>
+                    <td>
+                        <div class="@(canEdit ? "check" : "")">
+                            @if (canEdit) { <input type="checkbox" name="devices" value="@device.Id" aria-label="Choose @device.Name"> }
+                            <div><a href="/devices/@device.Id">@device.Name</a><div class="secondary small">@(device.Manufacturer ?? device.Interfaces.Select(i => Manufacturers.Find(i.Mac)).FirstOrDefault(m => m is not null)) @device.Model</div></div>
+                        </div>
+                    </td>
+                    <td><svg class="icon" aria-hidden="true"><use href="/icons.svg#@device.KindIcon"/></svg> @device.KindName</td>
+                    <td>@row.Connection.Label()</td>
+                    <td>
+                        @if (row.Zigbee is not null) { <partial name="/Features/Zigbee/_State.cshtml" model="row.Zigbee" /> }
+                        else if (row.Thread is not null) { <partial name="/Features/Zigbee/_Online.cshtml" model="row.Thread" /> }
+                        else { <partial name="/Features/Devices/_Status.cshtml" model="device" /> }
+                        @if (device.NewSince is not null) { @(" ") <span class="badge info">New</span> }
+                    </td>
+                    <td class="mono">@string.Join(", ", device.Interfaces.SelectMany(i => i.Addresses).Select(a => a.Ip).Distinct().OrderBy(Network.SortKey).Take(3))</td>
+                    <td>@Model.Tree.Path(device.LocationId)</td>
+                </tr>
+            }
+            </tbody>
+        </table>
+    </div>
+    @if (Model.Found > Model.Rows.Count) { <p class="secondary">The first @Model.Rows.Count of @Model.Found. Search to see others.</p> }
+    @if (canEdit)
+    {
+        <section class="card bulk" aria-label="Say what the chosen devices are">
+            <div class="actions">
+                <div class="field inline"><label for="to">The chosen devices are</label><select id="to" name="to" asp-items="Model.Kinds.Options()"><option value="">Choose</option><option value="discovered">What was discovered</option></select></div>
+                <button class="btn" type="submit">Save kind</button>
+            </div>
+        </section>
+    }
+</form>

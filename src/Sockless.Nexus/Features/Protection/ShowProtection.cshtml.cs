@@ -44,7 +44,7 @@ public sealed class ShowProtectionModel(NexusDbContext db, TopologyReader reader
     {
         var addresses = device.Interfaces.SelectMany(i => i.Addresses).Select(a => a.Ip).Where(ip => ip.AddressFamily == AddressFamily.InterNetwork).Select(ip => ip.ToString()).Distinct().ToList();
         var sources = _sources[device.Id].Distinct().Order(StringComparer.CurrentCultureIgnoreCase).ToList();
-        string[] parts = [device.Kind.Label().ToLowerInvariant(), string.Join(", ", addresses.Take(3)), sources.Count == 0 ? "entered by hand" : $"from {string.Join(" and ", sources)}"];
+        string[] parts = [device.KindName.ToLowerInvariant(), string.Join(", ", addresses.Take(3)), sources.Count == 0 ? "entered by hand" : $"from {string.Join(" and ", sources)}"];
         return $"{device.Name} ({string.Join("; ", parts.Where(p => p != ""))})";
     }
 

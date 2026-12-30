@@ -96,7 +96,7 @@ public sealed class Zigbee2MqttCollector(TimeSpan? patience = null) : ICollector
         var definition = device.Field("definition") ?? default;
         return new(address)
         {
-            IsWhole = true, Kind = DeviceKind.SmartHome, Name = Clean(name), UplinkKey = hub, IsWireless = true,
+            IsWhole = true, Kind = ZigbeeKind.Of(definition), Name = Clean(name), UplinkKey = hub, IsWireless = true,
             Manufacturer = Clean(definition.Text("vendor") ?? device.Text("manufacturer")), Model = Clean(definition.Text("model") ?? device.Text("model_id")),
             Software = Clean(device.Text("software_build_id")),
             Zigbee = new(address, device.Text("type") switch { "Router" => ZigbeeRole.Router, "EndDevice" => ZigbeeRole.EndDevice, "GreenPower" => ZigbeeRole.GreenPower, _ => ZigbeeRole.Unknown })

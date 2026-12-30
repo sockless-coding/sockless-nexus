@@ -111,7 +111,7 @@ public sealed class HomeAssistantTests(PostgresFixture postgres) : IAsyncLifetim
         Assert.Contains("Heater plug", html);
         Assert.DoesNotContain("Desk bulb", html);
         var plug = await QueryAsync(db => db.Devices.AsNoTracking().SingleAsync(d => d.Discovered.Name == "Heater plug", Ct));
-        Assert.Equal(DeviceKind.SmartHome, plug.Kind);
+        Assert.Equal(DeviceKind.SmartPlug, plug.Kind);
         Assert.Contains("example-thread", await viewer.GetStringAsync($"/devices/{plug.Id}", Ct));
 
         // Nexus doesn't sign in to them. If it seemed so, each would be a gap in the protected paths and block changes.

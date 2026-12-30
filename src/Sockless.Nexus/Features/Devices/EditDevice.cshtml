@@ -9,7 +9,7 @@
     <section class="card">
         <div class="columns">
             <div class="field"><label asp-for="Input.Name">Name</label><input asp-for="Input.Name" type="text" placeholder="@found.Name" autocomplete="off"><field-error for="Input.Name" /></div>
-            <div class="field"><label asp-for="Input.Kind">Kind</label><select asp-for="Input.Kind" asp-items="Labels.Options<DeviceKind>()"><option value="">@(found.Kind is { } kind ? $"As discovered: {kind.Label()}" : "Not known")</option></select></div>
+            <div class="field"><label asp-for="Input.Kind">Kind</label><select asp-for="Input.Kind" asp-items="Model.Kinds.Options()"><option value="">@(found.Kind is { } kind ? $"As discovered: {kind.Label()}" : "Not known")</option></select><field-error for="Input.Kind" /></div>
             <div class="field"><label asp-for="Input.Manufacturer">Manufacturer</label><input asp-for="Input.Manufacturer" type="text" placeholder="@found.Manufacturer"></div>
             <div class="field"><label asp-for="Input.Model">Model</label><input asp-for="Input.Model" type="text" placeholder="@found.Model"></div>
             <div class="field"><label asp-for="Input.SerialNumber">Serial number</label><input asp-for="Input.SerialNumber" type="text" placeholder="@found.SerialNumber" autocomplete="off"></div>

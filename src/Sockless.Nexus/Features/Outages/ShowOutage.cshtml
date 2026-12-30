@@ -36,7 +36,7 @@
                 {
                     <tr>
                         <td><a href="/devices/@loss.Device.Id">@loss.Device.Name</a></td>
-                        <td>@loss.Device.Kind.Label()</td>
+                        <td>@loss.Device.KindName</td>
                         <td>@ShowOutageModel.Why(loss) <a href="/devices/@loss.Cause.Id">@loss.Cause.Name</a>@(loss.AfterBattery ? ", when the battery of the UPS is empty" : "")</td>
                     </tr>
                 }

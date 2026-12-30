@@ -23,7 +23,7 @@ public sealed class ListFloorMapsModel(NexusDbContext db) : PageModel
         var places = new Places(maps, racks);
         Maps = [.. maps.OrderBy(m => m.Name, StringComparer.CurrentCultureIgnoreCase).Select(m => (m, tree.Path(m.LocationId)))];
         Things = [.. racks.Select(r => Of(r.Id, r.Name, "Rack", $"/racks/{r.Id}", r.LocationId))
-            .Concat((await db.Devices.AsNoTracking().ToListAsync(ct)).Where(d => Places.HasPlace(d) || places.Find(d.Id) is not null).Select(d => Of(d.Id, d.Name, d.Kind.Label(), $"/devices/{d.Id}", d.LocationId)))
+            .Concat((await db.Devices.AsNoTracking().ToListAsync(ct)).Where(d => Places.HasPlace(d) || places.Find(d.Id) is not null).Select(d => Of(d.Id, d.Name, d.KindName, $"/devices/{d.Id}", d.LocationId)))
             .OrderBy(t => t.Name, StringComparer.CurrentCultureIgnoreCase)];
 
         Thing Of(Guid id, string name, string kind, string url, Guid? location) => new(name, kind, url, tree.Path(location), places.RackOf(id), places.Find(id)?.Map, places.Find(id)?.Pin);

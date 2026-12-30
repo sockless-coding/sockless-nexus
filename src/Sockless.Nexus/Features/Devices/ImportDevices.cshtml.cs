@@ -27,6 +27,7 @@ public sealed class ImportDevicesModel(NexusDbContext db) : PageModel
         using var reader = new StreamReader(file.OpenReadStream());
         var rows = Csv.Read(await reader.ReadToEndAsync(ct));
         var tree = new LocationTree(await db.Locations.AsNoTracking().ToListAsync(ct));
+        var kinds = new KindChoices(await db.DeviceTypes.ToListAsync(ct));
         HashSet<PhysicalAddress> taken = [.. await db.Interfaces.Where(i => i.Mac != null).Select(i => i.Mac!).ToListAsync(ct)];
         List<string> errors = [];
         List<Device> devices = [];
@@ -65,7 +66,10 @@ public sealed class ImportDevicesModel(NexusDbContext db) : PageModel
             if (device.Entered.Name is null)
                 Wrong("it has no name.");
             if (Value("kind") is { } kind)
-                device.Entered.Kind = Choice<DeviceKind>(kind);
+                if (kinds.Read(kind) is { } choice)
+                    device.Choose(choice.Kind, choice.Type);
+                else
+                    Wrong($"\"{kind}\" is not one of {string.Join(", ", Enum.GetNames<DeviceKind>())}, or a type of your own.");
             if (Value("status") is { } status)
                 device.Status = Choice<DeviceStatus>(status) ?? default;
             if (Value("location") is { } path)

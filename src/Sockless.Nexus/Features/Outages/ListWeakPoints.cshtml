@@ -25,7 +25,7 @@ else
                     <td><a href="/devices/@row.Device.Id/outage" aria-label="What stops without @row.Device.Name">@row.Device.Name</a>
                         @if (row.TakesRouter) { <span class="badge warning">@(row.Device.Kind == DeviceKind.Router ? "Router" : "Takes a router")</span> }
                         @if (row.TakesNexus) { <span class="badge warning">Takes Nexus</span> }</td>
-                    <td>@row.Device.Kind.Label()</td>
+                    <td>@row.Device.KindName</td>
                     <td>@row.Off</td>
                     <td>@row.CutOff</td>
                     <td>@row.Sites</td>

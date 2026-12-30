@@ -1,0 +1,16 @@
+@page "/devices/types/{id:guid}"
+@model EditDeviceTypeModel
+@using Sockless.Nexus.Features.DeviceTypes
+@{ var isNew = Model.Id is null; ViewData["Title"] = isNew ? "Add device type" : "Edit device type"; ViewData["Section"] = "Devices"; }
+<p class="breadcrumbs"><a href="/devices">Devices</a> / <a href="/devices/types">Types</a> / @(isNew ? "New" : "Edit")</p>
+<div class="page-header"><div><h1>@ViewData["Title"]</h1></div></div>
+<form method="post" class="form">
+    <partial name="/Common/Layout/_Errors.cshtml" />
+    <section class="card">
+        <div class="field"><label asp-for="Input.Name">Name</label><input asp-for="Input.Name" type="text" placeholder="Robot vacuum" autocomplete="off"><field-error for="Input.Name" /></div>
+        <div class="field"><label asp-for="Input.Icon">Icon</label><select asp-for="Input.Icon">@foreach (var (icon, words) in DeviceType.Icons.OrderBy(i => i.Value, StringComparer.Ordinal)) { <option value="@icon">@words</option> }</select><field-error for="Input.Icon" /></div>
+        <div class="check"><input asp-for="Input.IsSmartHome" type="checkbox"><label asp-for="Input.IsSmartHome">Belongs to the smart home</label><p class="hint">Then its devices are listed under Smart home, and not between the others.</p></div>
+    </section>
+    <div class="actions"><button class="btn primary" type="submit">Save type</button><a class="btn" href="/devices/types">Cancel</a></div>
+</form>
+@if (!isNew) { <partial name="/Common/Layout/_Delete.cshtml" model="Model.Input.Name" /> }

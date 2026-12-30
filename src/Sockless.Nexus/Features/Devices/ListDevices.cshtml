@@ -6,6 +6,7 @@
     <div><h1>Devices</h1><p>Everything on your network, and what you added yourself.</p></div>
     <div class="actions">
         <a class="btn" href="/devices/export" hx-boost="false">Export</a>
+        @if (User.Can(Capabilities.ManageTypes)) { <a class="btn" href="/devices/types">Types</a> }
         @if (User.Can(Capabilities.EditInventory))
         {
             <a class="btn" href="/devices/import">Import</a>
@@ -15,7 +16,7 @@
 </div>
 <form method="get" class="filters" role="search">
     <div class="field"><label asp-for="Q">Search</label><input asp-for="Q" type="search" placeholder="Name, address, serial number, tag…"></div>
-    <div class="field"><label asp-for="Kind">Kind</label><select asp-for="Kind" asp-items="Labels.Options<DeviceKind>()"><option value="">All</option></select></div>
+    <div class="field"><label asp-for="Kind">Kind</label><select asp-for="Kind" asp-items="Model.Kinds.Options()"><option value="">All</option></select></div>
     <div class="field"><label asp-for="Status">Status</label><select asp-for="Status" asp-items="Labels.Options<DeviceStatus>()"><option value="">All but retired</option></select></div>
     @if (Model.HasMachines) { <div class="field"><label asp-for="Running">Virtual machines</label><select asp-for="Running"><option value="">All devices</option><option value="true">Running</option><option value="false">Shut down</option></select></div> }
     <div class="field">
@@ -26,7 +27,7 @@
 </form>
 @if (Model.Transient) { <p class="callout">These use an address that they made up, as phones do. It can change, so one phone may be here more than once. <a href="/devices">Show the other devices</a></p> }
 else if (Model.Transients > 0 && !Model.IsFiltered) { <p class="secondary">@Model.Transients @(Model.Transients == 1 ? "device uses" : "devices use") a made-up address, as phones do. <a href="/devices?transient=true">Show them</a></p> }
-@if (Model is { SmartHome: > 0, IsFiltered: false, Transient: false }) { <p class="secondary">@Model.SmartHome smart home @(Model.SmartHome == 1 ? "device, such as a sensor or lamp, is" : "devices, such as sensors and lamps, are") listed apart. <a href="/devices?kind=SmartHome">Show them</a></p> }
+@if (Model is { SmartHome: > 0, IsFiltered: false, Transient: false }) { <p class="secondary">@Model.SmartHome smart home @(Model.SmartHome == 1 ? "device, such as a sensor or lamp, is" : "devices, such as sensors and lamps, are") listed apart. <a href="/smart-home">Show them</a></p> }
 @if (Model.Rows.Count == 0)
 {
     <section class="card empty">
@@ -44,7 +45,7 @@ else if (Model.Transients > 0 && !Model.IsFiltered) { <p class="secondary">@Mode
         {
             <tr>
                 <td><a href="/devices/@device.Id">@device.Name</a><div class="secondary small">@(device.Manufacturer ?? device.Interfaces.Select(i => Manufacturers.Find(i.Mac)).FirstOrDefault(m => m is not null))</div>@if (device.Tags.Count > 0) { <div class="tags">@foreach (var tag in device.Tags) { <span class="badge">@tag</span> }</div> }</td>
-                <td>@device.Kind.Label()</td>
+                <td>@device.KindName</td>
                 <td class="mono">@string.Join(", ", device.Interfaces.SelectMany(i => i.Addresses).Select(a => a.Ip).Distinct().OrderBy(Network.SortKey).Take(3))</td>
                 <td>@Model.Tree.Path(device.LocationId)</td>
                 <td><partial name="/Features/Devices/_Status.cshtml" model="device" /></td>

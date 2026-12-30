@@ -234,6 +234,8 @@ Under **Users > Programs**, an Admin makes a token for each program. It can only
 - `GET /api/v1/devices` gives all devices that are not retired
 - `?ip=192.0.2.10` or `?mac=00:00:5e:00:53:01` gives those with that address. It can be more than one
 
+`kind` is one that Nexus knows, such as `Switch` or `Light`. `type` is the name of a type that you added yourself, or empty
+
 Send the token as `Authorization: Bearer <token>`.
 
 ## Develop
