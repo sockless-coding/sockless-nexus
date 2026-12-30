@@ -422,6 +422,7 @@ The facts are described for "a firewall", not for pfSense, so OPNsense fits in l
 - Leases come from pfSense's own function, which knows both ISC and Kea. The socket of Kea has moved between versions.
 - Interfaces that share a MAC (VLANs, bridges) are told apart by name. An address goes to the interface where a source that knows the device puts it.
 - The manufacturer list is updated with `dev/manufacturers/update.py`.
+- A conflict on the network page needs MAC addresses that were seen around the same time. Docker gives a container another MAC each time it is made, so one with a fixed address on a macvlan leaves a row behind each time. Those say *Earlier*.
 
 ### Phase 4: Switches and access points, reading
 

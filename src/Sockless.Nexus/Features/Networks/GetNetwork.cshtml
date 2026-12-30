@@ -57,7 +57,7 @@ else
                 if (line.Used is { } row)
                 {
                     <tr>
-                        <td class="mono">@row.Address.Ip @if (Model.Conflicts.Contains(row.Address.Ip)) { <span class="badge warning">Conflict</span> }</td>
+                        <td class="mono">@row.Address.Ip @if (Model.Earlier.Contains(row)) { <span class="badge">Earlier</span> } else if (Model.Conflicts.Contains(row.Address.Ip)) { <span class="badge warning">Conflict</span> }</td>
                         <td><a href="/devices/@row.Device.Id">@row.Device.Name</a></td>
                         <td class="mono">@(row.Interface.Mac is null ? "" : MacAddress.Format(row.Interface.Mac))</td>
                         <td>@(row.Address.Assignment == Assignment.Unknown ? "" : row.Address.Assignment.Label())</td>
