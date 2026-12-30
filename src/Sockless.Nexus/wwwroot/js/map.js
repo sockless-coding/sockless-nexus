@@ -10,6 +10,10 @@
   const viewOf = map => views[map.dataset.map] ??= { zoom: 1, left: 0, top: 0 };
   // A floor map fits its frame at first. A drawing has a size of its own, so that its text can be read.
   const resize = (map, zoom) => {
+    size(map, zoom);
+    map.dispatchEvent(new CustomEvent('map:sized', { bubbles: true })); // pins.js then finds room for the names
+  };
+  const size = (map, zoom) => {
     const drawing = map.querySelector('.map-drawing'), level = document.querySelector('[data-map-level]');
     if (level) level.textContent = `${Math.round(zoom * 100)}%`;
     if (!drawing) { sheetOf(map).style.width = `${zoom * 100}%`; return; }
@@ -20,12 +24,16 @@
   // The zoom at which all of it is in its frame. The frame grows with what is in it, up to its largest height.
   const fit = map => {
     const drawing = map.querySelector('.map-drawing');
-    if (!drawing) return 1;
+    if (!drawing) {
+      const picture = map.querySelector('img');
+      const tall = map.clientWidth * picture.getAttribute('height') / picture.getAttribute('width');
+      return Math.min(1, ((parseFloat(getComputedStyle(map).maxHeight) || Infinity) - map.clientTop * 2) / tall);
+    }
     const { width, height } = drawing.viewBox.baseVal, border = map.clientTop * 2;
     const tallest = parseFloat(getComputedStyle(map).maxHeight) || Infinity;
     return Math.min(1, (map.offsetWidth - border) / width, (tallest - border) / height);
   };
-  const smallest = map => map.querySelector('.map-drawing') ? Math.min(0.5, fit(map)) : 1;
+  const smallest = map => Math.min(map.querySelector('.map-drawing') ? 0.5 : 1, fit(map));
   const form = () => document.getElementById('pin-move');
   const clamp = value => Math.max(0, Math.min(100, value));
   const round = value => `${Math.round(value * 100) / 100}`;
@@ -37,13 +45,20 @@
 
   // Keeps what is at a point of the window in its place. Without one: the middle.
   const zoomTo = (map, zoom, point) => {
-    const box = map.getBoundingClientRect(), view = viewOf(map);
-    const x = (point?.x ?? box.left + box.width / 2) - box.left, y = (point?.y ?? box.top + box.height / 2) - box.top;
-    const factor = zoom / view.zoom;
-    const [left, top] = [(map.scrollLeft + x) * factor - x, (map.scrollTop + y) * factor - y];
+    const box = map.getBoundingClientRect(), view = viewOf(map), content = map.querySelector('.map-drawing') ?? sheetOf(map);
+    const x = point?.x ?? box.left + box.width / 2, y = point?.y ?? box.top + box.height / 2;
+    const before = content.getBoundingClientRect(), part = [(x - before.left) / before.width, (y - before.top) / before.height];
     view.zoom = zoom;
     resize(map, zoom);
-    [map.scrollLeft, map.scrollTop] = [left, top];
+    const after = content.getBoundingClientRect();
+    map.scrollLeft += after.left + part[0] * after.width - x;
+    map.scrollTop += after.top + part[1] * after.height - y;
+  };
+  // Puts a place on the map, in percent, in the middle of the frame.
+  const centre = (map, x, y, zoom) => {
+    zoomTo(map, zoom);
+    const sheet = sheetOf(map).getBoundingClientRect();
+    [map.scrollLeft, map.scrollTop] = [x / 100 * sheet.width - map.clientWidth / 2, y / 100 * sheet.height - map.clientHeight / 2];
   };
   const step = (map, direction, point) => {
     const { zoom } = viewOf(map); // between two steps after fitting it
@@ -119,12 +134,15 @@
     if (drag?.at) back(drag.pin);
     drag = null;
   });
+  // From pins.js: a group of pins that was pressed.
+  document.addEventListener('map:centre', event => centre(event.target, event.detail.x, event.detail.y, event.detail.zoom));
   document.addEventListener('dragstart', event => { if (event.target.closest?.('.map')) event.preventDefault(); });
 
   document.addEventListener('click', event => {
     const map = event.target.closest('.map');
     if (map && moved) {
       event.preventDefault(); // the end of a drag is not a click on the link
+      event.stopPropagation();
       moved = false;
       return;
     }
@@ -135,7 +153,7 @@
       return;
     }
     const place = document.getElementById('pin-place');
-    if (!map || !place || event.target.closest('.pin')) return;
+    if (!map || !place || event.target.closest('.pin, .pin-group, .map-list')) return;
     const at = positionAt(map, event.clientX, event.clientY);
     place.elements.x.value = round(at.x);
     place.elements.y.value = round(at.y);
@@ -144,6 +162,19 @@
     for (const [key, value] of Object.entries({ class: 'map-target', r: 14, cx: `${at.x}%`, cy: `${at.y}%` })) target.setAttribute(key, value);
     map.querySelector('.map-pins').append(target);
   }, true);
+
+  // htmx leaves links in a drawing alone, and loading the whole page would forget the zoom. So a link of its own is pressed instead.
+  document.addEventListener('click', event => {
+    const link = event.target.closest?.('.map-sheet svg a');
+    if (!link || !window.htmx || event.defaultPrevented || event.button || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+    event.preventDefault();
+    const copy = document.createElement('a');
+    copy.href = link.getAttribute('href');
+    copy.hidden = true;
+    link.closest('.map').append(copy);
+    window.htmx.process(copy);
+    copy.click();
+  });
 
   document.addEventListener('keydown', event => {
     const pin = event.target.closest?.('.pin');

@@ -201,6 +201,16 @@ public sealed class FloorMapTests(PostgresFixture postgres) : IAsyncDisposable
         Assert.Equal($"{url}?layer=Network&pin={outlet.Id}", (await browser.SubmitAsync(url, At("moved", outlet.Id, "0", "100"), "?handler=Move&layer=Network")).Headers.Location?.ToString());
         Assert.Contains("no longer on the map", await (await browser.SubmitAsync(url, At("moved", Guid.NewGuid(), "0", "100"), "?handler=Move")).TextAsync());
 
+        // One view at a time.
+        Assert.Contains("Not placed: 1", html);
+        Assert.DoesNotContain("<table", html);
+        var table = await browser.GetStringAsync($"{url}?view=list&layer=Network", Ct);
+        Assert.DoesNotContain("data-pin=", table);
+        Assert.Contains("ap &lt;1&gt;", table);
+        Assert.DoesNotContain("ap &lt;1&gt;", await browser.GetStringAsync($"{url}?view=list&layer=Power", Ct));
+        Assert.Contains($"?place={_devices["nas"].Id}", await browser.GetStringAsync($"{url}?view=unplaced", Ct));
+        Assert.Contains("Where is nas?", await browser.GetStringAsync($"{url}?place={_devices["nas"].Id}", Ct));
+
         // Merged devices keep the pin.
         await QueryAsync(async db =>
         {
@@ -222,6 +232,19 @@ public sealed class FloorMapTests(PostgresFixture postgres) : IAsyncDisposable
     }
 
     [Fact]
+    public async Task The_smart_home_has_a_layer_of_its_own()
+    {
+        await AddAsync(("nas", DeviceKind.Storage), ("plug", DeviceKind.SmartPlug), ("valve", DeviceKind.Thermostat));
+        var browser = await _app.SignedInAsync(Role.Operator);
+        var url = await MapAsync(browser, "Ground");
+        foreach (var device in _devices.Values)
+            await browser.SubmitAsync($"{url}?place={device.Id}", At("thing", device.Id, "10", "10"), "&handler=Place");
+        var html = await browser.GetStringAsync(url + "?layer=SmartHome", Ct);
+        Assert.Equal(2, Regex.Count(html, "data-pin="));
+        Assert.Contains(">Smart home</a>", html);
+    }
+
+    [Fact]
     public async Task A_viewer_looks_but_changes_nothing()
     {
         await AddAsync(("nas", DeviceKind.Storage));
@@ -229,7 +252,8 @@ public sealed class FloorMapTests(PostgresFixture postgres) : IAsyncDisposable
         var viewer = await _app.SignedInAsync(Role.Viewer);
         var html = await viewer.GetStringAsync(url, Ct);
         Assert.DoesNotContain("pin-move", html);
-        Assert.DoesNotContain("Put something", html);
+        Assert.DoesNotContain("pin-place", await viewer.GetStringAsync($"{url}?place={_devices["nas"].Id}", Ct));
+        Assert.DoesNotContain("?place=", await viewer.GetStringAsync(url + "?view=unplaced", Ct));
         Assert.Equal(HttpStatusCode.OK, (await viewer.GetAsync(url + "?handler=Image", Ct)).StatusCode);
         foreach (var handler in new[] { "Place", "Move", "Remove" })
         {

@@ -48,6 +48,7 @@ Last updated: 2026-12-30. Read this first when picking the work up again, and up
 - Release 2026.12.10, with the health of a NAS (phase 19), Home Assistant (phase 20), and Zigbee and Thread (phase 21)
 - Release 2026.12.11, with phase 22 so far and more patience with slow tables over SNMP
 - Phase 22, except reading devices on Wi-Fi: kinds for smart plugs, lights, sensors and more, types of your own, a page for the smart home, and lights and plugs switched through Home Assistant. After release 2026.12.10
+- Added to phase 9 after release 2026.12.11: floor maps with many pins stay readable, with groups, a layer for the smart home, searching, and buttons to switch between map, list and what isn't placed
 - Phase 13, except for the trial: the first release (2026.12.1), release workflow, backup and restore, README with setup per vendor, and a security review
 
 The security review looked at role checks, secrets, certificates and host keys, commands and scripts, what agents and devices send, uploads, CSV, logs, the containers and known problems in packages. It found one thing: on Windows, any local user could prepare the folder for the agent's credential and read it later. It is in Program Files now.
@@ -104,6 +105,7 @@ The security review looked at role checks, secrets, certificates and host keys, 
 
 ## Things that are easy to get wrong
 
+- htmx leaves links inside an SVG alone. `map.js` presses a hidden link instead, or the page loads as a whole and the map forgets its zoom.
 - A part of a page that loads itself again: put `hx-get` on an element without links or forms in it, because those inherit `hx-target`, and give it `hx-sync="closest .shell:drop"`, so that it never cuts off what somebody just pressed. Don't use `hx-preserve`: with the focus inside, the page jumps.
 - What follows something by itself has `data-live`. Only then a failed request is no reason to leave the page, which matters when an update restarts Nexus. For software it also listens to `moved`, which `live.js` passes on from `SoftwareHub`. Call `TellAsync` after the transaction, or pages load what was there before.
 - `wwwroot/js/signalr.min.js` is the file of `@microsoft/signalr` 11.0.0, the same as in Port.

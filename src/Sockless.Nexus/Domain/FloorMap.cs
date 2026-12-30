@@ -41,7 +41,7 @@ public sealed class MapPin
 }
 
 /// <summary>What of a map to show.</summary>
-public enum MapLayer { Everything, Network, Wireless, Power }
+public enum MapLayer { Everything, Network, Wireless, Power, SmartHome }
 
 /// <summary>Finds devices on maps. What is in a rack is where the rack is, unless it has a pin of its own.</summary>
 public sealed class Places(IReadOnlyCollection<FloorMap> maps, IReadOnlyCollection<Rack> racks)
