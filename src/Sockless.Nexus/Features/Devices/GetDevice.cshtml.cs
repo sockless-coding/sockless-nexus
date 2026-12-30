@@ -32,6 +32,7 @@ public sealed partial class GetDeviceModel(NexusDbContext db, TopologyReader top
     public (Device Router, DateTimeOffset At)? ZigbeeWay { get; private set; }
 
     /// <summary>More than one when it has several radios for Zigbee.</summary>
+    public ThreadFact? Thread => Records.Select(r => r.Record.Facts.Thread).FirstOrDefault(t => t is not null);
     public IEnumerable<ZigbeeNetworkFact> ZigbeeNetworks => Records.Select(r => r.Record.Facts.ZigbeeNetwork).OfType<ZigbeeNetworkFact>();
     public List<RadioFact> Radios => [.. Records.SelectMany(r => r.Record.Facts.Radios)];
 

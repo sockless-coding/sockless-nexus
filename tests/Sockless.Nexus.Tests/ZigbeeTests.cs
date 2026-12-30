@@ -170,7 +170,7 @@ public sealed class ZigbeeTests(PostgresFixture postgres) : IAsyncLifetime
         var viewer = await _app.SignedInAsync(Role.Viewer);
         async Task<string> GetAsync(string url) => WebUtility.HtmlDecode(await viewer.GetStringAsync(url, Ct));
         var html = await GetAsync("/zigbee");
-        Assert.Contains("Devices: 4", html);
+        Assert.Contains("Zigbee devices: 4", html);
         Assert.Contains("Motion sensor", html);
         Assert.Contains("Battery nearly empty", html);
         Assert.True(html.IndexOf("cellar door", StringComparison.Ordinal) < html.IndexOf("hall/motion", StringComparison.Ordinal)); // needs attention

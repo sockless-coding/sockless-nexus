@@ -51,6 +51,17 @@
         </dl>
     </section>
 }
+@if (Model.Thread is { } thread)
+{
+    <section class="card">
+        <div class="card-header"><h2>Thread</h2><a href="/zigbee?view=thread">All Thread devices</a></div>
+        <dl>
+            <dt>State</dt><dd><partial name="/Features/Zigbee/_Online.cshtml" model="thread" /></dd>
+            <dt>Network</dt><dd>@(thread.Network ?? "–")</dd>
+            @if (thread.Sleeps is { } sleeps) { <dt>Listens</dt><dd>@(sleeps ? "Now and then, to save its battery" : "Always")</dd> }
+        </dl>
+    </section>
+}
 @if (device.HostId is null)
 {
     <section class="card">

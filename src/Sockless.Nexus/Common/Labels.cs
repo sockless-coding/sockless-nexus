@@ -47,7 +47,7 @@ public static partial class Labels
         AlertKind.Storage => "Disks, RAID groups, fans and power supplies of a NAS that fail, and volumes that are nearly full",
         AlertKind.HomeAssistant => "Problems that Home Assistant found in itself",
         AlertKind.HomeAssistantUpdate => "Updates that are waiting in Home Assistant",
-        AlertKind.ZigbeeOffline => "Zigbee devices that are offline",
+        AlertKind.ZigbeeOffline => "Zigbee and Thread devices that are offline",
         AlertKind.ZigbeeBattery => "Zigbee devices with a nearly empty battery",
         _ => "Warranties that end",
     };
