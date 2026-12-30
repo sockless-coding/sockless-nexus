@@ -47,6 +47,7 @@ public sealed class NexusDbContext(DbContextOptions<NexusDbContext> options) : I
     public DbSet<SoftwareItem> Software => Set<SoftwareItem>();
     public DbSet<SoftwareJob> SoftwareJobs => Set<SoftwareJob>();
     public DbSet<SoftwareLog> SoftwareLogs => Set<SoftwareLog>();
+    public DbSet<DeviceType> DeviceTypes => Set<DeviceType>();
     public DbSet<UpdateRule> UpdateRules => Set<UpdateRule>();
     public DbSet<VulnerabilityFeed> VulnerabilityFeeds => Set<VulnerabilityFeed>();
     public DbSet<KnownVulnerability> KnownVulnerabilities => Set<KnownVulnerability>();
@@ -67,8 +68,11 @@ public sealed class NexusDbContext(DbContextOptions<NexusDbContext> options) : I
             e.Property(a => a.After).HasColumnType("jsonb");
             e.HasIndex(a => a.At);
         });
+        builder.Entity<DeviceType>().Property(t => t.Id).ValueGeneratedNever();
         builder.Entity<Device>(e =>
         {
+            e.HasOne(d => d.Type).WithMany().HasForeignKey(d => d.TypeId).OnDelete(DeleteBehavior.Restrict);
+            e.Navigation(d => d.Type).AutoInclude();
             e.Property(d => d.Id).ValueGeneratedNever();
             e.ComplexProperty(d => d.Entered, f => f.Property(x => x.Kind).HasConversion<string>());
             e.ComplexProperty(d => d.Discovered, f => f.Property(x => x.Kind).HasConversion<string>());

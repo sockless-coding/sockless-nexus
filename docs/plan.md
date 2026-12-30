@@ -146,6 +146,7 @@ This is the hardest part of the project, so it is built and tested before the se
 | Entity | Holds |
 |---|---|
 | `Device` | Name, kind (router, switch, access point, server, VM, container host, client, UPS, patch panel, other), status, entered fields (owner, purchase, warranty, notes, tags), optional parent (a VM on its host) |
+| `DeviceType` | A kind that an Admin added: name, icon, and whether it belongs to the smart home |
 | `Interface` | On a device: name, MAC, speed, type (physical, virtual, radio, management) |
 | `Address` | IP on an interface or MAC, with network, how it was assigned (lease, reservation, static) and when last seen |
 | `Network` | Prefix, VLAN id, name, gateway. The prefix is empty for a VLAN whose range nobody knows |
@@ -207,6 +208,7 @@ dev/                     run script, fake vendor APIs, sample data
 | See devices, networks, racks and maps | yes | yes | yes |
 | Edit devices, racks, maps and locations; merge and split | no | yes | yes |
 | Run a collection now | no | yes | yes |
+| Add, rename and delete types of devices | no | no | yes |
 | Set up sources and their secrets, enrol agents | no | no | yes |
 | Turn on backups of configurations, see and download them | no | no | yes |
 | Change settings on a device | no | no | yes |
@@ -814,6 +816,26 @@ Something installable is useful much earlier: the release workflow can be moved 
 - Zigbee2MQTT and the box don't say that they mean the same coordinator, except by an IP address. So a person merges them once.
 - Without HTTPS, a token or password is only sent after an Admin allowed it for that source.
 
+### Phase 22: Smart home
+
+- [x] Kinds for what is in a smart home: smart plug or switch, light, sensor, remote control, thermostat, blind, lock, speaker and appliance
+- [x] Zigbee and Thread devices get theirs from what Zigbee2MQTT and Home Assistant say that they can do
+- [x] Types of your own, with a name and an icon, added by an Admin
+- [x] A page with all smart devices, whatever they are connected with, and one with the devices that have no kind yet. Several can get one at once
+- [ ] Reading devices on Wi-Fi with an interface of their own. Which brands is an open question
+- [ ] Switching devices on and off. How is an open question
+
+**Done when:** every plug, light and sensor is on one page with its kind, and can be switched from there.
+
+**Status: the first four points are built.** Notes:
+
+- A type of your own is only a name and an icon. The topology, protected paths and changes depend on the built-in kinds, so a type counts as a smart home device or as "other" there.
+- Its name can't be that of a built-in kind, because files with devices only have the name.
+- A type that is in use can't be deleted, also not when only retired devices have it.
+- Zigbee2MQTT says what each model can do. Only that is read, not what the device measures. Settings such as a child lock look like a lock too, but theirs isn't called "state".
+- Choosing a kind for several at once only works for devices on that page. So no switch or router becomes a lamp by accident, and drops out of the protected paths.
+- The API gives the built-in kind under `kind`, and the type of your own under `type`. Zigbee and Thread devices no longer all say `SmartHome` there.
+
 ## Design guideline work
 
 The guidelines cover the shell, tables, forms, badges and charts. They say nothing about **rack elevations, port layouts, topology drawings, floor map pins or change previews**. As the guideline asks, these are added there first instead of being invented here: a minor release of the theme, under `components.md` or as a sub-document. To settle:
@@ -853,6 +875,8 @@ The guidelines cover the shell, tables, forms, badges and charts. They say nothi
 2. PostgreSQL is assumed, as in Gate. Say so before Phase 0 if it should be SQLite.
 3. Which versions of pfSense, UniFi Network and Proxmox are supported first, and with ISC or Kea for DHCP?
 4. Are Windows agents needed from the start, or is Linux enough?
+5. Which brands of smart devices on Wi-Fi should Nexus read by itself? Needed for the rest of phase 22.
+6. How does switching a smart device work? A change needs a password, a preview, and two-factor sign-in unless that is turned off, which is a lot for a lamp. And does it go through Home Assistant, Zigbee2MQTT or the device itself? Needed for the rest of phase 22.
 
 This repository is public. Answers that describe a real installation, such as models, versions and addresses, don't go in here.
 

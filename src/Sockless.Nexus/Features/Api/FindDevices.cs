@@ -5,7 +5,7 @@ using Sockless.Nexus.Domain;
 namespace Sockless.Nexus.Features.Api;
 
 /// <summary>What other programs get to see of a device. Adding a field is fine, changing one breaks them.</summary>
-public sealed record ApiDevice(Guid Id, string Name, string Kind, string Status, string? Manufacturer, string? Model, string? Location, string[] Addresses, string[] MacAddresses);
+public sealed record ApiDevice(Guid Id, string Name, string Kind, string? Type, string Status, string? Manufacturer, string? Model, string? Location, string[] Addresses, string[] MacAddresses);
 
 /// <summary>All devices, or those with an address. Anonymous for sign-in: the token of the program is checked here. It only reads.</summary>
 public static class FindDevices
@@ -33,7 +33,7 @@ public static class FindDevices
         var devices = await db.Devices.AsNoTracking().Include(d => d.Interfaces).ThenInclude(i => i.Addresses).AsSplitQuery()
             .Where(d => d.Status != DeviceStatus.Retired && (address == null || d.Interfaces.Any(i => i.Addresses.Any(a => a.Ip == address))) && (physical == null || d.Interfaces.Any(i => i.Mac == physical))).ToListAsync(ct);
         var tree = new LocationTree(await db.Locations.AsNoTracking().ToListAsync(ct));
-        return Results.Ok(devices.OrderBy(d => d.Name, StringComparer.CurrentCultureIgnoreCase).ThenBy(d => d.Id).Select(d => new ApiDevice(d.Id, d.Name, d.Kind.ToString(), d.Status.ToString(), d.Manufacturer, d.Model, tree.Path(d.LocationId),
+        return Results.Ok(devices.OrderBy(d => d.Name, StringComparer.CurrentCultureIgnoreCase).ThenBy(d => d.Id).Select(d => new ApiDevice(d.Id, d.Name, d.Kind.ToString(), d.Type?.Name, d.Status.ToString(), d.Manufacturer, d.Model, tree.Path(d.LocationId),
             [.. d.Interfaces.SelectMany(i => i.Addresses).Select(a => a.Ip).Distinct().OrderBy(Network.SortKey).Select(a => a.ToString())],
             [.. d.Interfaces.Select(i => i.Mac).OfType<System.Net.NetworkInformation.PhysicalAddress>().Select(MacAddress.Format).Distinct()])));
     }).AllowAnonymous();

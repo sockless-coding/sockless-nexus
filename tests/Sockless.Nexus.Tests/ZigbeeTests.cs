@@ -188,7 +188,10 @@ public sealed class ZigbeeTests(PostgresFixture postgres) : IAsyncLifetime
         html = await GetAsync("/devices");
         Assert.DoesNotContain("kitchen lamp", html);
         Assert.Contains("4 smart home devices", html);
-        Assert.Contains("kitchen lamp", await GetAsync("/devices?kind=SmartHome"));
+        Assert.Contains("kitchen lamp", await GetAsync("/devices?kind=Light"));
+        html = await GetAsync("/smart-home?connection=Zigbee");
+        Assert.Contains("kitchen lamp", html);
+        Assert.Contains("Offline", html);
         Assert.Contains("kitchen lamp", await GetAsync("/devices?q=lamp"));
 
         var devices = await QueryAsync(db => db.Devices.AsNoTracking().ToListAsync(Ct));

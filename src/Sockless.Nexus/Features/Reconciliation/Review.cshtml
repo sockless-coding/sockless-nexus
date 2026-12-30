@@ -18,7 +18,7 @@
             <input type="hidden" name="record" value="@item.Record.Id">
             <div class="field"><label for="device-@item.Record.Id">It is</label>
                 <select id="device-@item.Record.Id" name="device">
-                    @foreach (var device in item.Candidates) { <option value="@device.Id">@device.Name (@device.Kind.Label().ToLowerInvariant())</option> }
+                    @foreach (var device in item.Candidates) { <option value="@device.Id">@device.Name (@device.KindName.ToLowerInvariant())</option> }
                     <option value="">A device of its own</option>
                 </select></div>
             <button class="btn" type="submit" asp-page-handler="Assign">Decide</button>
@@ -35,8 +35,8 @@
             @foreach (var pair in Model.Pairs)
             {
                 <tr>
-                    <td><a href="/devices/@pair.First.Id">@pair.First.Name</a><div class="secondary small">@pair.First.Kind.Label()</div></td>
-                    <td><a href="/devices/@pair.Second.Id">@pair.Second.Name</a><div class="secondary small">@pair.Second.Kind.Label()</div></td>
+                    <td><a href="/devices/@pair.First.Id">@pair.First.Name</a><div class="secondary small">@pair.First.KindName</div></td>
+                    <td><a href="/devices/@pair.Second.Id">@pair.Second.Name</a><div class="secondary small">@pair.Second.KindName</div></td>
                     <td>@pair.Reason</td>
                     <td class="row-actions">
                         <form method="post"><input type="hidden" name="first" value="@pair.First.Id"><input type="hidden" name="second" value="@pair.Second.Id">

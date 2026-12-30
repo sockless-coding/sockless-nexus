@@ -49,16 +49,19 @@ public sealed class FakeZigbee2Mqtt : FakeHttps
     /// <summary>Each with what it says about itself, and whether it is online.</summary>
     public Dictionary<string, (object Device, Dictionary<string, object?> State, bool IsOnline)> Devices { get; } = new()
     {
-        ["hall/motion"] = (Device("0x00124b0000000010", "hall/motion", "EndDevice", "Example", "MS-1", "Motion sensor", "Behind the coats"), new() { ["battery"] = 100, ["occupancy"] = true, ["linkquality"] = 120, ["last_seen"] = "2026-12-30T10:00:00+01:00" }, true),
-        ["kitchen lamp"] = (Device("0x00124b0000000011", "kitchen lamp", "Router", "Example", "BULB-2", "Dimmable bulb"), new() { ["state"] = "ON", ["linkquality"] = 200, ["last_seen"] = 1798624800000, ["update"] = new { state = "available", installed_version = 1, latest_version = 2 } }, true),
-        ["cellar door"] = (Device("0x00124b0000000012", "cellar door", "EndDevice", "Example", "DS-1", "Door sensor"), new() { ["battery"] = 7, ["contact"] = false, ["linkquality"] = 30, ["last_seen"] = "2026-12-28T10:00:00Z" }, false),
+        ["hall/motion"] = (Device("0x00124b0000000010", "hall/motion", "EndDevice", "Example", "MS-1", "Motion sensor", "Behind the coats", [Measured("binary", "occupancy"), Measured("numeric", "battery")]), new() { ["battery"] = 100, ["occupancy"] = true, ["linkquality"] = 120, ["last_seen"] = "2026-12-30T10:00:00+01:00" }, true),
+        ["kitchen lamp"] = (Device("0x00124b0000000011", "kitchen lamp", "Router", "Example", "BULB-2", "Dimmable bulb", null, [Switched("light", "state")]), new() { ["state"] = "ON", ["linkquality"] = 200, ["last_seen"] = 1798624800000, ["update"] = new { state = "available", installed_version = 1, latest_version = 2 } }, true),
+        ["cellar door"] = (Device("0x00124b0000000012", "cellar door", "EndDevice", "Example", "DS-1", "Door sensor", null, [Measured("binary", "contact")]), new() { ["battery"] = 7, ["contact"] = false, ["linkquality"] = 30, ["last_seen"] = "2026-12-28T10:00:00Z" }, false),
         ["0x00124b0000000013"] = (Device("0x00124b0000000013", "0x00124b0000000013", "EndDevice", null, null, null), new() { ["battery_low"] = false, ["linkquality"] = 0 }, true),
     };
 
-    public static object Device(string address, string name, string type, string? vendor, string? model, string? what, string? description = null) => new
+    public static object Measured(string type, string name, string? category = null) => category is null ? new { type, name, property = name, access = 1 } : new { type, name, property = name, access = 1, category };
+    public static object Switched(string type, string property) => new { type, features = new[] { new { type = "binary", name = "state", property, access = 7 } } };
+
+    public static object Device(string address, string name, string type, string? vendor, string? model, string? what, string? description = null, object[]? exposes = null) => new
     {
         ieee_address = address, type, network_address = 1234, supported = model is not null, friendly_name = name, disabled = false, description,
-        definition = model is null ? null : new { model, vendor, description = what, supports_ota = true }, power_source = type == "Router" ? "Mains (single phase)" : "Battery",
+        definition = model is null ? null : new { model, vendor, description = what, supports_ota = true, exposes = exposes ?? [] }, power_source = type == "Router" ? "Mains (single phase)" : "Battery",
         software_build_id = "1.0.2", model_id = "raw-model", manufacturer = "raw-maker", interview_completed = model is not null, interviewing = false,
     };
 

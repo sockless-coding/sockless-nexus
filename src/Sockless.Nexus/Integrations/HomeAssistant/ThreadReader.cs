@@ -54,7 +54,7 @@ internal sealed class ThreadReader(TimeProvider time)
             else if (answer.IsThread.Value)
                 snapshot.Devices.Add(new($"thread/{device.Key}")
                 {
-                    IsWhole = true, IsWireless = true, Kind = DeviceKind.SmartHome, Name = device.Name, Manufacturer = device.Device.Text("manufacturer"), Model = device.Device.Text("model"),
+                    IsWhole = true, IsWireless = true, Kind = KindOf(entities, device.Id), Name = device.Name, Manufacturer = device.Device.Text("manufacturer"), Model = device.Device.Text("model"),
                     SerialNumber = device.Device.Text("serial_number"), Software = device.Device.Text("sw_version"),
                     Thread = new(answer.Network, answer.Sleeps, await IsOnlineAsync(entities, device.Id, stateOf)),
                 });
@@ -99,6 +99,22 @@ internal sealed class ThreadReader(TimeProvider time)
             if ((await stateOf(entity))?.Text("state") is { } state)
                 return state != "unavailable";
         return null;
+    }
+
+    /// <summary>From what kinds of entities it has, the most telling first. "ec" marks what is only a setting or about the device itself.</summary>
+    private static DeviceKind KindOf(JsonElement entities, string device)
+    {
+        var domains = entities.EnumerateArray().Where(e => e.Text("di") == device && e.Text("pl") == Matter && e.Field("ec") is null).Select(e => e.Text("ei")?.Split('.')[0]).ToHashSet();
+        return domains.Contains("climate") ? DeviceKind.Thermostat
+            : domains.Contains("lock") ? DeviceKind.Lock
+            : domains.Contains("cover") ? DeviceKind.Blind
+            : domains.Contains("light") ? DeviceKind.Light
+            : domains.Contains("fan") || domains.Contains("vacuum") ? DeviceKind.Appliance
+            : domains.Contains("media_player") ? DeviceKind.Speaker
+            : domains.Contains("switch") ? DeviceKind.SmartPlug
+            : domains.Contains("event") ? DeviceKind.RemoteControl
+            : domains.Contains("binary_sensor") || domains.Contains("sensor") ? DeviceKind.Sensor
+            : DeviceKind.SmartHome;
     }
 
     /// <summary>What Matter calls the device, which stays the same until it joins anew.</summary>

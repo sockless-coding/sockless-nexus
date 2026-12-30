@@ -44,7 +44,7 @@ public sealed record AgentState(AgentPresence Presence, CollectionRun? Last, Nex
         (SilenceRule.Never, _) => "No alert, however long it takes",
         (SilenceRule.Always, _) => "An alert, every time",
         (_, { } pattern) => $"It comes and goes: away {pattern.Times} times in the last {AbsencePattern.Kept.Days} days, for up to {Long(pattern.Longest)}. An alert only comes after {Long(pattern.Limit)}",
-        _ when Presence.IsMeantToStayOn => $"An alert. Nexus doesn't get used to it for a {Presence.Device!.Kind.Label().ToLowerInvariant()}",
+        _ when Presence.IsMeantToStayOn => $"An alert. Nexus doesn't get used to it for a {Presence.Device!.KindName.ToLowerInvariant()}",
         _ => $"An alert, until it was away and came back on {AbsencePattern.MinDays} different days",
     };
 

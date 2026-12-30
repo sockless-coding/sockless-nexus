@@ -16,7 +16,7 @@ else if (host.Problem is { } problem) { <p class="callout warning">It can't be r
                 <label asp-for="DeviceId">Runs on</label>
                 <select asp-for="DeviceId">
                     <option value="">Not chosen</option>
-                    @foreach (var device in Model.Choices) { <option value="@device.Id" selected="@(Model.DeviceId == device.Id)">@device.Name (@device.Kind.Label().ToLowerInvariant())</option> }
+                    @foreach (var device in Model.Choices) { <option value="@device.Id" selected="@(Model.DeviceId == device.Id)">@device.Name (@device.KindName.ToLowerInvariant())</option> }
                 </select>
                 <field-error for="DeviceId" />
             </div>

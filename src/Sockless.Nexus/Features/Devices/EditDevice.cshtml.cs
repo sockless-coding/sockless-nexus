@@ -15,7 +15,9 @@ public sealed class EditDeviceModel(NexusDbContext db) : PageModel
     public sealed class DeviceInput
     {
         [StringLength(200)] public string? Name { get; set; }
-        public DeviceKind? Kind { get; set; }
+
+        /// <summary>One that Nexus knows, or the id of a type of our own.</summary>
+        [StringLength(100)] public string? Kind { get; set; }
         [StringLength(200)] public string? Manufacturer { get; set; }
         [StringLength(200)] public string? Model { get; set; }
         [StringLength(200)] public string? SerialNumber { get; set; }
@@ -33,6 +35,7 @@ public sealed class EditDeviceModel(NexusDbContext db) : PageModel
     [BindProperty] public DeviceInput Input { get; set; } = new();
 
     public DeviceFacts Discovered { get; private set; } = new();
+    public KindChoices Kinds { get; private set; } = new([]);
     public string DisplayName { get; private set; } = "";
     public LocationTree Tree { get; private set; } = new([]);
     public List<Device> Others { get; private set; } = [];
@@ -45,7 +48,7 @@ public sealed class EditDeviceModel(NexusDbContext db) : PageModel
         var entered = device.Entered;
         Input = new()
         {
-            Name = entered.Name, Kind = entered.Kind, Manufacturer = entered.Manufacturer, Model = entered.Model, SerialNumber = entered.SerialNumber, Software = entered.Software,
+            Name = entered.Name, Kind = KindChoices.ValueOf(device), Manufacturer = entered.Manufacturer, Model = entered.Model, SerialNumber = entered.SerialNumber, Software = entered.Software,
             LocationId = device.LocationId, ParentId = device.ParentId, Owner = device.Owner, Tags = string.Join(", ", device.Tags),
             PurchasedOn = device.PurchasedOn, WarrantyEndsOn = device.WarrantyEndsOn, Notes = device.Notes,
         };
@@ -60,11 +63,15 @@ public sealed class EditDeviceModel(NexusDbContext db) : PageModel
             ModelState.AddModelError("Input.Name", "Enter a name.");
         if (Input.ParentId is { } parent && RunsOn(parent, device.Id))
             ModelState.AddModelError("Input.ParentId", "That would make the device run on itself.");
-        if (!ModelState.IsValid)
+        var kind = Input.Kind.OrNull() is { } text ? Kinds.Read(text) : new(null, null);
+        if (kind is null)
+            ModelState.AddModelError("Input.Kind", "Choose a kind from the list.");
+        if (!ModelState.IsValid || kind is null)
             return Page();
 
         var before = Id is null ? null : device.Snapshot();
-        (device.Entered.Name, device.Entered.Kind, device.Entered.Manufacturer) = (Input.Name.OrNull(), Input.Kind, Input.Manufacturer.OrNull());
+        device.Choose(kind.Kind, kind.Type);
+        (device.Entered.Name, device.Entered.Manufacturer) = (Input.Name.OrNull(), Input.Manufacturer.OrNull());
         (device.Entered.Model, device.Entered.SerialNumber, device.Entered.Software) = (Input.Model.OrNull(), Input.SerialNumber.OrNull(), Input.Software.OrNull());
         (device.LocationId, device.ParentId, device.Owner, device.Notes) = (Input.LocationId, Input.ParentId, Input.Owner.OrNull(), Input.Notes.OrNull());
         (device.PurchasedOn, device.WarrantyEndsOn, device.Tags) = (Input.PurchasedOn, Input.WarrantyEndsOn, ParseTags(Input.Tags));
@@ -82,6 +89,7 @@ public sealed class EditDeviceModel(NexusDbContext db) : PageModel
 
     private async Task<Device?> LoadAsync(CancellationToken ct)
     {
+        Kinds = new(await db.DeviceTypes.ToListAsync(ct)); // tracked, because a device gets one of them
         Tree = new(await db.Locations.AsNoTracking().ToListAsync(ct));
         Others = [.. (await db.Devices.AsNoTracking().Where(d => d.Id != Id && d.Status != DeviceStatus.Retired).ToListAsync(ct)).OrderBy(d => d.Name, StringComparer.CurrentCultureIgnoreCase)];
         var device = Id is null ? new Device() : await db.Devices.FirstOrDefaultAsync(d => d.Id == Id, ct);

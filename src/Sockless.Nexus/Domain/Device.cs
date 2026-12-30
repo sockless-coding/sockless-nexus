@@ -4,7 +4,7 @@ using Sockless.Nexus.Common;
 
 namespace Sockless.Nexus.Domain;
 
-public enum DeviceKind { Other, Router, Switch, AccessPoint, Server, VirtualMachine, Container, Computer, Phone, Printer, Camera, Storage, Ups, PatchPanel, WallOutlet, PowerStrip, SmartHome, SmartHomeHub }
+public enum DeviceKind { Other, Router, Switch, AccessPoint, Server, VirtualMachine, Container, Computer, Phone, Printer, Camera, Storage, Ups, PatchPanel, WallOutlet, PowerStrip, SmartHome, SmartHomeHub, SmartPlug, Light, Sensor, RemoteControl, Thermostat, Blind, Lock, Speaker, Appliance }
 public enum DeviceStatus { Active, Missing, Retired }
 
 /// <summary>What can be both entered by a person and discovered by a source. Null means "not known".</summary>
@@ -27,6 +27,10 @@ public sealed class Device
 
     /// <summary>Only changed by reconciliation.</summary>
     public DeviceFacts Discovered { get; private set; } = new();
+
+    /// <summary>A kind that people here made up themselves. Entered by a person, and then <see cref="DeviceFacts.Kind"/> isn't. Every query loads it.</summary>
+    public DeviceType? Type { get; private set; }
+    public Guid? TypeId { get; private set; }
 
     public DeviceStatus Status { get; set; }
     public string? Owner { get; set; }
@@ -63,22 +67,28 @@ public sealed class Device
 
     /// <summary>A person entered something about it.</summary>
     public bool IsTouched => Entered is not { Name: null, Kind: null, Manufacturer: null, Model: null, SerialNumber: null, Software: null }
-        || Owner is not null || Notes is not null || Tags.Count > 0 || ParentId is not null || LocationId is not null || PurchasedOn is not null || WarrantyEndsOn is not null || Status == DeviceStatus.Retired;
+        || TypeId is not null || Owner is not null || Notes is not null || Tags.Count > 0 || ParentId is not null || LocationId is not null || PurchasedOn is not null || WarrantyEndsOn is not null || Status == DeviceStatus.Retired;
 
     /// <summary>One that nobody named goes by its address, or a list of them would only say "Unnamed".</summary>
     public string Name => Entered.Name ?? Discovered.Name ?? (Interfaces.Find(i => i.Mac is not null)?.Mac is { } mac ? MacAddress.Format(mac) : "Unnamed");
-    public DeviceKind Kind => Entered.Kind ?? Discovered.Kind ?? DeviceKind.Other;
+    public DeviceKind Kind => Type?.Kind ?? Entered.Kind ?? Discovered.Kind ?? DeviceKind.Other;
+    public string KindName => Type?.Name ?? Kind.Label();
+    public string KindIcon => Type?.Icon ?? Kind.Icon();
+    public bool IsSmartHome => Kind.IsSmartHome();
     public string? Manufacturer => Entered.Manufacturer ?? Discovered.Manufacturer;
     public string? Model => Entered.Model ?? Discovered.Model;
     public string? SerialNumber => Entered.SerialNumber ?? Discovered.SerialNumber;
     public string? Software => Entered.Software ?? Discovered.Software;
+
+    /// <summary>What a person says it is. Neither of them means: whatever the sources say.</summary>
+    public void Choose(DeviceKind? kind, DeviceType? type) => (Entered.Kind, Type, TypeId) = (type is null ? kind : null, type, type?.Id);
 
     /// <summary>What sources say differently from what a person entered. Shown next to it, so that nothing is hidden.</summary>
     public IEnumerable<(string Field, string Value)> Overruled()
     {
         (string, string?, string?)[] all =
         [
-            ("Name", Entered.Name, Discovered.Name), ("Kind", Entered.Kind?.Label(), Discovered.Kind?.Label()), ("Manufacturer", Entered.Manufacturer, Discovered.Manufacturer),
+            ("Name", Entered.Name, Discovered.Name), ("Kind", Type?.Name ?? Entered.Kind?.Label(), Discovered.Kind?.Label()), ("Manufacturer", Entered.Manufacturer, Discovered.Manufacturer),
             ("Model", Entered.Model, Discovered.Model), ("Serial number", Entered.SerialNumber, Discovered.SerialNumber), ("Software", Entered.Software, Discovered.Software),
         ];
         return from field in all where field.Item2 is not null && field.Item3 is not null && field.Item2 != field.Item3 select (field.Item1, field.Item3!);
@@ -86,7 +96,7 @@ public sealed class Device
 
     public object Snapshot() => new
     {
-        Name, Kind = Kind.ToString(), Status = Status.ToString(), Manufacturer, Model, SerialNumber, Software, Owner, PurchasedOn, WarrantyEndsOn, Notes, Tags, ParentId, LocationId,
+        Name, Kind = Type?.Name ?? Kind.ToString(), Status = Status.ToString(), Manufacturer, Model, SerialNumber, Software, Owner, PurchasedOn, WarrantyEndsOn, Notes, Tags, ParentId, LocationId,
     };
 }
 
