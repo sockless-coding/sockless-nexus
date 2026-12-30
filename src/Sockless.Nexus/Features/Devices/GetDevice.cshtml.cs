@@ -23,7 +23,7 @@ public sealed partial class GetDeviceModel(NexusDbContext db, TopologyReader top
     /// <summary>What every source says about it, the most trusted first.</summary>
     public List<(SourceRecord Record, Source Source)> Records { get; private set; } = [];
 
-    public HardwareFact? Hardware => Records.Select(r => r.Record.Facts.Hardware).FirstOrDefault(h => h is not null);
+    public HardwareFact? Hardware => HardwareFact.Combine(Records.Select(r => r.Record.Facts.Hardware).OfType<HardwareFact>());
     public HomeAssistantFact? HomeAssistant => Records.Select(r => r.Record.Facts.HomeAssistant).FirstOrDefault(h => h is not null);
 
     public ZigbeeFact? Zigbee => Records.Select(r => r.Record.Facts.Zigbee).FirstOrDefault(z => z is not null);

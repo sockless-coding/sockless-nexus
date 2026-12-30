@@ -243,22 +243,35 @@
     <section class="card">
         <h2>Hardware</h2>
         <dl>
+            @if (hardware.IsOn is { } isOn) { <dt>Power</dt><dd><span class="badge @(isOn ? "success" : "")">@(isOn ? "On" : "Off")</span></dd> }
             @if (hardware.Processor is not null || hardware.Cores is not null) { <dt>Processor</dt><dd>@hardware.Processor @(hardware.Cores is { } cores ? $"({cores} threads)" : "")</dd> }
             @if (hardware.MemoryBytes is { } memory) { <dt>Memory</dt><dd>@Labels.Size(memory)</dd> }
             @if (hardware.Temperature is { } inside) { <dt>Temperature</dt><dd>@inside °C</dd> }
             @if (hardware.ProcessorTemperature is { } processor) { <dt>Temperature of the processor</dt><dd>@processor °C</dd> }
             @if (hardware.StartedAt is { } started) { <dt>On since</dt><dd class="mono">@Labels.Time(started)</dd> }
+            @if (hardware.Bios is { } bios) { <dt>BIOS</dt><dd class="mono">@bios</dd> }
+            @if (hardware.ManagementFirmware is { } firmware) { <dt>Software of the BMC</dt><dd class="mono">@firmware</dd> }
             @foreach (var part in hardware.Fans.Concat(hardware.PowerSupplies))
             {
                 <dt>@part.Name</dt><dd><partial name="/Features/Devices/_Health.cshtml" model="part.State" />@(part.Rpm is { } rpm ? $" {rpm} rpm" : "")@(part.Temperature is { } degrees ? $" {degrees} °C" : "")</dd>
             }
         </dl>
+        @if (hardware.Sensors.Count > 0)
+        {
+            var wrong = hardware.Sensors.Count(s => s.State?.IsProblem == true);
+            <details open="@(wrong > 0)"><summary>@hardware.Sensors.Count sensors@(wrong > 0 ? $", {wrong} with a problem" : "")</summary>
+                <table>
+                    <thead><tr><th>Sensor</th><th>State</th><th>Value</th></tr></thead>
+                    <tbody>@foreach (var sensor in hardware.Sensors.OrderByDescending(s => s.State?.IsProblem == true)) { <tr><td>@sensor.Name</td><td><partial name="/Features/Devices/_Health.cshtml" model="sensor.State" /></td><td class="nowrap">@(sensor.Temperature is { } degrees ? $"{degrees} °C" : sensor.Volts is { } volts ? FormattableString.Invariant($"{volts:0.##} V") : "")</td></tr> }</tbody>
+                </table>
+            </details>
+        }
         @if (hardware.Disks.Count > 0)
         {
             var (hasHealth, hasSerial) = (hardware.Disks.Exists(d => d.State is not null || d.Temperature is not null), hardware.Disks.Exists(d => d.SerialNumber is not null));
             <table>
                 <thead><tr><th>Disk</th>@if (hasHealth) { <th>Health</th><th>Temperature</th> }<th>Model</th><th>Size</th>@if (hasSerial) { <th>Serial number</th> }</tr></thead>
-                <tbody>@foreach (var disk in hardware.Disks) { <tr><td>@disk.Name@(disk.IsSpare ? ", spare" : "")</td>@if (hasHealth) { <td><partial name="/Features/Devices/_Health.cshtml" model="disk.State" /></td><td class="nowrap">@(disk.Temperature is { } degrees ? $"{degrees} °C" : "")</td> }<td>@disk.Model @(disk.IsSolidState switch { true => "(SSD)", false => "(hard disk)", _ => "" })</td><td class="nowrap">@Labels.Size(disk.SizeBytes, isDisk: true)</td>@if (hasSerial) { <td class="mono">@disk.SerialNumber</td> }</tr> }</tbody>
+                <tbody>@foreach (var disk in hardware.Disks) { <tr><td>@disk.Name@(disk.IsSpare ? ", spare" : "")</td>@if (hasHealth) { <td><partial name="/Features/Devices/_Health.cshtml" model="disk.State" /></td><td class="nowrap">@(disk.Temperature is { } degrees ? $"{degrees} °C" : "")</td> }<td>@disk.Model @(disk.IsSolidState switch { true => "(SSD)", false => "(hard disk)", _ => "" })</td><td class="nowrap">@(disk.SizeBytes > 0 ? Labels.Size(disk.SizeBytes, isDisk: true) : "")</td>@if (hasSerial) { <td class="mono">@disk.SerialNumber</td> }</tr> }</tbody>
             </table>
         }
     </section>

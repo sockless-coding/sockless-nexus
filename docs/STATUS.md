@@ -50,6 +50,7 @@ Last updated: 2026-12-30. Read this first when picking the work up again, and up
 - Phase 22, except reading devices on Wi-Fi: kinds for smart plugs, lights, sensors and more, types of your own, a page for the smart home, and lights and plugs switched through Home Assistant. After release 2026.12.10
 - Added to phase 9 after release 2026.12.11: floor maps with many pins stay readable, with groups, a layer for the smart home, searching, and buttons to switch between map, list and what isn't placed
 - Added to phase 9 as well: rooms drawn on a floor map, which fill in the location of what is placed in them
+- Phase 23, reading only: servers with IPMI over Redfish, with fans, power supplies, sensors, disks and alerts. After release 2026.12.11
 - Phase 13, except for the trial: the first release (2026.12.1), release workflow, backup and restore, README with setup per vendor, and a security review
 
 The security review looked at role checks, secrets, certificates and host keys, commands and scripts, what agents and devices send, uploads, CSV, logs, the containers and known problems in packages. It found one thing: on Windows, any local user could prepare the folder for the agent's credential and read it later. It is in Program Files now.
@@ -66,6 +67,7 @@ The security review looked at role checks, secrets, certificates and host keys, 
 8. Add Zigbee2MQTT and the SLZB coordinator as sources, and merge the two coordinators
 9. Allow changes on the test instance of Home Assistant, choose one lamp, and switch it
 10. The rest of phase 22: reading smart devices on Wi-Fi. Open question 5 in the plan comes first
+11. Add the BMC of a server as a source, and merge it with its Proxmox node. Then decide whether Nexus may turn servers on and off through it
 
 ## Not proven yet
 
@@ -83,6 +85,7 @@ The security review looked at role checks, secrets, certificates and host keys, 
 - Switches over SNMP: only read from net-snmp with made-up tables, not from a real switch
 - QNAP: the inventory works on a real one. Its health was only read from net-snmp with made-up tables, and the tables for RAID groups, pools and volumes come from the MIB alone. Open: which words it uses for their state, and whether it has AES
 - Slow answers over SNMP: after release 2026.12.10, Nexus waits up to 15 seconds for a table instead of 2, and says at which one a device stopped. Only tried with a made-up slow table. Open: whether that is why a real NAS stopped being read after the update to 2026.12.10
+- Servers over Redfish: only read from a fake, written from the schemas of DMTF. Open: which parts a real BMC leaves out without a licence, whether its system id is the same as the one that the agent reads, and how long it takes
 - Home Assistant: only read from a fake, written from its source code. Open: whether a reverse proxy in front of it passes the WebSocket on
 - Kinds of smart devices: only worked out from made-up answers of Zigbee2MQTT and Home Assistant. Look at a few real ones, such as a wall switch and a remote control
 - Switching through Home Assistant: only against a fake. Open: how long real Zigbee and cloud devices take to say that they switched. After 8 seconds without that, Nexus switches them back
@@ -129,6 +132,8 @@ The security review looked at role checks, secrets, certificates and host keys, 
 - `PinnedHttp` also reaches addresses without HTTPS. A collector that allows those has to check `IsEncrypted` before it sends a secret.
 - `ThreadReader` keeps in memory which Matter devices use Thread, because finding out sends each a question over the radio. Never call `matter/node_diagnostics` for every collection.
 - `MeshReader` keeps in memory that it is asking. After a restart of Nexus the page shows what was known before, and somebody can ask again.
+- A `Link` of Redfish comes from the other side, and the password goes wherever it points. Always read it with `RedfishCollector.Link`.
+- `DeviceFact.IsRunning` is for virtual machines, and the overview counts them by it. Whether a server is on is `HardwareFact.IsOn`.
 - A Zigbee device is no `managed` device in `TopologyReader`: without that, each would be a gap in the protected paths and block changes.
 - The text of a configuration may never get into a log, an exception or a page. Only `ConfigLine.Shown` may be shown, never `Raw`.
 - `FakeGate` and `FakePort` have to follow `ListHostsForPrograms` in Gate and `InventoryApi` in Port. Nothing checks that by itself.

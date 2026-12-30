@@ -157,6 +157,32 @@ public sealed record HardwareFact(string? Processor, int? Cores, long? MemoryByt
     public int? Temperature { get; init; }
     public int? ProcessorTemperature { get; init; }
     public DateTimeOffset? StartedAt { get; init; }
+
+    /// <summary>What the BMC of a server measures and checks besides the fans and power supplies: temperatures, voltages, memory.</summary>
+    public List<PartFact> Sensors { get; init; } = [];
+
+    /// <summary>For a server with a BMC, which also answers when the server is off.</summary>
+    public bool? IsOn { get; init; }
+    public string? Bios { get; init; }
+    public string? ManagementFirmware { get; init; }
+
+    /// <summary>Everything that several sources say about the same machine. The first one that knows something wins.</summary>
+    public static HardwareFact? Combine(IEnumerable<HardwareFact> all)
+    {
+        var known = all.ToList();
+        if (known.Count < 2)
+            return known.FirstOrDefault();
+        T? First<T>(Func<HardwareFact, T?> pick) => known.Select(pick).FirstOrDefault(v => v is not null);
+        List<T> FirstList<T>(Func<HardwareFact, List<T>> pick) => known.Select(pick).FirstOrDefault(l => l.Count > 0) ?? [];
+        // One disk has one serial number, whoever says it. Without one, nobody can tell.
+        var disks = known.SelectMany((h, from) => h.Disks.Select((d, at) => (Key: d.SerialNumber?.ToUpperInvariant() ?? $"{from}/{at}", Disk: d))).GroupBy(d => d.Key, d => d.Disk)
+            .Select(g => g.First() with { State = g.Select(d => d.State).FirstOrDefault(s => s is not null), Temperature = g.Select(d => d.Temperature).FirstOrDefault(t => t is not null) });
+        return new(First(h => h.Processor), First(h => h.Cores), First(h => h.MemoryBytes), [.. disks])
+        {
+            Storage = FirstList(h => h.Storage), Fans = FirstList(h => h.Fans), PowerSupplies = FirstList(h => h.PowerSupplies), Sensors = FirstList(h => h.Sensors), Temperature = First(h => h.Temperature),
+            ProcessorTemperature = First(h => h.ProcessorTemperature), StartedAt = First(h => h.StartedAt), IsOn = First(h => h.IsOn), Bios = First(h => h.Bios), ManagementFirmware = First(h => h.ManagementFirmware),
+        };
+    }
 }
 
 public sealed record DiskFact(string Name, string? Model, string? SerialNumber, long SizeBytes, bool? IsSolidState)
@@ -195,11 +221,16 @@ public sealed record StorageFact(string Name, string? Detail, StateFact? State)
     public int? UsedPercent => SizeBytes is > 0 and var size && FreeBytes is >= 0 and var free && free <= size ? (int)((size - free) * 100m / size) : null;
 }
 
-/// <summary>A fan or a power supply.</summary>
-public sealed record PartFact(string Name, StateFact? State, int? Rpm, int? Temperature);
+/// <summary>A fan, a power supply or a sensor.</summary>
+public sealed record PartFact(string Name, StateFact? State, int? Rpm, int? Temperature)
+{
+    public decimal? Volts { get; init; }
+}
 
 public sealed record InterfaceFact(string? Name)
 {
+    /// <summary>What to call it when no source has a name for it.</summary>
+    public string? SpareName { get; init; }
     public PhysicalAddress? Mac { get; init; }
 
     /// <summary>The source gives out this MAC itself, so it is a real identity even when it looks made up.</summary>

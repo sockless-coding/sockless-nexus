@@ -26,6 +26,9 @@ public sealed class FindProblems(NexusDbContext db)
     /// <summary>A lamp that somebody switched off at the wall is often back soon.</summary>
     public static readonly TimeSpan ZigbeePatience = TimeSpan.FromMinutes(30);
 
+    /// <summary>Long enough to read the server a second time.</summary>
+    public static readonly TimeSpan SensorPatience = TimeSpan.FromMinutes(20);
+
     private static readonly TimeSpan ChangeShown = TimeSpan.FromDays(7), Fresh = TimeSpan.FromMinutes(30), GoingOff = TimeSpan.FromMinutes(3);
 
     public async Task<List<Problem>> LookAsync(DateTimeOffset now, CancellationToken ct)
@@ -57,7 +60,7 @@ public sealed class FindProblems(NexusDbContext db)
         // It isn't found any more after an upgrade, or when its makers moved the date.
         AlertKind.EndOfSupport => await db.Machines.AnyAsync(m => m.SourceId == alert.SubjectId, ct),
         // Only when that very part is fine again. One that was taken out is not solved, and neither is one that nobody asks about any more.
-        AlertKind.Storage => (await HardwareAsync(ct)).SelectMany(h => Parts(h.Device, h.Hardware, _ => false)).Any(p => p.Key == alert.Key && p.IsGood),
+        AlertKind.Storage => (await HardwareAsync(ct)).SelectMany(h => Parts(h.Device, h.Hardware, h.What, _ => false)).Any(p => p.Key == alert.Key && p.IsGood),
         // Only when Home Assistant still answers for itself, and knows about every update.
         AlertKind.HomeAssistant => (await HomeAssistantsAsync(ct)).Exists(x => alert.Key.StartsWith(Alert.KeyFor(alert.Kind, $"{x.Record}/"), StringComparison.Ordinal)),
         AlertKind.HomeAssistantUpdate => (await HomeAssistantsAsync(ct)).Exists(x => alert.Key == Alert.KeyFor(alert.Kind, x.Record) && x.Facts.Updates.TrueForAll(u => u.IsWaiting is not null)),
@@ -116,26 +119,27 @@ public sealed class FindProblems(NexusDbContext db)
         return found;
     }
 
-    private async Task<List<(Device Device, HardwareFact Hardware)>> HardwareAsync(CancellationToken ct) =>
-        [.. (await db.Records.AsNoTracking().Where(r => r.MissingSince == null && db.Sources.Any(s => s.Id == r.SourceId && s.Enabled && s.Kind == SourceKind.Qnap))
+    private async Task<List<(Device Device, HardwareFact Hardware, string What)>> HardwareAsync(CancellationToken ct) =>
+        [.. (await db.Records.AsNoTracking().Where(r => r.MissingSince == null && db.Sources.Any(s => s.Id == r.SourceId && s.Enabled && (s.Kind == SourceKind.Qnap || s.Kind == SourceKind.Redfish)))
             .Join(db.Devices.AsNoTracking().Where(d => d.Status != DeviceStatus.Retired), r => r.DeviceId, d => d.Id, (r, d) => new { Record = r, Device = d }).ToListAsync(ct))
-            .Where(x => x.Record.Facts.Hardware is not null).Select(x => (x.Device, x.Record.Facts.Hardware!))];
+            .Where(x => x.Record.Facts.Hardware is not null).Select(x => (x.Device, x.Record.Facts.Hardware!, x.Device.Kind == DeviceKind.Storage ? "NAS" : "server"))];
 
     private async Task<List<Problem>> StorageAsync(CancellationToken ct)
     {
         var known = await db.Alerts.Where(a => a.Kind == AlertKind.Storage).Select(a => a.Key).ToListAsync(ct);
-        return [.. (await HardwareAsync(ct)).SelectMany(h => Parts(h.Device, h.Hardware, known.Contains)).Select(p => p.Problem).OfType<Problem>().DistinctBy(p => p.Key)];
+        return [.. (await HardwareAsync(ct)).SelectMany(h => Parts(h.Device, h.Hardware, h.What, known.Contains)).Select(p => p.Problem).OfType<Problem>().DistinctBy(p => p.Key)];
     }
 
-    /// <summary>Everything in a NAS that can break or fill up.</summary>
+    /// <summary>Everything in a NAS or server that can break or fill up.</summary>
+    /// <param name="what">The word for it, such as "NAS".</param>
     /// <param name="isKnown">Whether there is an alert with this key already.</param>
-    private static IEnumerable<(string Key, bool IsGood, Problem? Problem)> Parts(Device device, HardwareFact hardware, Func<string, bool> isKnown)
+    private static IEnumerable<(string Key, bool IsGood, Problem? Problem)> Parts(Device device, HardwareFact hardware, string what, Func<string, bool> isKnown)
     {
         foreach (var disk in hardware.Disks)
             yield return State(disk.Name, disk.State, $"{(disk.Model is null ? "" : Name(disk.Model) + ". ")}Check your backup, and replace the disk if it goes on.");
         foreach (var part in hardware.Storage)
         {
-            yield return State(part.Name, part.State, $"{(part.Detail is null ? "" : Name(part.Detail) + ". ")}Look at the NAS itself for the reason.");
+            yield return State(part.Name, part.State, $"{(part.Detail is null ? "" : Name(part.Detail) + ". ")}Look at the {what} itself for the reason.");
             if (part is not { IsVolume: true, UsedPercent: { } used })
                 continue;
             var subject = $"{device.Id}/{part.Name}/full";
@@ -144,15 +148,20 @@ public sealed class FindProblems(NexusDbContext db)
             yield return Of(subject, !isFull, $"{part.Name} of {Name(device.Name)} is nearly full", $"{(part.Detail is null ? "" : Name(part.Detail) + ". ")}{used}% is used, and {Labels.Size(part.FreeBytes!.Value, isDisk: true)} is free.");
         }
         foreach (var part in hardware.Fans.Concat(hardware.PowerSupplies))
-            yield return State(part.Name, part.State, "Look at the NAS itself.");
+            yield return State(part.Name, part.State, $"Look at the {what} itself.");
+        // A sensor doesn't fail: what it measures is wrong. A warning can come and go with the load.
+        foreach (var sensor in hardware.Sensors)
+            yield return Of($"{device.Id}/sensor/{sensor.Name}", sensor.State?.Health == Health.Good, $"{Name(sensor.Name)} of {Name(device.Name)} is {(sensor.State?.Health == Health.Failed ? "critical" : "outside its normal range")}",
+                $"The {what} says: {Name(sensor.State?.Text ?? "")}{(sensor.Temperature is { } degrees ? $", at {degrees} °C" : sensor.Volts is { } volts ? string.Create(CultureInfo.InvariantCulture, $", at {volts:0.##} V") : "")}. Look at the {what} itself.",
+                sensor.State?.IsProblem == true, sensor.State?.Health == Health.Failed ? 1 : 0, sensor.State?.Health == Health.Failed ? default : SensorPatience);
 
         (string, bool, Problem?) State(string part, StateFact? state, string advice) =>
             Of($"{device.Id}/{part}", state is { Health: Health.Good or Health.Busy }, $"{part} of {Name(device.Name)} {(state?.Health == Health.Failed ? "has failed or is failing" : "needs attention")}",
-                $"The NAS says: {Name(state?.Text ?? "")}. {advice}", state?.IsProblem == true, state?.Health == Health.Failed ? 1 : 0);
+                $"The {what} says: {Name(state?.Text ?? "")}. {advice}", state?.IsProblem == true, state?.Health == Health.Failed ? 1 : 0);
 
-        (string, bool, Problem?) Of(string subject, bool isGood, string title, string message, bool? isProblem = null, int stage = 0)
+        (string, bool, Problem?) Of(string subject, bool isGood, string title, string message, bool? isProblem = null, int stage = 0, TimeSpan patience = default)
         {
-            var problem = new Problem(AlertKind.Storage, subject, device.Id, title, message, Stage: stage);
+            var problem = new Problem(AlertKind.Storage, subject, device.Id, title, message, patience, stage);
             return (problem.Key, isGood, isProblem ?? !isGood ? problem : null);
         }
     }
