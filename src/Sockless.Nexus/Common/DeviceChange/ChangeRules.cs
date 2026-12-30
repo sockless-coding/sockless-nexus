@@ -32,6 +32,7 @@ public static class ChangeRules
         SetVlan change => CheckVlan(change, device, paths, isUndo),
         SetReservation change => CheckReservation(change, device, paths),
         SwitchPower => [], // see CheckSwitch
+        SetMachinePower change => CheckMachine(change, device, source, last, all, paths, now),
     };
 
     private static List<string> CheckPort(PortChange change, Device device, Source source, CollectionRun? last, TopologyReader.Result all, ProtectedPaths paths, DateTimeOffset now)
@@ -80,12 +81,22 @@ public static class ChangeRules
         return CheckStop(device, all, paths);
     }
 
+    private static List<string> CheckMachine(SetMachinePower change, Device device, Source source, CollectionRun? last, TopologyReader.Result all, ProtectedPaths paths, DateTimeOffset now)
+    {
+        if (change.To == MachinePower.On)
+            return [$"{device.Name}, and whatever starts with it."];
+        CheckAge(source, last, now);
+        return CheckStop(device, all, paths);
+    }
+
     /// <summary>A machine that goes off, or restarts, takes with it what runs in it.</summary>
     /// <exception cref="ChangeRefusedException">Nexus or an Admin needs it.</exception>
     public static List<string> CheckStop(Device device, TopologyReader.Result all, ProtectedPaths paths)
     {
         foreach (var (id, reason) in paths.Devices)
         {
+            if (paths.AnswerWhenOff.Contains(id))
+                continue;
             // Also when it is a container inside of this machine.
             var at = all.Devices.GetValueOrDefault(id);
             for (var i = 0; i < 10 && at is not null && at.Id != device.Id; i++)
@@ -177,6 +188,9 @@ public static class ChangeRules
         SetGuestName { Name: { } name } => $"Rename {device.Name} to {name}",
         SetGuestName => $"Remove the name of {device.Name}",
         SetGuestTags => $"Change the tags of {device.Name}",
+        SetMachinePower { To: MachinePower.On } => $"Turn on {device.Name}",
+        SetMachinePower { To: MachinePower.Off } => $"Cut the power of {device.Name}",
+        SetMachinePower => $"Reset {device.Name}",
         SwitchPower change => $"Turn {(change.On ? "on" : "off")} {device.Name}{(change.Part is null ? "" : $", {change.Part}")}",
     };
 }

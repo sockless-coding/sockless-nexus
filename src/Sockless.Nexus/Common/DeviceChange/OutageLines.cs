@@ -12,6 +12,8 @@ public static class OutageLines
         return request switch
         {
             SetGuestPower { Running: false } => Stop(device, read, isShort: false),
+            SetMachinePower { To: MachinePower.Off } => Stop(device, read, isShort: false),
+            SetMachinePower { To: MachinePower.Reset } => Stop(device, read, isShort: true),
             RestartAccessPoint => Stop(device, read, isShort: true),
             SetPortEnabled { Enabled: false } change => Port(change.Port, isShort: false),
             PowerCyclePort change => Port(change.Port, isShort: true),

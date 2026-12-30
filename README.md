@@ -139,6 +139,26 @@ Nexus only reads: it can't turn the server on or off this way. Some makers ask f
 
 **Whoever controls a BMC controls the server.** Keep it in a network that only you and Nexus reach, and install its updates.
 
+### Computer with Intel AMT (vPro)
+
+Many business computers with an Intel processor have AMT, which also answers when the computer is off. Nexus shows whether the computer is on, its model, serial number, BIOS and memory. An Admin can turn it on or off, or reset it.
+
+1. Set AMT up in the firmware menu of the computer (MEBx). Its own page then answers on port 16993 with HTTPS, or on port 16992 without.
+2. On that page, add a user for Nexus under **User Accounts**, with the right to see hardware information. Use a password that you use nowhere else.
+3. Add the source with the address of the computer. Nexus uses HTTPS and port 16993.
+4. **Only when it has no HTTPS:** put `http://` in front of the address and tick **Allow HTTP, without encryption**. Nexus sends nothing to an address without HTTPS before you do.
+5. Does the computer run Proxmox without an agent of Nexus? Then **Merge** the two, as with Redfish.
+
+**Without HTTPS**, the password itself is not sent, but whoever can record the traffic can try to guess it, see what Nexus reads, and change what it asks for. Only do this in a management network that nobody else reaches.
+
+To turn it on or off from Nexus:
+
+1. Give the user of Nexus the right to remote control as well, and choose **Allow changes** on the source. AMT has to be version 12 or newer.
+2. Under **Topology > Protected paths**, enter where Nexus runs. Until then, Nexus can turn the computer on, but not off.
+3. On the page of the device, choose **Power**. The preview shows what stops with it.
+
+**Turning off and resetting are immediate**, as when you hold the power button. Virtual machines on it are not shut down first. Nexus refuses both when it needs the computer itself, for example because it runs there, or because the computer is a Proxmox node that Nexus also reads. It never refuses to turn the computer on for that reason.
+
 ### Home Assistant
 
 Nexus shows how Home Assistant itself is doing: its version, updates that are waiting, the problems under **Repairs**, and the last automatic backup. Of what Home Assistant controls, it only lists the Matter devices that use Thread.

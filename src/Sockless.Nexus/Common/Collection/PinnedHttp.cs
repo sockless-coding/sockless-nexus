@@ -17,7 +17,8 @@ public sealed class PinnedHttp : IDisposable
     private string? _refused;
     private readonly string? _pin;
 
-    public PinnedHttp(string address, string? pin)
+    /// <param name="digest">For a device that asks for a digest of the password. It is never sent in another way.</param>
+    public PinnedHttp(string address, string? pin, NetworkCredential? digest = null)
     {
         _pin = pin;
         var handler = new SocketsHttpHandler
@@ -35,6 +36,8 @@ public sealed class PinnedHttp : IDisposable
                 },
             },
         };
+        if (digest is not null)
+            handler.Credentials = new CredentialCache { { new Uri(address), "Digest", digest } };
         _client = new(handler) { BaseAddress = new(address), Timeout = TimeSpan.FromSeconds(30), MaxResponseContentBufferSize = 32 * 1024 * 1024 };
     }
 
@@ -52,11 +55,24 @@ public sealed class PinnedHttp : IDisposable
     {
         try
         {
+            var body = await SendForBytesAsync(request, ct);
+            return body.Length == 0 ? default : JsonSerializer.Deserialize<JsonElement>(body);
+        }
+        catch (JsonException e)
+        {
+            throw new SourceException("The answer is not JSON. Is this the right address?", e);
+        }
+    }
+
+    /// <summary>For an answer that is not JSON.</summary>
+    public async Task<byte[]> SendForBytesAsync(HttpRequestMessage request, CancellationToken ct)
+    {
+        try
+        {
             using var response = await _client.SendAsync(request, ct);
             if (!response.IsSuccessStatusCode)
                 throw new HttpStatusException(response.StatusCode, request.RequestUri!.ToString());
-            var body = await response.Content.ReadAsByteArrayAsync(ct);
-            return body.Length == 0 ? default : JsonSerializer.Deserialize<JsonElement>(body);
+            return await response.Content.ReadAsByteArrayAsync(ct);
         }
         catch (HttpRequestException e)
         {
@@ -67,10 +83,6 @@ public sealed class PinnedHttp : IDisposable
         catch (OperationCanceledException e) when (!ct.IsCancellationRequested)
         {
             throw new SourceException("It did not answer in time.", e);
-        }
-        catch (JsonException e)
-        {
-            throw new SourceException("The answer is not JSON. Is this the right address?", e);
         }
     }
 
@@ -113,14 +125,14 @@ public sealed class PinnedHttp : IDisposable
     }
 
     /// <summary>For the kinds that often have no HTTPS. Without a scheme it is HTTP. A path counts too, for one behind a reverse proxy.</summary>
-    public static string? ParseAnyAddress(string text, int defaultPort)
+    public static string? ParseAnyAddress(string text, int defaultPort, int defaultEncryptedPort = 443)
     {
         text = text.Trim();
         if (!text.Contains("://"))
             text = "http://" + text;
         if (!Uri.TryCreate(text, UriKind.Absolute, out var uri) || uri.Scheme is not ("http" or "https") || uri.Host == "" || uri.UserInfo != "")
             return null;
-        return $"{uri.Scheme}://{uri.Host}:{(HasPort(uri) ? uri.Port : uri.Scheme == "https" ? 443 : defaultPort)}{uri.AbsolutePath.TrimEnd('/')}/";
+        return $"{uri.Scheme}://{uri.Host}:{(HasPort(uri) ? uri.Port : uri.Scheme == "https" ? defaultEncryptedPort : defaultPort)}{uri.AbsolutePath.TrimEnd('/')}/";
     }
 
     public static bool IsEncrypted(string address) => address.StartsWith("https://", StringComparison.Ordinal);

@@ -17,6 +17,12 @@ public sealed class ProtectedPaths
     public Dictionary<Guid, string> Devices { get; } = [];
     public bool KnowsNexus { get; }
 
+    /// <summary>
+    /// Those of <see cref="Devices"/> that Nexus only reaches through something that keeps answering when they are off. Their address has
+    /// to stay, but turning them off cuts nothing off.
+    /// </summary>
+    public HashSet<Guid> AnswerWhenOff { get; } = [];
+
     /// <summary>What lies between: "on the way from Nexus to the switch". Not the two ends themselves.</summary>
     public Dictionary<Guid, string> Between { get; } = [];
 
@@ -33,7 +39,8 @@ public sealed class ProtectedPaths
     public List<string> Gaps { get; } = [];
 
     /// <param name="managed">Devices that Nexus signs in to, or that are managed through one it signs in to.</param>
-    public ProtectedPaths(Topology topology, IReadOnlyCollection<Device> devices, IReadOnlyCollection<Network> networks, IReadOnlyCollection<Protection> protections, IReadOnlyCollection<Guid> managed)
+    /// <param name="answerWhenOff">Those among them that are only managed through a BMC or Intel AMT.</param>
+    public ProtectedPaths(Topology topology, IReadOnlyCollection<Device> devices, IReadOnlyCollection<Network> networks, IReadOnlyCollection<Protection> protections, IReadOnlyCollection<Guid> managed, IReadOnlySet<Guid>? answerWhenOff = null)
     {
         var byId = devices.ToDictionary(d => d.Id);
         var starts = protections.Where(p => p.InterfaceId is null && byId.ContainsKey(p.DeviceId)).ToList();
@@ -41,7 +48,8 @@ public sealed class ProtectedPaths
         foreach (var start in starts.OrderBy(p => !p.IsNexus))
             Devices.TryAdd(start.DeviceId, start.IsNexus ? "Nexus runs there." : "an Admin uses it.");
         foreach (var id in managed)
-            Devices.TryAdd(id, "Nexus reaches it, or what it manages, by its address.");
+            if (Devices.TryAdd(id, "Nexus reaches it, or what it manages, by its address.") && answerWhenOff?.Contains(id) == true)
+                AnswerWhenOff.Add(id);
         if (!KnowsNexus)
             Gaps.Add("It is not known where Nexus runs.");
 

@@ -9,6 +9,7 @@
         @if (device.Status != DeviceStatus.Retired) { <a class="btn" href="/devices/@device.Id/outage">What stops without it</a> }
         @if (Model.CanChangeGuest) { <a class="btn" href="/devices/@device.Id/machine">Change machine</a> }
         @if (Model.CanRestart) { <a class="btn" href="/devices/@device.Id/restart">Restart</a> }
+        @if (Model.CanSwitchMachine) { <a class="btn" href="/devices/@device.Id/power">Power</a> }
         @if (Model.CanWake) { <a class="btn" href="/devices/@device.Id/wake">Wake</a> }
         @if (Model.CanShutDown) { <a class="btn" href="/devices/@device.Id/shut-down">Shut down</a> }
         @if (canEdit && device.NewSince is not null) { <form method="post" asp-page-handler="Known"><button class="btn" type="submit">I know this device</button></form> }
@@ -250,7 +251,7 @@
             @if (hardware.ProcessorTemperature is { } processor) { <dt>Temperature of the processor</dt><dd>@processor °C</dd> }
             @if (hardware.StartedAt is { } started) { <dt>On since</dt><dd class="mono">@Labels.Time(started)</dd> }
             @if (hardware.Bios is { } bios) { <dt>BIOS</dt><dd class="mono">@bios</dd> }
-            @if (hardware.ManagementFirmware is { } firmware) { <dt>Software of the BMC</dt><dd class="mono">@firmware</dd> }
+            @if (hardware.ManagementFirmware is { } firmware) { <dt>Remote management</dt><dd class="mono">@firmware</dd> }
             @foreach (var part in hardware.Fans.Concat(hardware.PowerSupplies))
             {
                 <dt>@part.Name</dt><dd><partial name="/Features/Devices/_Health.cshtml" model="part.State" />@(part.Rpm is { } rpm ? $" {rpm} rpm" : "")@(part.Temperature is { } degrees ? $" {degrees} °C" : "")</dd>
