@@ -45,6 +45,7 @@ Last updated: 2026-12-30. Read this first when picking the work up again, and up
 - Phase 21: Zigbee devices from Zigbee2MQTT and the radios of SLZB coordinators, with a page of their own and alerts, a button to ask which router each device goes through, and the Matter devices that use Thread, from Home Assistant. After release 2026.12.9
 - Release 2026.12.7, with phase 17. Release 2026.12.8, with live software updates, newer releases of systems and the exposures as a map
 - Release 2026.12.9, with phase 18, machines that come and go, the copy buttons and the inventory of phase 19
+- Release 2026.12.10, with the health of a NAS (phase 19), Home Assistant (phase 20), and Zigbee and Thread (phase 21)
 - Phase 13, except for the trial: the first release (2026.12.1), release workflow, backup and restore, README with setup per vendor, and a security review
 
 The security review looked at role checks, secrets, certificates and host keys, commands and scripts, what agents and devices send, uploads, CSV, logs, the containers and known problems in packages. It found one thing: on Windows, any local user could prepare the folder for the agent's credential and read it later. It is in Program Files now.
