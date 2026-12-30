@@ -1,0 +1,9 @@
+# A made-up QNAP NAS with an expansion unit, for the source "QNAP NAS". It shares the script of the made-up UniFi switch.
+FROM alpine:3
+RUN apk add --no-cache net-snmp python3
+COPY qnap.conf /etc/snmp/snmpd.conf
+COPY tables.py /srv/
+COPY qnap.txt /srv/answers.txt
+EXPOSE 161/udp
+# Without its own tables, which would describe the container.
+CMD ["snmpd", "-I", "-system_mib,ifTable,ifXTable,ip,ipAddressTable,ipAddressPrefixTable", "-f", "-Lo", "-C", "-c", "/etc/snmp/snmpd.conf", "udp:161"]

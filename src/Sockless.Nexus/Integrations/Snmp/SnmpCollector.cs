@@ -1,6 +1,5 @@
 using System.Net;
 using System.Net.NetworkInformation;
-using System.Net.Sockets;
 using Lextm.SharpSnmpLib;
 using Sockless.Nexus.Common.Collection;
 using Sockless.Nexus.Domain;
@@ -35,17 +34,11 @@ public sealed class SnmpCollector : ICollector
         new(Sha256, "Sign with SHA-256", "Choose this when the switch is set to SHA-256. Otherwise Nexus uses SHA-1, which every switch with SNMPv3 knows.", IsFlag: true),
     ];
 
-    public string? ParseAddress(string text)
-    {
-        text = text.Trim();
-        if (!text.Contains("://"))
-            text = "snmp://" + text;
-        return Uri.TryCreate(text, UriKind.Absolute, out var uri) && uri is { Scheme: "snmp", UserInfo: "" } && uri.Host != "" ? $"snmp://{uri.Host}:{(uri.Port > 0 ? uri.Port : 161)}/" : null;
-    }
+    public string? ParseAddress(string text) => SnmpAddress.Parse(text);
 
     public async Task<Snapshot> CollectAsync(SourceConnection connection, CancellationToken ct)
     {
-        var snmp = await SnmpSession.OpenAsync(await ResolveAsync(new(connection.Address), ct), new(connection["user"], connection["password"], connection[Encryption], connection[Sha256] == "true"), ct);
+        var snmp = await SnmpSession.OpenAsync(await SnmpAddress.ResolveAsync(connection.Address, ct), new(connection["user"], connection["password"], connection[Encryption], connection[Sha256] == "true"), ct);
 
         async Task<Dictionary<int, ISnmpData>> ColumnAsync(string column) => (await snmp.ReadAsync(column, ct)).Where(x => x.Row.Length == 1).ToDictionary(x => (int)x.Row[0], x => x.Value);
         async Task<string?> OneAsync(string column) => SwitchTables.Named((await snmp.ReadAsync(column, ct)).FirstOrDefault().Value, false);
@@ -118,21 +111,7 @@ public sealed class SnmpCollector : ICollector
         }
     }
 
-    private static bool? OnOrOff(ISnmpData? value) => SwitchTables.Number(value) switch { 1 => true, 2 => false, _ => null };
+    internal static bool? OnOrOff(ISnmpData? value) => SwitchTables.Number(value) switch { 1 => true, 2 => false, _ => null };
 
-    private static PhysicalAddress? Mac(ISnmpData? value) => value is OctetString text && text.GetRaw() is { Length: 6 } bytes ? new(bytes) : null;
-
-    private static async Task<IPEndPoint> ResolveAsync(Uri address, CancellationToken ct)
-    {
-        try
-        {
-            if (await Dns.GetHostAddressesAsync(address.IdnHost, ct) is [var first, ..])
-                return new(first, address.Port);
-        }
-        catch (SocketException e)
-        {
-            throw new SourceException($"Its name can't be resolved: {e.Message}", e);
-        }
-        throw new SourceException("Its name has no address.");
-    }
+    internal static PhysicalAddress? Mac(ISnmpData? value) => value is OctetString text && text.GetRaw() is { Length: 6 } bytes ? new(bytes) : null;
 }

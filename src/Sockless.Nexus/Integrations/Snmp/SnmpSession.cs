@@ -11,7 +11,8 @@ public sealed class SnmpSilentException() : SourceException("It doesn't answer o
 
 /// <param name="Password">Signs the messages. It is never sent.</param>
 /// <param name="EncryptionPassword">Encrypts them. Many devices use the same one for both.</param>
-public sealed record SnmpLogin(string User, string Password, string EncryptionPassword, bool UsesSha256 = false);
+/// <param name="UsesDes">DES can be broken today. Only for a device that has nothing better, and after an Admin allowed it.</param>
+public sealed record SnmpLogin(string User, string Password, string EncryptionPassword, bool UsesSha256 = false, bool UsesDes = false);
 
 /// <summary>
 /// Reads tables over SNMPv3, with signed and encrypted messages. Older versions send their password in the clear, so they are not
@@ -31,7 +32,8 @@ public sealed class SnmpSession
         (_switch, _user) = (address, new(login.User));
 #pragma warning disable CS0618 // Many switches offer nothing newer than SHA-1 and AES-128.
         IAuthenticationProvider signing = login.UsesSha256 ? new SHA256AuthenticationProvider(new OctetString(login.Password)) : new SHA1AuthenticationProvider(new OctetString(login.Password));
-        _privacy = new AESPrivacyProvider(new OctetString(login.EncryptionPassword), signing);
+        var encryption = new OctetString(login.EncryptionPassword);
+        _privacy = login.UsesDes ? new DESPrivacyProvider(encryption, signing) : new AESPrivacyProvider(encryption, signing);
 #pragma warning restore CS0618
     }
 
