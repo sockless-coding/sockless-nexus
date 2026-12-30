@@ -95,8 +95,10 @@ public sealed class ListZigbeeModel(NexusDbContext db, MeshReader reader) : Page
                    select new HubRow(device, record.Facts.Radios)];
         if (View == ZigbeeView.Mesh)
         {
+            // First who is being asked, then the answers. The other way round, one that comes in between would be missed, and the page wouldn't look again.
+            var running = Networks.ToDictionary(n => n.Source.Id, n => reader.RunningSince(n.Source.Id));
             var known = await db.ZigbeeMeshes.AsNoTracking().ToDictionaryAsync(m => m.SourceId, ct);
-            Meshes = [.. Networks.Select(n => Mesh(n.Source, known.GetValueOrDefault(n.Source.Id), records.Where(r => r.SourceId == n.Source.Id).ToDictionary(r => r.Key), DeviceOf))];
+            Meshes = [.. Networks.Select(n => Mesh(n.Source, running[n.Source.Id], known.GetValueOrDefault(n.Source.Id), records.Where(r => r.SourceId == n.Source.Id).ToDictionary(r => r.Key), DeviceOf))];
         }
         if (!Enum.IsDefined(View) || (View is ZigbeeView.Networks or ZigbeeView.Mesh && Networks.Count == 0) || (View == ZigbeeView.Thread && Threads.Count == 0) || (View == ZigbeeView.Radios && Hubs.Count == 0))
             View = ZigbeeView.Devices;
@@ -119,7 +121,7 @@ public sealed class ListZigbeeModel(NexusDbContext db, MeshReader reader) : Page
         return Redirect("/zigbee?view=mesh");
     }
 
-    private MeshRow Mesh(Source source, ZigbeeMesh? mesh, Dictionary<string, SourceRecord> records, Func<SourceRecord, Device?> deviceOf)
+    private MeshRow Mesh(Source source, DateTimeOffset? since, ZigbeeMesh? mesh, Dictionary<string, SourceRecord> records, Func<SourceRecord, Device?> deviceOf)
     {
         var facts = mesh?.Facts ?? new([], [], []);
         MeshEnd End(string address) => records.TryGetValue(address, out var record) && deviceOf(record) is { } device ? new(device.Name, device.Id) : new(address, null);
@@ -130,7 +132,7 @@ public sealed class ListZigbeeModel(NexusDbContext db, MeshReader reader) : Page
         var through = ways.Where(w => w.Way is not null).ToLookup(w => w.Way!.Router, w => w.Way!);
         List<(MeshEnd End, int Signal)> Named(IEnumerable<ZigbeeLinkFact> links) => [.. links.Select(l => (End(l.Device), l.Signal))];
         var hubs = facts.Routers.Select(r => new MeshHub(End(r), IsCoordinator(r), facts.Silent.Contains(r), [.. Named(through[r]).OrderBy(d => Labels.SortKey(d.End.Name), StringComparer.CurrentCulture)], Named(facts.HeardBy(r))));
-        return new(source, reader.RunningSince(source.Id), mesh?.ReadAt, mesh?.Problem, mesh?.TriedAt, [.. hubs.OrderBy(h => !h.IsCoordinator).ThenBy(h => Labels.SortKey(h.Router.Name), StringComparer.CurrentCulture)],
+        return new(source, since, mesh?.ReadAt, mesh?.Problem, mesh?.TriedAt, [.. hubs.OrderBy(h => !h.IsCoordinator).ThenBy(h => Labels.SortKey(h.Router.Name), StringComparer.CurrentCulture)],
             [.. ways.Where(w => w.Way is null).Select(w => End(w.Address)).OrderBy(e => Labels.SortKey(e.Name), StringComparer.CurrentCulture)]);
     }
 
