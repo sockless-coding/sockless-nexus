@@ -332,6 +332,63 @@ public sealed class ExposureTests(PostgresFixture postgres) : IAsyncDisposable
     }
 
     [Fact]
+    public async Task A_container_on_the_lan_stays_one_device_when_it_gets_another_mac_address()
+    {
+        var web = await DeviceAsync("web", "192.0.2.20");
+        var (port, firewall) = (await SourceAsync(SourceKind.Port), await SourceAsync(SourceKind.PfSense));
+        var at = DateTimeOffset.UtcNow;
+        Task<Device> ContainerAsync() => QueryAsync(db => db.Devices.Include(d => d.Interfaces).ThenInclude(i => i.Addresses).SingleAsync(d => d.Id != web.Id, Ct));
+        Task ArpAsync(params string[] macs) // as pfSense tells it: only a MAC address with an address
+        {
+            var seen = new Snapshot();
+            seen.Devices.AddRange(macs.Select(m => new DeviceFact("mac/" + m) { Interfaces = [new((string?)null) { Mac = MacAddress.Parse(m), Addresses = [new(IPAddress.Parse("192.0.2.4"), LastSeenAt: at)] }] }));
+            return StoreAsync(firewall, seen);
+        }
+        void Runs(string? mac, string name = "dns") => _port.Endpoints[1] = FakePort.Endpoint(2, "docker-web", "192.0.2.20", FakePort.OnLan(name, mac, mac is null ? null : "192.0.2.4"), FakePort.OnLan("same-mac-as-host", "02:00:00:00:00:77", "192.0.2.5", "ipvlan"));
+
+        // The firewall saw it first, as something with a made-up address.
+        await ArpAsync("02:00:00:00:00:01");
+        Assert.True((await ContainerAsync()).IsTransient);
+        Runs("02:00:00:00:00:01");
+        var snapshot = await ReadAsync(port, _port);
+        Assert.Equal(("4 containers on 2 hosts", 4), (snapshot.Summary, snapshot.Count));
+        var dns = await ContainerAsync();
+        Assert.Equal(("dns", DeviceKind.Container, false, true, null), (dns.Name, dns.Kind, dns.IsTransient, dns.IsRunning, dns.HostId));
+
+        // Made again. The firewall notices first again, and then Port tells whose address that is.
+        await QueryAsync(db => db.ContainerHosts.Where(h => h.Key == "2").ExecuteUpdateAsync(h => h.SetProperty(x => x.DeviceId, web.Id), Ct));
+        await ArpAsync("02:00:00:00:00:01", "02:00:00:00:00:02");
+        Assert.Equal(3, await QueryAsync(db => db.Devices.CountAsync(Ct)));
+        Runs("02:00:00:00:00:02");
+        await ReadAsync(port, _port);
+        var again = await ContainerAsync();
+        Assert.Equal((dns.Id, web.Id), (again.Id, again.HostId));
+        Assert.Equal("020000000002", again.Interfaces.Single(i => i.Addresses.Exists(a => a.Ip.Equals(IPAddress.Parse("192.0.2.4")))).Mac!.ToString());
+
+        var network = new Domain.Network { Name = "Lab", Prefix = IPNetwork.Parse("192.0.2.0/24") };
+        await QueryAsync(db => { db.Networks.Add(network); return db.SaveChangesAsync(Ct); });
+        var html = await (await _app.SignedInAsync(Role.Viewer)).GetStringAsync($"/networks/{network.Id}", Ct);
+        Assert.Contains($"<a href=\"/devices/{dns.Id}\">dns</a>", html);
+        Assert.DoesNotContain("Conflict", html);
+
+        // It is no way to anything that Nexus manages, so it makes no gap in the protected paths.
+        await using (var scope = _app.Services.CreateAsyncScope())
+        {
+            var topology = scope.ServiceProvider.GetRequiredService<TopologyReader>();
+            await QueryAsync(db => db.ContainerHosts.ExecuteUpdateAsync(h => h.SetProperty(x => x.DeviceId, (Guid?)null), Ct));
+            Assert.DoesNotContain(dns.Id, (await topology.ProtectAsync(await topology.ReadAsync(Ct), Ct)).Devices.Keys);
+        }
+
+        // The name that Compose uses for a moment is no other device, and a stopped one isn't gone.
+        Runs("02:00:00:00:00:03", "0123456789ab_dns");
+        Assert.Empty((await ReadAsync(port, _port)).Devices);
+        Runs(null);
+        await ReadAsync(port, _port);
+        var stopped = await ContainerAsync();
+        Assert.Equal((dns.Id, false, DeviceStatus.Active), (stopped.Id, stopped.IsRunning, stopped.Status));
+    }
+
+    [Fact]
     public async Task Merging_devices_moves_the_container_host()
     {
         var (web, same) = (await DeviceAsync("web", "192.0.2.20"), await DeviceAsync("web again", "192.0.2.21"));

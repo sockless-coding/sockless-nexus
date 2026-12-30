@@ -21,7 +21,7 @@ public sealed class Snapshot
     /// <summary>What is worth knowing, but leaves nothing out.</summary>
     public List<string> Notes { get; } = [];
     public bool IsComplete => Problems.Count == 0;
-    public int Count => Devices.Count + Sites.Count + ContainerHosts.Sum(h => h.Containers.Count);
+    public int Count => ContainerHosts.Count > 0 ? ContainerHosts.Sum(h => h.Containers.Count) : Devices.Count + Sites.Count; // some containers are devices too
 
     /// <summary>What is in it, for people.</summary>
     public string Summary => Sites.Count > 0 ? $"{Sites.Count} sites" : ContainerHosts.Count > 0 ? $"{Count} containers on {ContainerHosts.Count} hosts" : $"{Devices.Count} devices{(Networks.Count > 0 ? $" and {Networks.Count} networks" : "")}";
@@ -47,7 +47,7 @@ public sealed record DeviceFact(string Key)
     public bool? IsRunning { get; init; }
     public List<string> Tags { get; init; } = [];
 
-    /// <summary>Key of the device it runs on, in the same source.</summary>
+    /// <summary>Key of the device it runs on, in the same source. For a container, <see cref="ContainerHost.ParentKey"/>.</summary>
     public string? ParentKey { get; init; }
 
     /// <summary>Key of the switch or access point it hangs off, in the same source. For a source that doesn't know the port.</summary>

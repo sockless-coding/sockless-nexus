@@ -64,7 +64,14 @@ public sealed class FakePort : FakeHttps
     {
         id = name, name, image, imageId = $"sha256:{image}", state, unhealthy = false, stack, service, networkMode = mode,
         ports = published is { } port ? new object[] { new { ip = bind, @public = port, @private = inside, type = "tcp" } } : [],
-        networks = new object[] { new { name = stack + "_default", ip } },
+        networks = new object[] { new { name = stack + "_default", ip, mac = (string?)null, driver = "bridge" } },
+    };
+
+    /// <summary>One with an address of its own on the LAN. Without a MAC address, it is stopped.</summary>
+    public static object OnLan(string name, string? mac, string? ip, string driver = "macvlan") => new
+    {
+        id = name, name, image = "example/dns:1", imageId = "sha256:example/dns:1", state = mac is null ? "exited" : "running", unhealthy = false, stack = "dns", service = "dns", networkMode = "lan", ports = Array.Empty<object>(),
+        networks = new object[] { new { name = "lan", ip, mac, driver }, new { name = "dns_default", ip = "172.18.0.2", mac = "02:00:00:00:00:99", driver = "bridge" } },
     };
 
     protected override async Task AnswerAsync(HttpContext context)

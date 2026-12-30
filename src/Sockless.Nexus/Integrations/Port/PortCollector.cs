@@ -1,14 +1,15 @@
 using System.Globalization;
 using System.Net;
 using System.Text.Json;
+using System.Text.RegularExpressions;
 using Sockless.Nexus.Common;
 using Sockless.Nexus.Common.Collection;
 using Sockless.Nexus.Domain;
 
 namespace Sockless.Nexus.Integrations.Port;
 
-/// <summary>Container hosts and their containers, from the inventory of Sockless Port. It gives no devices.</summary>
-public sealed class PortCollector : ICollector
+/// <summary>Container hosts and their containers, from the inventory of Sockless Port. A container on a macvlan is a device too.</summary>
+public sealed partial class PortCollector : ICollector
 {
     public SourceKind Kind => SourceKind.Port;
     public string Label => "Sockless Port";
@@ -47,12 +48,46 @@ public sealed class PortCollector : ICollector
                 Containers = [.. endpoint.Items("containers").Select(Container)],
             };
             snapshot.ContainerHosts.Add(host);
+            snapshot.Devices.AddRange(endpoint.Items("containers").OrderBy(c => c.Text("state") != "running").Select(c => OnLan(host.Key, c)).OfType<DeviceFact>().DistinctBy(d => d.Key));
             if (host.Problem is not null)
                 snapshot.Problems.Add($"{host.Name}: {host.Problem}");
         }
+        if (endpoints.EnumerateArray().SelectMany(e => e.Items("containers")).SelectMany(c => c.Items("networks")).ToList() is { Count: > 0 } networks && !networks.Exists(n => n.Field("driver") is not null))
+            snapshot.Notes.Add("This Port doesn't say yet which containers have an address of their own on the LAN. Update Port to see those as devices.");
         await ReadScansAsync(http, snapshot, ct);
         return snapshot;
     }
+
+    /// <summary>
+    /// A container on a macvlan is on the LAN with a MAC address of its own, so other sources see it there. The engine makes up another
+    /// one each time the container is made, but the name stays: that is what the key is made of. On an ipvlan it has the MAC address of
+    /// its host, and says nothing about itself.
+    /// </summary>
+    private static DeviceFact? OnLan(string host, JsonElement json)
+    {
+        var networks = json.Items("networks").Where(n => n.Text("driver") == "macvlan").ToList();
+        if (networks.Count == 0 || json.Text("name") is not { } name || BeingReplaced().IsMatch(name))
+            return null;
+        name = SwarmTask().Replace(name, "");
+        var isRunning = json.Text("state") == "running";
+        return new($"container/{host}/{name}")
+        {
+            IsWhole = true, Name = name, Kind = DeviceKind.Container, IsRunning = isRunning, ParentKey = ContainerHost.ParentKey(host),
+            Interfaces = [.. networks.Select(n => new InterfaceFact(n.Text("name"))
+            {
+                Mac = MacAddress.Parse(n.Text("mac")), MacIsAssigned = true, Kind = InterfaceKind.Virtual, IsUp = isRunning,
+                Addresses = isRunning && Network.ParseAddress(n.Text("ip")) is { } ip ? [new(ip, Assignment.Static, DateTimeOffset.UtcNow)] : [],
+            })],
+        };
+    }
+
+    /// <summary>Compose calls a new container so for the moment until the old one is gone.</summary>
+    [GeneratedRegex("^[0-9a-f]{12}_")]
+    private static partial Regex BeingReplaced();
+
+    /// <summary>What Swarm adds to the name of a service and the number of the copy, and is different each time.</summary>
+    [GeneratedRegex(@"(?<=\.\d+)\.[a-z0-9]{25}$")]
+    private static partial Regex SwarmTask();
 
     private static async Task ReadScansAsync(PinnedHttp http, Snapshot snapshot, CancellationToken ct)
     {

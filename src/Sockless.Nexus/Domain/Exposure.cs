@@ -46,7 +46,10 @@ public sealed record PublishedPortFact(IPAddress? Ip, int Public, int Private, s
 
 public sealed record ContainerNetworkFact(string Name, IPAddress? Ip);
 
-/// <summary>Containers are not devices: they are made again with every update, and would flood the inventory.</summary>
+/// <summary>
+/// Containers are not devices: they are made again with every update, and would flood the inventory. Only one with an address of its
+/// own on the LAN is one as well, because others see it there.
+/// </summary>
 public sealed record ContainerFact(string Name)
 {
     public string? Image { get; init; }
@@ -135,6 +138,9 @@ public sealed class ContainerHost
 
     /// <summary>Since when complete snapshots have been without it. It is kept, because a person may have said which device it is.</summary>
     public DateTimeOffset? MissingSince { get; set; }
+
+    /// <summary>What a container on it calls it in <see cref="DeviceFact.ParentKey"/>. It leads to the device that a person chose.</summary>
+    public static string ParentKey(string key) => $"host/{key}";
 
     /// <summary>Entered by a person.</summary>
     public Guid? DeviceId { get; set; }
