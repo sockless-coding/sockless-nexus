@@ -53,7 +53,8 @@ else if (Model.TestError is not null) { <p class="callout danger" role="alert">@
         <div class="card-header"><h2>Changes</h2><span class="badge @(source.ChangesEnabled ? "warning" : "")">@(source.ChangesEnabled ? "Allowed" : "Not allowed")</span></div>
         @if (source.ChangesEnabled)
         {
-            <p>Admins can change settings here, from the page of a device. Every change is shown first and has to be confirmed.</p>
+            @if (source.Kind == SourceKind.HomeAssistant) { <p>Lights and plugs that you choose can be switched, by Operators too. <a href="/smart-home/switching">Choose them</a></p> }
+            else { <p>Admins can change settings here, from the page of a device. Every change is shown first and has to be confirmed.</p> }
             <button class="btn" type="submit" asp-page-handler="StopChanges">Stop allowing changes</button>
         }
         else

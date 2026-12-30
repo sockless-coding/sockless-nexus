@@ -14,6 +14,7 @@ public static class Capabilities
     public const string ManageTypes = "manage-types";
     public const string ManageProtection = "manage-protection";
     public const string ChangeDevices = "change-devices";
+    public const string SwitchDevices = "switch-devices";
     public const string ManageUsers = "manage-users";
     public const string ManageAlerts = "manage-alerts";
     public const string ReadAudit = "read-audit";
@@ -27,6 +28,7 @@ public static class Capabilities
         [ManageTypes] = [Role.Admin],
         [ManageProtection] = [Role.Admin],
         [ChangeDevices] = [Role.Admin],
+        [SwitchDevices] = [Role.Operator, Role.Admin],
         [ManageUsers] = [Role.Admin],
         [ManageAlerts] = [Role.Admin],
         [ReadAudit] = [Role.Admin],

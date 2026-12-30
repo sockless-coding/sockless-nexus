@@ -9,7 +9,8 @@ namespace Sockless.Nexus.Common.DeviceChange;
 
 /// <summary>
 /// The only way in which Nexus changes a device: check, preview, confirm, read again, apply, verify, record. When it can't tell what
-/// happened, it says so, and reads again later. It never repeats a change by itself.
+/// happened, it says so, and reads again later. It never repeats a change by itself. Lights and plugs on which nothing depends are
+/// the exception: a press of a button is enough for those. See <see cref="SwitchAsync"/>.
 /// </summary>
 public sealed class DeviceChanger(IServiceScopeFactory scopes, DatabaseStartup database, IEnumerable<IChanger> changers, SecretVault vault, CollectionRunner collections, IOptions<NexusOptions> options, ILogger<DeviceChanger> logger) : BackgroundService
 {
@@ -71,7 +72,9 @@ public sealed class DeviceChanger(IServiceScopeFactory scopes, DatabaseStartup d
             throw new ChangeRefusedException("This was already confirmed.");
         if (change.By != user.Identity!.Name)
             throw new ChangeRefusedException($"{change.By} made this preview. Make your own.");
-        var open = await db.Changes.Where(c => c.SourceId == sourceId && (c.Outcome == ChangeOutcome.Running || c.Outcome == ChangeOutcome.Unknown)).ToListAsync(ct);
+        // Lamps of one Home Assistant have nothing to do with each other.
+        var isSwitch = change.Request is SwitchPower;
+        var open = await db.Changes.Where(c => c.SourceId == sourceId && (!isSwitch || c.DeviceId == deviceId) && (c.Outcome == ChangeOutcome.Running || c.Outcome == ChangeOutcome.Unknown)).ToListAsync(ct);
         if (open.Find(c => c.Outcome == ChangeOutcome.Running || !c.Request.IsAction) is { } other)
             throw new ChangeRefusedException(other.Outcome == ChangeOutcome.Running ? "Another change to the same system is being made. Wait for it." : $"What became of an earlier change is not known yet: {other.Summary}. Nexus reads it again as soon as it can.");
         var (source, changer, _, _) = await CheckAsync(scope.ServiceProvider, user, sourceId, deviceId, change.Request, change.UndoOf is not null, ct);
@@ -85,6 +88,64 @@ public sealed class DeviceChanger(IServiceScopeFactory scopes, DatabaseStartup d
         var task = _running[id] = FinishAsync(start.Task, change, source, changer);
         start.SetResult();
         return task;
+    }
+
+    /// <summary>
+    /// Turns a light or plug on or off, without a preview: a person pressed the button for just that. Everything after it is the same,
+    /// and it is recorded like any other change. Never call this from a schedule or a collector.
+    /// </summary>
+    /// <returns>The change, and when it is finished. Null when it is like that already.</returns>
+    /// <exception cref="ChangeRefusedException">Also when it needs a preview, see <see cref="ChangeRules.NeedsConfirmation"/>.</exception>
+    /// <exception cref="SourceException">The live state can't be read.</exception>
+    public async Task<(Guid Id, Task Finished)?> SwitchAsync(ClaimsPrincipal user, Guid linkId, bool on, CancellationToken ct)
+    {
+        await using var scope = scopes.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<NexusDbContext>();
+        var name = user.Identity!.Name;
+        if (!user.Can(Capabilities.SwitchDevices) || !await db.Users.AnyAsync(u => u.UserName == name, ct))
+            throw new ChangeRefusedException("You may not switch devices.");
+        if (await db.SwitchLinks.AsNoTracking().FirstOrDefaultAsync(l => l.Id == linkId, ct) is not { } link)
+            throw new ChangeRefusedException("This can't be switched from here any more.");
+        var request = link.To(on);
+        var (source, changer, device) = await FindSwitchAsync(db, link.SourceId, link.DeviceId, request, ct);
+        if (ChangeRules.NeedsConfirmation(link, await scope.ServiceProvider.GetRequiredService<OutageReader>().ReadAsync(ct)))
+            throw new ChangeRefusedException($"Something depends on {device.Name}, so an Admin has to confirm this.");
+        var plan = await ReadAsync(changer, source, request, ct);
+        if (plan.IsDone)
+            return null;
+
+        await using var transaction = await db.Database.BeginTransactionAsync(ct);
+        await db.LockAsync(NexusLock.Changes, ct);
+        if (await db.Changes.AnyAsync(c => c.DeviceId == device.Id && c.Outcome == ChangeOutcome.Running, ct))
+            throw new ChangeRefusedException($"{device.Name} is being switched already.");
+        var change = new Change
+        {
+            Request = request, Undo = plan.Undo, Summary = request.Describe(device), By = name!, SourceId = source.Id, DeviceId = device.Id, DeviceName = device.Name,
+            Values = plan.Values, Notes = plan.Notes, Affected = [$"{device.Name}."], Outcome = ChangeOutcome.Running, StartedAt = DateTimeOffset.UtcNow,
+        };
+        db.Changes.Add(change);
+        db.Record(user, "change.switched", change.DeviceName, null, new { change.Summary });
+        await db.SaveChangesAsync(ct);
+        await transaction.CommitAsync(ct);
+
+        var start = new TaskCompletionSource();
+        var task = _running[change.Id] = FinishAsync(start.Task, change, source, changer);
+        start.SetResult();
+        return (change.Id, task);
+    }
+
+    /// <summary>What has to be right for every way to switch something.</summary>
+    private async Task<(Source, IChanger, Device)> FindSwitchAsync(NexusDbContext db, Guid sourceId, Guid deviceId, SwitchPower request, CancellationToken ct)
+    {
+        if (!await db.SwitchLinks.AnyAsync(l => l.SourceId == sourceId && l.DeviceId == deviceId && l.Entity == request.Entity && l.HomeDevice == request.HomeDevice, ct)
+            || await db.Sources.AsNoTracking().FirstOrDefaultAsync(s => s.Id == sourceId, ct) is not { } source || For(source.Kind) is not { } changer || !changer.Can(request))
+            throw new ChangeRefusedException("This can't be switched from here any more.");
+        if (source is not { Enabled: true, ChangesEnabled: true })
+            throw new ChangeRefusedException($"Changes are not turned on for {source.Name}.");
+        // Home Assistant can switch ports of a network switch too. Those have rules of their own.
+        if (await db.Devices.AsNoTracking().FirstOrDefaultAsync(d => d.Id == deviceId, ct) is not { Status: not DeviceStatus.Retired, IsSmartHome: true } device)
+            throw new ChangeRefusedException("Only what belongs to the smart home can be switched like this.");
+        return (source, changer, device);
     }
 
     private async Task<(Source, IChanger, Device, List<string> Affected)> CheckAsync(IServiceProvider services, ClaimsPrincipal user, Guid sourceId, Guid deviceId, ChangeRequest request, bool isUndo, CancellationToken ct)
@@ -103,6 +164,11 @@ public sealed class DeviceChanger(IServiceScopeFactory scopes, DatabaseStartup d
         if (request.Key is { } key && !all.Records.Exists(r => r.SourceId == sourceId && r.Key == key && r.DeviceId == deviceId && r.MissingSince is null))
             throw new ChangeRefusedException($"{source.Name} doesn't list {device.Name} any more.");
         var paths = await reader.ProtectAsync(all, ct);
+        if (request is SwitchPower change)
+        {
+            await FindSwitchAsync(db, sourceId, deviceId, change, ct);
+            return (source, changer, device, ChangeRules.CheckSwitch(change, device, await services.GetRequiredService<OutageReader>().ReadAsync(ct), paths));
+        }
         var last = await db.Runs.AsNoTracking().Where(r => r.SourceId == sourceId).OrderByDescending(r => r.StartedAt).FirstOrDefaultAsync(ct);
         return (source, changer, device, ChangeRules.Check(request, device, source, last, all, paths, isUndo, DateTimeOffset.UtcNow));
     }
@@ -240,7 +306,7 @@ public sealed class DeviceChanger(IServiceScopeFactory scopes, DatabaseStartup d
         db.Audit.Add(AuditEntry.For(change.By, $"change.{outcome.ToString().ToLowerInvariant()}", change.DeviceName, change.Values.ToDictionary(v => v.What, v => v.Now),
             new { change.Summary, Values = change.Values.ToDictionary(v => v.What, v => v.After), change.Message }));
         db.Events.Add(new() { Kind = EventKind.Changed, DeviceId = change.DeviceId, Subject = change.DeviceName, Text = $"{change.Summary}, by {change.By}: {outcome.Label().ToLowerInvariant()}" });
-        if (outcome != ChangeOutcome.Unknown && change.SourceId is { } sourceId && await db.Sources.FirstOrDefaultAsync(s => s.Id == sourceId, ct) is { } source)
+        if (outcome != ChangeOutcome.Unknown && change.Request is not SwitchPower && change.SourceId is { } sourceId && await db.Sources.FirstOrDefaultAsync(s => s.Id == sourceId, ct) is { } source)
             source.NextRunAt = DateTimeOffset.UtcNow; // so that the inventory shows it
         await db.SaveChangesAsync(ct);
         collections.Wake();

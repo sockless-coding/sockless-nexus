@@ -134,7 +134,15 @@ Nexus shows how Home Assistant itself is doing: its version, updates that are wa
 3. Add the source with that token. It needs HTTPS. Without a port, 443 is used.
 4. The first time, it becomes a device of its own. Is it a virtual machine that Nexus knows already? Then open one of the two and choose **Merge**. Nexus remembers that.
 
-**The token can do more than read.** Home Assistant has no read-only tokens, so whoever has it can also switch things on and off. Nexus stores it encrypted and only reads with it.
+**The token can do more than read.** Home Assistant has no read-only tokens, so whoever has it can also switch things on and off. Nexus stores it encrypted, and only reads with it until you allow more.
+
+**To switch lights and plugs from Nexus**, with Home Assistant 2026.12 or newer:
+
+1. As an Admin, open the source and choose **Allow changes**.
+2. Under **Smart home > Switching**, choose what can be switched. Nexus recognises many devices by their address. For the others, choose the device yourself.
+3. Does a plug power a server, a switch or something else that has to stay on? Mark it as important. Then only an Admin can switch it, after a preview. The same happens when you entered a power cable from such a device to the plug.
+
+Operators and Admins then have **On** and **Off** buttons under **Smart home**. One press is enough, and the history shows who did it.
 
 Add one source for each Home Assistant. Problems and waiting updates give an alert, which can be turned off by kind. An update that you skipped, or that installs itself, gives none.
 

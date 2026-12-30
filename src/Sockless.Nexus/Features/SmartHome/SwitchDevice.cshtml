@@ -1,0 +1,8 @@
+@page "/smart-home/switch/{id:guid}"
+@model SwitchDeviceModel
+@using Sockless.Nexus.Features.SmartHome
+@{ ViewData["Title"] = Model.Device.Name; ViewData["Section"] = "Smart home"; }
+<p class="breadcrumbs"><a href="/smart-home">Smart home</a> / <a href="/devices/@Model.Device.Id">@Model.Device.Name</a></p>
+<div class="page-header"><div><h1>@Model.Device.Name</h1><p>Nothing was switched.</p></div></div>
+<partial name="/Common/Layout/_Errors.cshtml" />
+<div class="actions"><a class="btn" href="@Model.Return">Back</a></div>

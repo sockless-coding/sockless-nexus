@@ -25,7 +25,7 @@ public sealed class HomeAssistantCollector(TimeProvider? time = null) : ICollect
     [
         "In Home Assistant, open Settings > People > Users and add a user for Nexus. Leave Administrator off.",
         "Sign in as that user, open its profile, and under Security create a long-lived access token. It is shown once.",
-        "Home Assistant has no tokens that can only read: whoever has this one can also switch what Home Assistant controls. Nexus only reads with it.",
+        "Home Assistant has no tokens that can only read: whoever has this one can also switch what Home Assistant controls. Nexus only reads with it, until an Admin allows changes.",
         "It has to answer over HTTPS, because the token is sent along.",
     ];
     public SourceField[] Fields => [new("token", "Token", "Of the user made for Nexus, not of an administrator", Secret: true)];

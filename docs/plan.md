@@ -120,6 +120,7 @@ Every change follows the same steps, whatever the vendor:
 | Start, stop, name and tag a VM | Proxmox | Medium |
 | Turn a port on or off, VLANs of a port | Juniper | High |
 | Install, update and remove software, install updates of the system, restart, shut down | Machines with an agent | High. No undo |
+| Turn a light or plug on or off | Home Assistant | Low, or medium when something depends on it |
 | Wake over the network (Wake-on-LAN) | Any device, through a machine with an agent in its network | Low |
 | New VLAN across firewall and switches | All of them together | High. Several devices can't change as one, so this is a guided list of single changes. What has to be done by hand on the TP-Link is a step in it |
 
@@ -147,6 +148,7 @@ This is the hardest part of the project, so it is built and tested before the se
 |---|---|
 | `Device` | Name, kind (router, switch, access point, server, VM, container host, client, UPS, patch panel, other), status, entered fields (owner, purchase, warranty, notes, tags), optional parent (a VM on its host) |
 | `DeviceType` | A kind that an Admin added: name, icon, and whether it belongs to the smart home |
+| `SwitchLink` | Which light or switch of a Home Assistant is which device, and whether something depends on it |
 | `Interface` | On a device: name, MAC, speed, type (physical, virtual, radio, management) |
 | `Address` | IP on an interface or MAC, with network, how it was assigned (lease, reservation, static) and when last seen |
 | `Network` | Prefix, VLAN id, name, gateway. The prefix is empty for a VLAN whose range nobody knows |
@@ -214,6 +216,8 @@ dev/                     run script, fake vendor APIs, sample data
 | Change settings on a device | no | no | yes |
 | See installed software and its vulnerabilities | no | yes | yes |
 | Install, update and remove software, confirm update rules | no | no | yes |
+| Switch lights and plugs that an Admin chose | no | yes | yes |
+| Choose what can be switched, and switch what something depends on | no | no | yes |
 | Shut down and wake devices | no | no | yes |
 | Turn changes on for a source, edit protected paths | no | no | yes |
 | Users, settings, alerts, audit log | no | no | yes |
@@ -823,11 +827,22 @@ Something installable is useful much earlier: the release workflow can be moved 
 - [x] Types of your own, with a name and an icon, added by an Admin
 - [x] A page with all smart devices, whatever they are connected with, and one with the devices that have no kind yet. Several can get one at once
 - [ ] Reading devices on Wi-Fi with an interface of their own. Which brands is an open question
-- [ ] Switching devices on and off. How is an open question
+- [x] Lights and plugs switched on and off through Home Assistant, with one press
+- [x] Choosing which ones, with the device recognised by its address where that is possible
+- [ ] Tried on a real Home Assistant
 
 **Done when:** every plug, light and sensor is on one page with its kind, and can be switched from there.
 
-**Status: the first four points are built.** Notes:
+**Status: built, except for reading devices on Wi-Fi.** Switching was only tried against a fake, written from the source of Home Assistant 2026.12. Notes:
+
+- The token of Home Assistant can switch everything there, and can't be limited. So the limit is in Nexus: only lights and switches, and only those that an Admin chose.
+- One press is enough, for Operators too. The rest is as with every change: read the live state, switch, read it back, record who did it. When the device doesn't say that it switched, Nexus switches it back.
+- A plug on which something depends needs a preview by an Admin: when it was marked as important, or when a power cable leads from it to something that isn't in the smart home. When Nexus or an Admin needs what hangs on it, turning it off is refused.
+- Home Assistant can also switch the ports of a network switch. That would be a way around the protected paths, so what comes from UniFi and the like is left out, and only devices of the smart home can be chosen.
+- In Home Assistant, a name such as `light.desk` can go to another device. So Nexus stores the id of the device too, and refuses when the two no longer belong together.
+- A device is recognised by its MAC, Zigbee or Matter address, never by its name. For the others an Admin chooses it.
+- Nexus shows no state, on or off, and stores none. Only what was switched from here is in the history.
+- Home Assistant comes out every month. Nexus switches on 2026.12 and everything newer, because the result is read back each time.
 
 - A type of your own is only a name and an icon. The topology, protected paths and changes depend on the built-in kinds, so a type counts as a smart home device or as "other" there.
 - Its name can't be that of a built-in kind, because files with devices only have the name.
@@ -876,11 +891,15 @@ The guidelines cover the shell, tables, forms, badges and charts. They say nothi
 3. Which versions of pfSense, UniFi Network and Proxmox are supported first, and with ISC or Kea for DHCP?
 4. Are Windows agents needed from the start, or is Linux enough?
 5. Which brands of smart devices on Wi-Fi should Nexus read by itself? Needed for the rest of phase 22.
-6. How does switching a smart device work? A change needs a password, a preview, and two-factor sign-in unless that is turned off, which is a lot for a lamp. And does it go through Home Assistant, Zigbee2MQTT or the device itself? Needed for the rest of phase 22.
 
 This repository is public. Answers that describe a real installation, such as models, versions and addresses, don't go in here.
 
 ### Answered
+
+On 2026-12-30:
+
+- Lights and plugs are switched with one press by an Operator or Admin, always recorded and never on a schedule. Important ones keep the preview.
+- Switching goes through Home Assistant.
 
 On 2026-12-28:
 

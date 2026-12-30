@@ -9,6 +9,7 @@
 <div class="page-header">
     <div><h1>Smart home</h1><p>Plugs, lights, sensors and the like, whatever they are connected with.</p></div>
     <div class="actions">
+        @if (User.Can(Capabilities.ManageSources)) { <a class="btn" href="/smart-home/switching">Switching</a> }
         @if (User.Can(Capabilities.ManageTypes)) { <a class="btn" href="/devices/types">Types</a> }
         @if (canEdit) { <a class="btn" href="/devices/new"><svg class="icon" aria-hidden="true"><use href="/icons.svg#plus"/></svg>Add device</a> }
     </div>
@@ -40,10 +41,11 @@
     <section class="card empty"><svg class="icon" aria-hidden="true"><use href="/icons.svg#light-bulb"/></svg><p>No device matches</p><p>Try another word or fewer filters.</p></section>
     return;
 }
+@if (Model.Switches.Count > 0) { <form id="switch" method="post" asp-antiforgery="true"></form> }
 <form method="post" action="/smart-home@(isUnsorted ? "?view=Unsorted" : "")" class="form" asp-antiforgery="true">
     <div class="table-card">
         <table>
-            <thead><tr><th>Name</th><th>Kind</th><th>Connected with</th><th>State</th><th>Addresses</th><th>Location</th></tr></thead>
+            <thead><tr><th>Name</th>@if (Model.Switches.Count > 0) { <th>Switch</th> }<th>Kind</th><th>Connected with</th><th>State</th><th>Addresses</th><th>Location</th></tr></thead>
             <tbody>
             @foreach (var row in Model.Rows)
             {
@@ -55,6 +57,7 @@
                             <div><a href="/devices/@device.Id">@device.Name</a><div class="secondary small">@(device.Manufacturer ?? device.Interfaces.Select(i => Manufacturers.Find(i.Mac)).FirstOrDefault(m => m is not null)) @device.Model</div></div>
                         </div>
                     </td>
+                    @if (Model.Switches.Count > 0) { <td><partial name="/Features/SmartHome/_Switch.cshtml" model="(device, Model.Switches[device.Id].ToList(), Request.Path + Request.QueryString)" /></td> }
                     <td><svg class="icon" aria-hidden="true"><use href="/icons.svg#@device.KindIcon"/></svg> @device.KindName</td>
                     <td>@row.Connection.Label()</td>
                     <td>

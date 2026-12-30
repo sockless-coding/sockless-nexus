@@ -30,6 +30,7 @@ public sealed class NexusDbContext(DbContextOptions<NexusDbContext> options) : I
     public DbSet<CollectionRun> Runs => Set<CollectionRun>();
     public DbSet<ConfigBackup> ConfigBackups => Set<ConfigBackup>();
     public DbSet<Link> Links => Set<Link>();
+    public DbSet<SwitchLink> SwitchLinks => Set<SwitchLink>();
     public DbSet<Protection> Protections => Set<Protection>();
     public DbSet<Rack> Racks => Set<Rack>();
     public DbSet<Cable> Cables => Set<Cable>();
@@ -186,6 +187,13 @@ public sealed class NexusDbContext(DbContextOptions<NexusDbContext> options) : I
             e.HasOne<Device>().WithMany().HasForeignKey(l => l.UplinkId).OnDelete(DeleteBehavior.Cascade);
             e.HasOne<NetworkInterface>().WithMany().HasForeignKey(l => l.InterfaceId).OnDelete(DeleteBehavior.SetNull);
             e.HasOne<NetworkInterface>().WithMany().HasForeignKey(l => l.UplinkInterfaceId).OnDelete(DeleteBehavior.SetNull);
+        });
+        builder.Entity<SwitchLink>(e =>
+        {
+            e.Property(l => l.Id).ValueGeneratedNever();
+            e.HasIndex(l => new { l.SourceId, l.Entity }).IsUnique();
+            e.HasOne<Device>().WithMany().HasForeignKey(l => l.DeviceId).OnDelete(DeleteBehavior.Cascade);
+            e.HasOne<Source>().WithMany().HasForeignKey(l => l.SourceId).OnDelete(DeleteBehavior.Cascade);
         });
         builder.Entity<Protection>(e =>
         {

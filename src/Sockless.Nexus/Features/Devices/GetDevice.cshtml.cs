@@ -86,6 +86,9 @@ public sealed partial class GetDeviceModel(NexusDbContext db, TopologyReader top
     public bool CanChangeGuest { get; private set; }
     public bool CanRestart { get; private set; }
 
+    /// <summary>What can be turned on and off here, by this person.</summary>
+    public List<SwitchLink> Switches { get; private set; } = [];
+
     /// <summary>By its agent.</summary>
     public bool CanShutDown { get; private set; }
     public bool CanWake { get; private set; }
@@ -129,6 +132,8 @@ public sealed partial class GetDeviceModel(NexusDbContext db, TopologyReader top
         MapPlace = new Places(await db.FloorMaps.AsNoTracking().Include(m => m.Pins).ToListAsync(ct), racks).Find(host);
         Changes = await db.Changes.AsNoTracking().Where(c => c.DeviceId == Id && c.Outcome != ChangeOutcome.Proposed).OrderByDescending(c => c.StartedAt).Take(5).ToListAsync(ct);
         Events = await db.Events.AsNoTracking().Where(e => e.DeviceId == Id && e.Kind != EventKind.Changed).OrderByDescending(e => e.At).ThenByDescending(e => e.Id).Take(5).ToListAsync(ct);
+        if (User.Can(Capabilities.SwitchDevices) && Device is { IsSmartHome: true, Status: not DeviceStatus.Retired })
+            Switches = [.. (await db.SwitchLinks.AsNoTracking().Where(l => l.DeviceId == Id).ToListAsync(ct)).Where(l => sources[l.SourceId] is { Enabled: true, ChangesEnabled: true }).OrderBy(l => l.Part)];
         if (User.Can(Capabilities.ChangeDevices))
         {
             CanReserve = Device.Interfaces.Exists(i => i.Mac is not null) && changer.Able(sources.Values, new SetReservation("", "", null)).Any();
