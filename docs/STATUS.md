@@ -67,7 +67,7 @@ The security review looked at role checks, secrets, certificates and host keys, 
 8. Add Zigbee2MQTT and the SLZB coordinator as sources, and merge the two coordinators
 9. Allow changes on the test instance of Home Assistant, choose one lamp, and switch it
 10. The rest of phase 22: reading smart devices on Wi-Fi. Open question 5 in the plan comes first
-11. Add the BMC of a server as a source, and merge it with its Proxmox node. Then decide whether Nexus may turn servers on and off through it
+11. Add the BMC of a server as a source, and merge it with its Proxmox node. Then decide whether Nexus may turn servers on and off through it, and computers with Intel AMT too
 
 ## Not proven yet
 

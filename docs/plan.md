@@ -870,6 +870,8 @@ Something installable is useful much earlier: the release workflow can be moved 
 - [x] Fans, power supplies, temperatures, voltages, memory and disks, with alerts
 - [ ] Tried on a real one
 - [ ] Proposed: turning a server on, off or restarting it through its BMC, with a preview
+- [ ] Proposed: the same for computers with Intel AMT (vPro), and reading whether they are on. It speaks WS-Management and not Redfish, so it needs a client of its own. It has little or nothing about fans and temperatures
+- [ ] Proposed: only over TLS (port 16993). AMT often has only HTTP (port 16992) until somebody sets up a certificate, and then what is sent can be read and changed on the way
 - [ ] Newer BMCs that only have `ThermalSubsystem` and `PowerSubsystem`
 
 **Done when:** a server is listed with its health, and a failing fan gives an alert.
