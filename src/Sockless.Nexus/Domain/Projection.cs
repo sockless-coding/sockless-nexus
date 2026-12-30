@@ -67,7 +67,7 @@ public static class Projection
         foreach (var same in seen.GroupBy(x => x.Key))
         {
             var (first, mac) = (same.First(), same.First().Fact.Mac);
-            var name = same.Select(x => x.Fact.Name).FirstOrDefault(n => n is not null) ?? "Unnamed";
+            var name = same.Select(x => x.Fact.Name).FirstOrDefault(n => n is not null) ?? same.Select(x => x.Fact.SpareName).FirstOrDefault(n => n is not null) ?? "Unnamed";
             var isUpper = same.Key.Contains(' ');
             // The row stays the same as long as possible: links and drawings point to it.
             var item = isUpper ? device.Interfaces.Find(i => i.SourceId is not null && Equals(i.Mac, mac) && !kept.Contains(i.Id) && i.Name.Equals(name, StringComparison.OrdinalIgnoreCase))

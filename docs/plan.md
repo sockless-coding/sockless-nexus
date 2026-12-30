@@ -19,7 +19,7 @@ It is part of the suite with [Sockless Gate](https://github.com/sockless-coding/
 - ASP.NET Core, C# 15, .NET 11, in vertical slices.
 - Deployed as a Docker container, with agents that collect device information.
 - The UI follows `sockless-guidelines`: Sockless theme, **Workshop** variant, **web app** surface.
-- Sources: pfSense, UniFi, Proxmox, Juniper EX switches of the older generation, TP-Link Easy Smart switches, other switches over SNMP, QNAP NAS, Home Assistant, Zigbee2MQTT and SMLIGHT SLZB coordinators.
+- Sources: pfSense, UniFi, Proxmox, Juniper EX switches of the older generation, TP-Link Easy Smart switches, other switches over SNMP, QNAP NAS, servers with a BMC over Redfish, Home Assistant, Zigbee2MQTT and SMLIGHT SLZB coordinators.
 - Where an agent can run, the agent collects. Everywhere else Nexus signs in to the device with a **dedicated Nexus account**, pfSense included.
 - pfSense is reached over **SSH**. The unofficial REST API package is not installed.
 - Nexus can **configure devices**, not only read them.
@@ -255,6 +255,7 @@ Checked on 2026-12-27 as far as noted. Check endpoint, command and field names a
 | **TP-Link Easy Smart** | Its web page, over HTTP | Ports, VLANs, power | Never | No encryption. Not what is behind a port: that only the switch it hangs off can say |
 | **Other switches** | SNMPv3 | Ports, VLANs, the devices behind its ports, LLDP, serial number | Never | Only standard tables, and no power |
 | **QNAP NAS** | SNMPv3 | Model, serial number, software, memory, ports, disks, and the health of disks, RAID groups, volumes, fans and power supplies | Never | QTS seems to encrypt SNMP only with DES. No serial numbers of disks |
+| **Server with a BMC** | Redfish, over HTTPS | Model, serial number, system id, BIOS, memory, network ports, address and software of the BMC, whether it is on, and the health of fans, power supplies, sensors and disks | Never | Some makers ask for a licence. Only the disks that the BMC knows |
 | **Home Assistant** | REST and WebSocket API with a token, over HTTPS | Version, waiting updates, problems it found, last automatic backup; Matter devices that use Thread, and whether they are online | Never | No other devices that it controls. Tokens can't be limited to reading, and it says no id of its own |
 | **Zigbee2MQTT** | The WebSocket of its frontend, with its token | Zigbee devices with model, role, battery, signal, whether they are online, waiting updates; channel and version | Never | Often no encryption. The token can do everything, and what devices measure comes along |
 | **SLZB coordinator** | Its pages for Home Assistant, `/ha_info` and `/ha_sensors` | Radios with their use, firmware and temperature; MAC, software | Never | Usually no encryption, and one account. Knows no Zigbee or Thread devices |
@@ -322,6 +323,13 @@ These have a web page and a Windows utility, meant for people. No firmware note 
 - The documentation of QTS doesn't say how it encrypts SNMP. Another project that read a real one reports that it only offers DES. DES can be broken today, so it is a checkbox, off by default, like the old algorithms of Juniper. Both passwords are only used to make keys, and are never sent.
 - Which NAS it is follows from its serial number. Without one, the run fails.
 - Some of its tables may take seconds to make, and it answers one question at a time. So once it has answered, Nexus waits longer for each next try. An error says whether it never answered, refused the user, or stopped at a table.
+
+### Servers with a BMC
+
+- Redfish and not IPMI over the network: IPMI 2.0 gives a hash of the password to anyone who asks for it, and needs a library of its own. Redfish is JSON over HTTPS, with a certificate to pin.
+- The names come from the schemas that DMTF publishes, not from one maker. Nexus follows the links in the answers, because the paths differ.
+- It only sends GET. Signing in with a session would create something on the BMC, so the password goes along with each request.
+- A link counts only when it is a path below `/redfish/v1/`. Anything else could send the password elsewhere.
 
 ### UniFi and Proxmox
 
@@ -855,6 +863,27 @@ Something installable is useful much earlier: the release workflow can be moved 
 - Zigbee2MQTT says what each model can do. Only that is read, not what the device measures. Settings such as a child lock look like a lock too, but theirs isn't called "state".
 - Choosing a kind for several at once only works for devices on that page. So no switch or router becomes a lamp by accident, and drops out of the protected paths.
 - The API gives the built-in kind under `kind`, and the type of your own under `type`. Zigbee and Thread devices no longer all say `SmartHome` there.
+
+### Phase 23: Servers with a BMC
+
+- [x] Reading a server over Redfish: what it is, its ports, its BMC, and whether it is on
+- [x] Fans, power supplies, temperatures, voltages, memory and disks, with alerts
+- [ ] Tried on a real one
+- [ ] Proposed: turning a server on, off or restarting it through its BMC, with a preview
+- [ ] Newer BMCs that only have `ThermalSubsystem` and `PowerSubsystem`
+
+**Done when:** a server is listed with its health, and a failing fan gives an alert.
+
+**Status: reading is built.** It was only read from a fake, written from the schemas of DMTF. Notes:
+
+- The server and its BMC are one device. The BMC is a management port of it, so its address doesn't show up as a stranger.
+- It goes together with an agent on that server by the system id, or else by a network port. Proxmox says neither of its nodes, so without an agent a person merges them once.
+- The agent knows better what a network port is called, and the BMC knows how the disks are. The page of the device shows both together, with a disk recognised by its serial number.
+- While the server is off, its fans stand still and its voltages are gone. That is not a problem, so what they say is left out.
+- An empty connector for a fan or a sensor is left out too. So a fan that is unplugged may only disappear, without an alert.
+- What a licence or the role doesn't allow is a note and doesn't make the run partial, because it stays that way. An error does.
+- A warning of a sensor has to last 20 minutes, because it can come and go with the load. A critical one gives an alert right away.
+- Many BMCs have a second network port to the server itself, with the same made-up address on every board. It is left out.
 
 ## Design guideline work
 

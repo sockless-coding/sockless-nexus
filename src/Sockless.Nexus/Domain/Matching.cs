@@ -64,7 +64,7 @@ public sealed class Identity
     }
 
     /// <summary>Boards without an id of their own report all zeros, all F, or a counting pattern.</summary>
-    private static bool IsReal(Guid id) => id.ToString("N") is var text && text.Distinct().Count() > 2 && text != "03000200040005000006000700080009";
+    public static bool IsReal(Guid id) => id.ToString("N") is var text && text.Distinct().Count() > 2 && text != "03000200040005000006000700080009";
 
     public bool SharesStrongKey(Identity other) => SystemIds.Overlaps(other.SystemIds) || Serials.Any(a => other.Serials.Any(a.Matches));
 

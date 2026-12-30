@@ -125,6 +125,20 @@ Containers don't become devices, because they are made again with every update. 
 
 Nexus shows the model, software, ports and disks, and how healthy the disks, RAID groups, volumes, fans and power supplies are. A failing one gives an alert, and so does a volume that is 90% full. What Nexus shows is what the NAS says about itself, so keep its own notifications on too.
 
+### Server with IPMI (Redfish)
+
+Servers with IPMI have a small computer of their own on the board, the BMC. It also answers when the server is off. Nexus reads it over Redfish, the successor of IPMI, which Supermicro and most other makers have.
+
+1. On the management page of the server, add a user for Nexus that can only read. Supermicro calls that role **User**, others **ReadOnly**.
+2. Add the source with the address of that page, not of the server itself, and compare the fingerprint of its certificate.
+3. Does the server run Proxmox without an agent of Nexus? Then it is there twice, because Proxmox doesn't say which hardware it runs on. Open one of the two and choose **Merge**. Nexus remembers that. With an agent on it, Nexus sees by itself that the server and its agent are the same device.
+
+Nexus shows the model, serial number, BIOS, memory, network ports and the address of the BMC, whether the server is on, and its fans, power supplies, temperatures, voltages and the disks that the BMC knows. One that is critical gives an alert, and so does a warning of a sensor that lasts for 20 minutes.
+
+Nexus only reads: it can't turn the server on or off this way. Some makers ask for a licence for a part of Redfish. What Nexus could not read is on the page of the source.
+
+**Whoever controls a BMC controls the server.** Keep it in a network that only you and Nexus reach, and install its updates.
+
 ### Home Assistant
 
 Nexus shows how Home Assistant itself is doing: its version, updates that are waiting, the problems under **Repairs**, and the last automatic backup. Of what Home Assistant controls, it only lists the Matter devices that use Thread.
