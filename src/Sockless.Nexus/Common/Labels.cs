@@ -13,6 +13,7 @@ public static partial class Labels
     {
         "Ups" => "UPS",
         "Dhcp" => "DHCP",
+        "SmartHome" => "Smart home device",
         var text => string.Concat(text[..1], WordStart().Replace(text[1..], " $0").ToLowerInvariant()),
     };
 
@@ -46,6 +47,8 @@ public static partial class Labels
         AlertKind.Storage => "Disks, RAID groups, fans and power supplies of a NAS that fail, and volumes that are nearly full",
         AlertKind.HomeAssistant => "Problems that Home Assistant found in itself",
         AlertKind.HomeAssistantUpdate => "Updates that are waiting in Home Assistant",
+        AlertKind.ZigbeeOffline => "Zigbee devices that are offline",
+        AlertKind.ZigbeeBattery => "Zigbee devices with a nearly empty battery",
         _ => "Warranties that end",
     };
 
@@ -66,6 +69,8 @@ public static partial class Labels
         DeviceKind.Ups => "battery-100",
         DeviceKind.PatchPanel or DeviceKind.WallOutlet => "squares-2x2",
         DeviceKind.PowerStrip => "battery-100",
+        DeviceKind.SmartHome => "light-bulb",
+        DeviceKind.SmartHomeHub => "signal",
         _ => "cpu-chip",
     };
 

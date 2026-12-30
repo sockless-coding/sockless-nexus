@@ -59,7 +59,70 @@ public sealed record DeviceFact(string Key)
     public List<InterfaceFact> Interfaces { get; init; } = [];
     public HardwareFact? Hardware { get; init; }
     public HomeAssistantFact? HomeAssistant { get; init; }
+
+    /// <summary>For a device in a Zigbee network.</summary>
+    public ZigbeeFact? Zigbee { get; init; }
+
+    /// <summary>For the coordinator of a Zigbee network.</summary>
+    public ZigbeeNetworkFact? ZigbeeNetwork { get; init; }
+
+    /// <summary>For a box with radios for Zigbee or Thread.</summary>
+    public List<RadioFact> Radios { get; init; } = [];
 }
+
+public enum ZigbeeRole { Unknown, Router, EndDevice, GreenPower }
+
+/// <summary>How a Zigbee device is doing. Not what it measures or switches: that would tell who is at home.</summary>
+/// <param name="Address">Its IEEE address, such as 0x00124b0000000001. It is longer than a MAC address.</param>
+public sealed record ZigbeeFact(string Address, ZigbeeRole Role)
+{
+    public const int NearlyEmpty = 10;
+
+    /// <summary>What sort of thing it is, such as "Motion sensor".</summary>
+    public string? What { get; init; }
+
+    /// <summary>What a person wrote about it in Zigbee2MQTT.</summary>
+    public string? Description { get; init; }
+
+    /// <summary>From 0 to 255. What is good differs per coordinator.</summary>
+    public int? Signal { get; init; }
+
+    /// <summary>In percent.</summary>
+    public int? Battery { get; init; }
+
+    /// <summary>For one that only says whether its battery is low.</summary>
+    public bool? IsBatteryLow { get; init; }
+    public DateTimeOffset? LastHeardAt { get; init; }
+
+    /// <summary>Null when nobody checks.</summary>
+    public bool? IsOnline { get; init; }
+    public bool HasUpdate { get; init; }
+
+    /// <summary>A person turned it off in Zigbee2MQTT.</summary>
+    public bool IsDisabled { get; init; }
+
+    /// <summary>It didn't finish joining, so it may not work completely.</summary>
+    public bool IsIncomplete { get; init; }
+
+    public bool NeedsBattery(int limit = NearlyEmpty) => !IsDisabled && (Battery <= limit || IsBatteryLow == true);
+    public bool IsOffline => !IsDisabled && IsOnline == false;
+}
+
+public sealed record ZigbeeNetworkFact(string Version, int? Channel, string? PanId)
+{
+    /// <summary>Any new device can join now.</summary>
+    public bool IsOpen { get; init; }
+    public bool NeedsRestart { get; init; }
+
+    /// <summary>The kind of radio, as Zigbee2MQTT calls it.</summary>
+    public string? Coordinator { get; init; }
+}
+
+public enum RadioRole { Unknown, Unused, ZigbeeCoordinator, ZigbeeRouter, Thread, ZigbeeHub, ZWave }
+
+/// <param name="Name">The chip.</param>
+/// <param name="IsUsed">Whether something is connected to it over the network. Null when it doesn't say.</param>
+public sealed record RadioFact(string Name, RadioRole Role, string? Firmware, int? Temperature, bool? IsUsed, DateTimeOffset? UsedSince);
 
 /// <summary>What a Home Assistant says about itself. Nothing about what it controls.</summary>
 public sealed record HomeAssistantFact(string Version, List<PartUpdateFact> Updates, List<IssueFact> Issues)

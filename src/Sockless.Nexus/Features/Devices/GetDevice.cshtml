@@ -34,6 +34,22 @@
         <p class="secondary">Discovered, but replaced by what was entered: @string.Join("; ", overruled.Select(o => $"{o.Field.ToLowerInvariant()} \"{o.Value}\""))</p>
     }
 </section>
+@if (Model.Zigbee is { } zigbee)
+{
+    <section class="card">
+        <div class="card-header"><h2>Zigbee</h2><a href="/zigbee">All Zigbee devices</a></div>
+        <dl>
+            <dt>State</dt><dd><partial name="/Features/Zigbee/_State.cshtml" model="zigbee" /></dd>
+            @if (zigbee.What is not null) { <dt>What it is</dt><dd>@zigbee.What</dd> }
+            @if (zigbee.Description is not null) { <dt>Description</dt><dd>@zigbee.Description</dd> }
+            <dt>Role</dt><dd>@zigbee.Role.Label()@(zigbee.Role == ZigbeeRole.Router ? ", passes on what others send" : "")</dd>
+            <dt>Address</dt><dd class="mono">@zigbee.Address</dd>
+            @if (zigbee.Battery is { } battery) { <dt>Battery</dt><dd>@battery%</dd> }
+            @if (zigbee.Signal is { } signal) { <dt>Signal</dt><dd>@signal of 255</dd> }
+            @if (zigbee.LastHeardAt is { } heard) { <dt>Last heard</dt><dd class="mono">@Labels.Time(heard)</dd> }
+        </dl>
+    </section>
+}
 @if (device.HostId is null)
 {
     <section class="card">
@@ -124,6 +140,27 @@
             <thead><tr><th>What</th><th>When</th></tr></thead>
             <tbody>@foreach (var past in Model.Events) { <tr><td>@past.Text</td><td class="mono nowrap">@Labels.Time(past.At)</td></tr> }</tbody>
         </table>
+    </section>
+}
+@if (Model.ZigbeeNetworks.Any())
+{
+    <section class="card">
+        <div class="card-header"><h2>Zigbee network</h2><a href="/zigbee">Its devices</a></div>
+        @foreach (var network in Model.ZigbeeNetworks)
+        {
+            <dl>
+                <dt>Zigbee2MQTT</dt><dd>@network.Version @if (network.NeedsRestart) { <span class="badge warning">Needs a restart</span> }</dd>
+                <dt>Channel</dt><dd>@(network.Channel?.ToString() ?? "–")</dd>
+                <dt>New devices</dt><dd>@if (network.IsOpen) { <span class="badge warning">Can join now</span> } else { <span class="badge">Can't join</span> }</dd>
+            </dl>
+        }
+    </section>
+}
+@if (Model.Radios.Count > 0)
+{
+    <section class="card">
+        <h2>Radios</h2>
+        <partial name="/Features/Zigbee/_Radios.cshtml" model="Model.Radios" />
     </section>
 }
 @if (Model.HomeAssistant is { } home)

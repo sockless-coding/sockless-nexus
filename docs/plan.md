@@ -19,7 +19,7 @@ It is part of the suite with [Sockless Gate](https://github.com/sockless-coding/
 - ASP.NET Core, C# 15, .NET 11, in vertical slices.
 - Deployed as a Docker container, with agents that collect device information.
 - The UI follows `sockless-guidelines`: Sockless theme, **Workshop** variant, **web app** surface.
-- Sources: pfSense, UniFi, Proxmox, Juniper EX switches of the older generation, TP-Link Easy Smart switches, other switches over SNMP, QNAP NAS, and Home Assistant.
+- Sources: pfSense, UniFi, Proxmox, Juniper EX switches of the older generation, TP-Link Easy Smart switches, other switches over SNMP, QNAP NAS, Home Assistant, Zigbee2MQTT and SMLIGHT SLZB coordinators.
 - Where an agent can run, the agent collects. Everywhere else Nexus signs in to the device with a **dedicated Nexus account**, pfSense included.
 - pfSense is reached over **SSH**. The unofficial REST API package is not installed.
 - Nexus can **configure devices**, not only read them.
@@ -250,6 +250,8 @@ Checked on 2026-12-27 as far as noted. Check endpoint, command and field names a
 | **Other switches** | SNMPv3 | Ports, VLANs, the devices behind its ports, LLDP, serial number | Never | Only standard tables, and no power |
 | **QNAP NAS** | SNMPv3 | Model, serial number, software, memory, ports, disks, and the health of disks, RAID groups, volumes, fans and power supplies | Never | QTS seems to encrypt SNMP only with DES. No serial numbers of disks |
 | **Home Assistant** | REST and WebSocket API with a token, over HTTPS | Version, waiting updates, problems it found, last automatic backup | Never | No devices that it controls. Tokens can't be limited to reading, and it says no id of its own |
+| **Zigbee2MQTT** | The WebSocket of its frontend, with its token | Zigbee devices with model, role, battery, signal, whether they are online, waiting updates; channel and version | Never | Often no encryption. The token can do everything, and what devices measure comes along |
+| **SLZB coordinator** | Its pages for Home Assistant, `/ha_info` and `/ha_sensors` | Radios with their use, firmware and temperature; MAC, software | Never | Usually no encryption, and one account. Knows no Zigbee or Thread devices |
 | **Proxmox VE** | REST API with an API token | Nodes, VMs, containers, their MACs and bridges; IPs through the guest agent | Start, stop, name, tags | IPs need the guest agent in the VM and more than `PVEAuditor` (`VM.GuestAgent.Audit` on PVE 9) |
 | **UniFi switches** | SNMPv3, as a part of the UniFi source | LLDP neighbours, forwarding table, VLANs of ports | Never | Optional. Small models have fewer tables, or no SNMP at all |
 | **Agent** | HTTPS to Nexus | Hardware, serial numbers, disks, OS, interfaces; scan of its own network | Never. It takes no commands | See the agent phase |
@@ -779,6 +781,30 @@ Something installable is useful much earlier: the release workflow can be moved 
 - It says no id or MAC address to such a user, so a person merges it with its virtual machine once.
 - While it starts, the run fails: it doesn't know its updates and problems yet, and they would look solved.
 - Problems that a person ignored in Home Assistant are left out.
+
+### Phase 21: Zigbee
+
+- [x] Zigbee2MQTT: devices, how they are doing, and their network
+- [x] SLZB coordinators: their radios for Zigbee and Thread
+- [x] A page with the devices, the networks or the radios, one at a time
+- [x] Alerts for devices that are offline and batteries that are nearly empty
+- [ ] Both tried on real ones
+- [ ] Which router each device goes through. Zigbee2MQTT only finds that out by asking the whole network, which makes it slow for minutes, so it needs a button and not a schedule
+- [ ] Devices that use Thread. Only their border router knows them
+
+**Done when:** every Zigbee device is listed with its state, and one with an empty battery gives an alert.
+
+**Status: built.** It was only read from fakes, written from the source of Zigbee2MQTT 2.14 and of SMLIGHT's own library, pysmlight 0.6.3. Notes:
+
+- Nexus reads the frontend and not the MQTT broker. The broker doesn't keep battery and signal by default, and it would need one more library.
+- The frontend tells everything to whoever connects. A message to it is a command, so the collector has no way to send one.
+- What devices measure and switch would tell who is at home. It is thrown away in the collector, and never stored.
+- Nothing marks the end of what the frontend tells. It is there when every device in the list was heard. When some are missing after 20 seconds, the run is partial.
+- The IEEE address says which device it is. It is longer than a MAC address, so it isn't one here.
+- Devices hang from their coordinator, also those that go through a router. So the topology and "What stops without it" work.
+- They are devices like any other, with an own kind that the list of devices shows apart.
+- Zigbee2MQTT and the box don't say that they mean the same coordinator, except by an IP address. So a person merges them once.
+- Without HTTPS, a token or password is only sent after an Admin allowed it for that source.
 
 ## Design guideline work
 

@@ -1,0 +1,92 @@
+@page "/zigbee"
+@model ListZigbeeModel
+@using Sockless.Nexus.Features.Zigbee
+@{ ViewData["Title"] = "Zigbee"; ViewData["Section"] = "Zigbee"; }
+<div class="page-header"><div><h1>Zigbee</h1><p>The devices in your Zigbee networks, and the radios for Zigbee and Thread.</p></div></div>
+@if (Model.Late.Count > 0)
+{
+    <p class="callout warning">Not up to date: @string.Join(", ", Model.Late.Select(s => s.Name + (s.Enabled ? " can't be read" : " is turned off"))). What is shown of it is from the last time that it was read.</p>
+}
+@if (Model.Total + Model.Networks.Count + Model.Hubs.Count > 0)
+{
+    <nav class="actions views no-print" aria-label="View">
+        @foreach (var (view, address, words, isThere) in new[] { (ZigbeeView.Devices, "/zigbee", $"Devices: {Model.Total}", true), (ZigbeeView.Networks, "/zigbee?view=networks", $"Networks: {Model.Networks.Count}", Model.Networks.Count > 0), (ZigbeeView.Radios, "/zigbee?view=radios", $"Radios: {Model.Hubs.Sum(h => h.Radios.Count)}", Model.Hubs.Count > 0) })
+        {
+            if (isThere) { <a class="btn" href="@address" aria-current="@(view == Model.View ? "true" : null)">@words</a> }
+        }
+    </nav>
+}
+@if (Model.View == ZigbeeView.Networks)
+{
+    <div class="table-card">
+        <table>
+            <thead><tr><th>Network</th><th>Coordinator</th><th>Channel</th><th>Devices</th><th>Zigbee2MQTT</th><th>New devices</th></tr></thead>
+            <tbody>
+            @foreach (var row in Model.Networks)
+            {
+                <tr>
+                    <td>@row.Source.Name</td>
+                    <td>@if (row.Hub is { } hub) { <a href="/devices/@hub.Id">@hub.Name</a> } else { <span class="badge">In the review list</span> }<div class="secondary small">@row.Facts.Coordinator</div></td>
+                    <td class="mono">@row.Facts.Channel</td>
+                    <td>@row.Devices @if (row.Offline > 0) { <span class="badge danger">@row.Offline offline</span> }</td>
+                    <td><span class="mono">@row.Facts.Version</span> @if (row.Facts.NeedsRestart) { <span class="badge warning">Needs a restart</span> }</td>
+                    <td>@if (row.Facts.IsOpen) { <span class="badge warning">Can join now</span> } else { <span class="badge">Can't join</span> }</td>
+                </tr>
+            }
+            </tbody>
+        </table>
+    </div>
+    return;
+}
+@if (Model.View == ZigbeeView.Radios)
+{
+    @foreach (var hub in Model.Hubs)
+    {
+        <section class="card">
+            <h2><a href="/devices/@hub.Device.Id">@hub.Device.Name</a></h2>
+            <partial name="/Features/Zigbee/_Radios.cshtml" model="hub.Radios" />
+        </section>
+    }
+    <p class="secondary">Which devices use Thread, the coordinator doesn't say.</p>
+    return;
+}
+@if (Model.Total == 0)
+{
+    <section class="card empty">
+        <svg class="icon" aria-hidden="true"><use href="/icons.svg#light-bulb"/></svg>
+        <p>No Zigbee devices yet</p>
+        <p>@(Model.HasSource ? "They appear here after Zigbee2MQTT was read." : "They come from Zigbee2MQTT. Add it as a source, and your SLZB coordinator too, to see its radios.")</p>
+    </section>
+    return;
+}
+<form method="get" class="filters" role="search">
+    <div class="field"><label asp-for="Q">Search</label><input asp-for="Q" type="search" placeholder="Name, model, address…"></div>
+    <div class="field"><label asp-for="Only">State</label><select asp-for="Only" asp-items="Labels.Options<ZigbeeFilter>()"><option value="">All</option></select></div>
+    <button class="btn" type="submit">Search</button>
+</form>
+@if (Model.Rows.Count == 0)
+{
+    <section class="card empty"><svg class="icon" aria-hidden="true"><use href="/icons.svg#light-bulb"/></svg><p>No device matches</p><p>Try another word or another state.</p></section>
+    return;
+}
+<div class="table-card">
+    <table>
+        <thead><tr><th>Name</th><th>What it is</th><th>State</th><th>Battery</th><th>Signal</th><th>Last heard</th><th>Role</th>@if (Model.Networks.Count > 1) { <th>Network</th> }</tr></thead>
+        <tbody>
+        @foreach (var row in Model.Rows)
+        {
+            <tr>
+                <td><a href="/devices/@row.Device.Id">@row.Device.Name</a><div class="secondary small">@row.Facts.Description</div></td>
+                <td>@row.Facts.What<div class="secondary small">@row.Device.Manufacturer @row.Device.Model</div></td>
+                <td><partial name="/Features/Zigbee/_State.cshtml" model="row.Facts" /></td>
+                <td class="mono">@(row.Facts.Battery is { } battery ? $"{battery}%" : "")</td>
+                <td class="mono">@row.Facts.Signal</td>
+                <td class="mono nowrap">@(row.Facts.LastHeardAt is { } at ? Labels.Time(at) : "")</td>
+                <td>@(row.Facts.Role == ZigbeeRole.Unknown ? "" : row.Facts.Role.Label())</td>
+                @if (Model.Networks.Count > 1) { <td>@row.Source.Name</td> }
+            </tr>
+        }
+        </tbody>
+    </table>
+</div>
+<p class="secondary">Signal goes from 0 to 255. What is good differs per coordinator, so compare devices with each other.</p>

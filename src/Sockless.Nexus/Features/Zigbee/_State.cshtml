@@ -1,0 +1,8 @@
+@model ZigbeeFact
+@if (Model.IsDisabled) { <span class="badge">Turned off</span> }
+else if (Model.IsOnline is null) { <span class="badge">Not checked</span> }
+else if (Model.IsOnline.Value) { <span class="badge success">Online</span> }
+else { <span class="badge danger">Offline</span> }
+@if (Model.NeedsBattery()) { @(" ") <span class="badge warning">Battery nearly empty</span> }
+@if (Model.IsIncomplete) { @(" ") <span class="badge warning">Didn't finish joining</span> }
+@if (Model.HasUpdate) { @(" ") <span class="badge info">Update</span> }

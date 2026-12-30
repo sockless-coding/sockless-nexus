@@ -8,7 +8,8 @@ namespace Sockless.Nexus.Common.Collection;
 
 /// <summary>
 /// HTTPS to a device. Its certificate has to be valid by itself or be the pinned one. Verification can't be switched off. It
-/// follows no redirects and uses no proxy, because its requests carry a secret.
+/// follows no redirects and uses no proxy, because its requests carry a secret. Some devices have no HTTPS: their collector has to
+/// see to it that no secret is sent to an address for which <see cref="IsEncrypted"/> is false, unless an Admin allowed that.
 /// </summary>
 public sealed class PinnedHttp : IDisposable
 {
@@ -79,7 +80,7 @@ public sealed class PinnedHttp : IDisposable
         var socket = new ClientWebSocket();
         try
         {
-            await socket.ConnectAsync(new UriBuilder(new Uri(_client.BaseAddress!, path)) { Scheme = "wss" }.Uri, _client, ct);
+            await socket.ConnectAsync(new UriBuilder(new Uri(_client.BaseAddress!, path)) { Scheme = IsEncrypted(_client.BaseAddress!.ToString()) ? "wss" : "ws" }.Uri, _client, ct);
             return socket;
         }
         catch (WebSocketException e)
@@ -87,6 +88,8 @@ public sealed class PinnedHttp : IDisposable
             socket.Dispose();
             if (Interlocked.Exchange(ref _refused, null) is { } fingerprint)
                 throw new UntrustedSourceException(fingerprint, changed: _pin is not null);
+            if (e.InnerException is HttpRequestException { HttpRequestError: HttpRequestError.ConnectionError or HttpRequestError.NameResolutionError or HttpRequestError.SecureConnectionError } cause)
+                throw new SourceException($"It can't be reached: {cause.InnerException?.Message ?? cause.Message}", e);
             throw new SourceException("It doesn't open a WebSocket. A reverse proxy in front of it has to allow that.", e);
         }
         catch
@@ -106,9 +109,23 @@ public sealed class PinnedHttp : IDisposable
             text = "https://" + text;
         if (!Uri.TryCreate(text, UriKind.Absolute, out var uri) || uri.Scheme != "https" || uri.Host == "" || uri.UserInfo != "")
             return null;
-        var hasPort = uri.OriginalString[8..].Split('/')[0] is var host && System.Text.RegularExpressions.Regex.IsMatch(host, @":\d+$") && (!host.StartsWith('[') || host.Contains("]:"));
-        return $"https://{uri.Host}:{(hasPort ? uri.Port : defaultPort)}/";
+        return $"https://{uri.Host}:{(HasPort(uri) ? uri.Port : defaultPort)}/";
     }
+
+    /// <summary>For the kinds that often have no HTTPS. Without a scheme it is HTTP. A path counts too, for one behind a reverse proxy.</summary>
+    public static string? ParseAnyAddress(string text, int defaultPort)
+    {
+        text = text.Trim();
+        if (!text.Contains("://"))
+            text = "http://" + text;
+        if (!Uri.TryCreate(text, UriKind.Absolute, out var uri) || uri.Scheme is not ("http" or "https") || uri.Host == "" || uri.UserInfo != "")
+            return null;
+        return $"{uri.Scheme}://{uri.Host}:{(HasPort(uri) ? uri.Port : uri.Scheme == "https" ? 443 : defaultPort)}{uri.AbsolutePath.TrimEnd('/')}/";
+    }
+
+    public static bool IsEncrypted(string address) => address.StartsWith("https://", StringComparison.Ordinal);
+
+    private static bool HasPort(Uri uri) => uri.OriginalString[(uri.Scheme.Length + 3)..].Split('/', '?', '#')[0] is var host && System.Text.RegularExpressions.Regex.IsMatch(host, @":\d+$") && (!host.StartsWith('[') || host.Contains("]:"));
 }
 
 public sealed class HttpStatusException(HttpStatusCode status, string path) : SourceException(status switch

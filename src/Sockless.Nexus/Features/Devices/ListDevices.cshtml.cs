@@ -25,6 +25,9 @@ public sealed class ListDevicesModel(NexusDbContext db) : PageModel
     [BindProperty(SupportsGet = true)] public bool Transient { get; set; }
 
     public int Transients { get; private set; }
+
+    /// <summary>Listed apart too. There are often more of them than of everything else.</summary>
+    public int SmartHome { get; private set; }
     public bool HasMachines { get; private set; }
     public List<Device> Rows { get; private set; } = [];
     public int Total { get; private set; }
@@ -38,10 +41,11 @@ public sealed class ListDevicesModel(NexusDbContext db) : PageModel
         var devices = await db.Devices.AsNoTracking().Include(d => d.Interfaces).ThenInclude(i => i.Addresses).AsSplitQuery()
             .Where(d => Status == null ? d.Status != DeviceStatus.Retired : d.Status == Status).ToListAsync(ct);
         Transients = devices.Count(d => d.IsTransient);
+        SmartHome = devices.Count(d => d.Kind == DeviceKind.SmartHome);
         HasMachines = Running is not null || devices.Exists(d => d.IsRunning is not null);
         var found = devices
             .Where(d => d.IsTransient == Transient || Q.OrNull() is not null) // a search looks everywhere
-            .Where(d => Kind is null || d.Kind == Kind)
+            .Where(d => Kind is null ? d.Kind != DeviceKind.SmartHome || IsFiltered : d.Kind == Kind)
             .Where(d => Running is null || (d.IsRunning == Running && (Status is not null || d.Status == DeviceStatus.Active)))
             .Where(d => within is null || (d.LocationId is { } at && within.Contains(at)))
             .Where(d => DeviceSearch.Matches(d, Q))

@@ -1,6 +1,6 @@
 namespace Sockless.Nexus.Domain;
 
-public enum SourceKind { Proxmox, PfSense, UniFi, Juniper, Agent, Snmp, TpLink, Gate, Port, Qnap, HomeAssistant }
+public enum SourceKind { Proxmox, PfSense, UniFi, Juniper, Agent, Snmp, TpLink, Gate, Port, Qnap, HomeAssistant, Zigbee2Mqtt, Slzb }
 
 /// <summary>A system that Nexus reads, or an agent that reports by itself.</summary>
 public sealed class Source
@@ -57,6 +57,7 @@ public sealed class Source
         SourceKind.PfSense => 5,
         SourceKind.UniFi => 6, // its names for clients are guesses, where a reservation has one that a person chose
         SourceKind.Qnap => 7,
+        SourceKind.Slzb => 7, // knows the box itself, where Zigbee2MQTT only knows a radio in it
         // Whoever has the machine can make its agent say anything. It may not overrule a system that an Admin connected.
         SourceKind.Agent => 8,
         _ => 9,

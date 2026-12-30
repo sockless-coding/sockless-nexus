@@ -26,6 +26,12 @@ public sealed partial class GetDeviceModel(NexusDbContext db, TopologyReader top
     public HardwareFact? Hardware => Records.Select(r => r.Record.Facts.Hardware).FirstOrDefault(h => h is not null);
     public HomeAssistantFact? HomeAssistant => Records.Select(r => r.Record.Facts.HomeAssistant).FirstOrDefault(h => h is not null);
 
+    public ZigbeeFact? Zigbee => Records.Select(r => r.Record.Facts.Zigbee).FirstOrDefault(z => z is not null);
+
+    /// <summary>More than one when it has several radios for Zigbee.</summary>
+    public IEnumerable<ZigbeeNetworkFact> ZigbeeNetworks => Records.Select(r => r.Record.Facts.ZigbeeNetwork).OfType<ZigbeeNetworkFact>();
+    public List<RadioFact> Radios => [.. Records.SelectMany(r => r.Record.Facts.Radios)];
+
     /// <summary>A switch has ports. For other devices they are interfaces like any other, unless something is known that only ports have.</summary>
     public bool ShowsPorts => Device.Kind is DeviceKind.Switch or DeviceKind.PatchPanel or DeviceKind.WallOutlet || Device.Interfaces.Exists(i => i.Kind == InterfaceKind.Physical && (i.UntaggedVlan is not null || i.TaggedVlans.Count > 0 || i.Poe is not null || i.IsUp is not null));
     public IEnumerable<NetworkInterface> Ports => Device.Interfaces.Where(i => ShowsPorts && i.Kind == InterfaceKind.Physical).OrderBy(i => Labels.SortKey(i.Name), StringComparer.Ordinal);

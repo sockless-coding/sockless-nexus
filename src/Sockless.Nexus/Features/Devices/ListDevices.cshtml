@@ -26,6 +26,7 @@
 </form>
 @if (Model.Transient) { <p class="callout">These use an address that they made up, as phones do. It can change, so one phone may be here more than once. <a href="/devices">Show the other devices</a></p> }
 else if (Model.Transients > 0 && !Model.IsFiltered) { <p class="secondary">@Model.Transients @(Model.Transients == 1 ? "device uses" : "devices use") a made-up address, as phones do. <a href="/devices?transient=true">Show them</a></p> }
+@if (Model is { SmartHome: > 0, IsFiltered: false, Transient: false }) { <p class="secondary">@Model.SmartHome smart home @(Model.SmartHome == 1 ? "device, such as a sensor or lamp, is" : "devices, such as sensors and lamps, are") listed apart. <a href="/devices?kind=SmartHome">Show them</a></p> }
 @if (Model.Rows.Count == 0)
 {
     <section class="card empty">
