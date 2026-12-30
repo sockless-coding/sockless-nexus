@@ -69,13 +69,13 @@ The security review looked at role checks, secrets, certificates and host keys, 
 8. Add Zigbee2MQTT and the SLZB coordinator as sources, and merge the two coordinators
 9. Allow changes on the test instance of Home Assistant, choose one lamp, and switch it
 10. The rest of phase 22: reading smart devices on Wi-Fi. Open question 5 in the plan comes first
-11. Add the BMC of a server as a source, and merge it with its Proxmox node. Then decide whether Nexus may turn servers on and off through it
-12. Add a computer with Intel AMT, reading only at first, and merge it with its Proxmox node
+11. Decide whether Nexus may turn servers on and off through their BMC
+12. Turn a computer that nobody needs on and off through Intel AMT
 
 ## Not proven yet
 
 - Nexus behind Sockless Gate, with TLS and a hostname of its own
-- Apart from reading a Juniper switch and the inventory of a QNAP NAS, nothing was tried against a real device. "What each source gives" in the plan comes from documentation, and for UniFi from the published schema for Network 10.1.68
+- Apart from reading a Juniper switch, the inventory of a QNAP NAS, a server over Redfish and a computer with Intel AMT, nothing was tried against a real device. "What each source gives" in the plan comes from documentation, and for UniFi from the published schema for Network 10.1.68
 - Proxmox: the collector has only seen the fake in `dev/Sockless.Nexus.Fakes`
 - pfSense: the scripts run against its real PHP code in a container, but never on a real firewall. Open: `sudo` there, what can be read without it, and the undo timer
 - OpenID Connect: only against the small provider in the tests, not against a real one
@@ -88,8 +88,8 @@ The security review looked at role checks, secrets, certificates and host keys, 
 - Switches over SNMP: only read from net-snmp with made-up tables, not from a real switch
 - QNAP: the inventory works on a real one. Its health was only read from net-snmp with made-up tables, and the tables for RAID groups, pools and volumes come from the MIB alone. Open: which words it uses for their state, and whether it has AES
 - Slow answers over SNMP: after release 2026.12.10, Nexus waits up to 15 seconds for a table instead of 2, and says at which one a device stopped. Only tried with a made-up slow table. Open: whether that is why a real NAS stopped being read after the update to 2026.12.10
-- Servers over Redfish: only read from a fake, written from the schemas of DMTF. Open: which parts a real BMC leaves out without a licence, whether its system id is the same as the one that the agent reads, and how long it takes
-- Intel AMT: only against a fake, written from the library of Intel and its recorded answers. Open: which rights the user really needs, whether its system id is the same as the one that the agent reads, whether old firmware offers a TLS version that Nexus accepts, and turning anything on or off
+- Servers over Redfish: reading works on a real one. Open: alerts for a part that fails, BMCs of other makers, which parts one leaves out without a licence, and whether its system id is the same as the one that the agent reads
+- Intel AMT: reading works on a real one, over HTTP. HTTPS, and turning anything on or off, were only tried against a fake. Open: which rights the user really needs, whether its system id is the same as the one that the agent reads, and whether old firmware offers a TLS version that Nexus accepts
 - After turning a computer off through AMT, its agent gives the alert that it is silent. Only shutting down through the agent prevents that
 - Home Assistant: only read from a fake, written from its source code. Open: whether a reverse proxy in front of it passes the WebSocket on
 - Kinds of smart devices: only worked out from made-up answers of Zigbee2MQTT and Home Assistant. Look at a few real ones, such as a wall switch and a remote control
