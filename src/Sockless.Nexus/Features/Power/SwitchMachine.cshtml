@@ -1,0 +1,20 @@
+@page "/devices/{deviceId:guid}/power"
+@model SwitchMachineModel
+@using Sockless.Nexus.Features.Power
+@{ ViewData["Title"] = "Power"; ViewData["Section"] = "Devices"; var isOn = Model.IsOn; }
+<p class="breadcrumbs"><a href="/devices">Devices</a> / <a href="/devices/@Model.DeviceId">@Model.Device.Name</a> / Power</p>
+<div class="page-header"><div><h1>Power of @Model.Device.Name</h1><p>Through @Model.SourceName, which works without its system. First you see who is affected. Nothing happens before you confirm it.</p></div></div>
+<partial name="/Common/Layout/_Errors.cshtml" />
+<form method="post" class="card">
+    <p>@(isOn switch { true => "It is on.", false => "It is off.", _ => "Nexus doesn't know whether it is on." }) That was at the last collection.</p>
+    @if (isOn != false) { <p class="callout warning">Turning off and resetting here are immediate, as when somebody holds the button. Nothing is saved. When its system still answers, shut it down there instead.</p> }
+    <div class="actions">
+        @if (isOn != true) { <button class="btn" type="submit" name="to" value="On">Preview turning it on</button> }
+        @if (isOn != false)
+        {
+            <button class="btn danger" type="submit" name="to" value="Reset">Preview resetting it</button>
+            <button class="btn danger" type="submit" name="to" value="Off">Preview cutting its power</button>
+        }
+        <a class="btn" href="/devices/@Model.DeviceId">Cancel</a>
+    </div>
+</form>

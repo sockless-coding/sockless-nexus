@@ -85,6 +85,7 @@ public sealed partial class GetDeviceModel(NexusDbContext db, TopologyReader top
     public bool CanReserve { get; private set; }
     public bool CanChangeGuest { get; private set; }
     public bool CanRestart { get; private set; }
+    public bool CanSwitchMachine { get; private set; }
 
     /// <summary>What can be turned on and off here, by this person.</summary>
     public List<SwitchLink> Switches { get; private set; } = [];
@@ -139,6 +140,7 @@ public sealed partial class GetDeviceModel(NexusDbContext db, TopologyReader top
             CanReserve = Device.Interfaces.Exists(i => i.Mac is not null) && changer.Able(sources.Values, new SetReservation("", "", null)).Any();
             _powerSources = [.. changer.Able(sources.Values, new PowerCyclePort("", "")).Select(s => s.Id)];
             CanChangeGuest = changer.Find(sources.Values, Topology.Records, Id, key => new SetGuestPower(key, true)) is not null;
+            CanSwitchMachine = changer.Find(sources.Values, Topology.Records, Id, key => new SetMachinePower(key, MachinePower.On)) is not null;
             CanRestart = Device.Kind == DeviceKind.AccessPoint && changer.Find(sources.Values, Topology.Records, Id, key => new RestartAccessPoint(key)) is not null;
             CanShutDown = SoftwareOf is { } agent && sources[agent] is { Enabled: true, ChangesEnabled: true };
             // Which of them is in the right network is said on the page itself.

@@ -14,13 +14,14 @@ namespace Sockless.Nexus.Domain;
 [JsonDerivedType(typeof(SetGuestName), "guest-name")]
 [JsonDerivedType(typeof(SetGuestTags), "guest-tags")]
 [JsonDerivedType(typeof(SwitchPower), "switch")]
+[JsonDerivedType(typeof(SetMachinePower), "machine-power")]
 public closed record class ChangeRequest
 {
     /// <summary>Someone can lose their connection. Asks for the password again.</summary>
     [JsonIgnore] public bool IsRisky => this is SetPortEnabled or SetPortVlans or SetGuestPower { Running: false } or SetVlan { Name: null } or SwitchPower { On: false } || IsAction;
 
     /// <summary>Something that happens once, instead of a setting. It can't be read back or undone.</summary>
-    [JsonIgnore] public bool IsAction => this is PowerCyclePort or RestartAccessPoint;
+    [JsonIgnore] public bool IsAction => this is PowerCyclePort or RestartAccessPoint or SetMachinePower;
 
     /// <summary>What the source calls the device, for a source that knows several.</summary>
     [JsonIgnore] public string? Key => this switch
@@ -29,6 +30,7 @@ public closed record class ChangeRequest
         RestartAccessPoint change => change.Device,
         SetVlan change => change.Device,
         GuestChange change => change.Device,
+        SetMachinePower change => change.Device,
         _ => null,
     };
 }
@@ -58,6 +60,13 @@ public closed record class GuestChange(string Device) : ChangeRequest;
 public sealed record SetGuestPower(string Device, bool Running) : GuestChange(Device);
 public sealed record SetGuestName(string Device, string? Name) : GuestChange(Device);
 public sealed record SetGuestTags(string Device, string[] Tags) : GuestChange(Device);
+
+/// <summary>
+/// A real computer, without the help of its system. It is asked for once and never taken back: the way back from "on" would be to pull
+/// the plug.
+/// </summary>
+public sealed record SetMachinePower(string Device, MachinePower To) : ChangeRequest;
+public enum MachinePower { On, Off, Reset }
 
 /// <summary>A light or plug in Home Assistant. Only made from a <see cref="SwitchLink"/>.</summary>
 public sealed record SwitchPower(string HomeDevice, string Entity, string? Part, bool On) : ChangeRequest;

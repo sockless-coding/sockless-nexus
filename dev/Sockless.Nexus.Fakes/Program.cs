@@ -47,6 +47,11 @@ public static class Lab
         await server.StartAsync(18446);
         Console.WriteLine($"Server BMC   {server.Address}   user {FakeRedfish.User}, password {FakeRedfish.Password}");
 
+        var (amt, plainAmt) = (new FakeAmt(), new FakeAmt { IsEncrypted = false });
+        await amt.StartAsync(16993);
+        await plainAmt.StartAsync(16992);
+        Console.WriteLine($"Intel AMT    {amt.Address}   or without HTTPS {plainAmt.Address}   user {FakeAmt.User}, password {FakeAmt.Password}");
+
         await Task.Delay(Timeout.Infinite);
     }
 }

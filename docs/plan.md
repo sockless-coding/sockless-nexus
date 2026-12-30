@@ -19,7 +19,7 @@ It is part of the suite with [Sockless Gate](https://github.com/sockless-coding/
 - ASP.NET Core, C# 15, .NET 11, in vertical slices.
 - Deployed as a Docker container, with agents that collect device information.
 - The UI follows `sockless-guidelines`: Sockless theme, **Workshop** variant, **web app** surface.
-- Sources: pfSense, UniFi, Proxmox, Juniper EX switches of the older generation, TP-Link Easy Smart switches, other switches over SNMP, QNAP NAS, servers with a BMC over Redfish, Home Assistant, Zigbee2MQTT and SMLIGHT SLZB coordinators.
+- Sources: pfSense, UniFi, Proxmox, Juniper EX switches of the older generation, TP-Link Easy Smart switches, other switches over SNMP, QNAP NAS, servers with a BMC over Redfish, computers with Intel AMT, Home Assistant, Zigbee2MQTT and SMLIGHT SLZB coordinators.
 - Where an agent can run, the agent collects. Everywhere else Nexus signs in to the device with a **dedicated Nexus account**, pfSense included.
 - pfSense is reached over **SSH**. The unofficial REST API package is not installed.
 - Nexus can **configure devices**, not only read them.
@@ -122,6 +122,7 @@ Every change follows the same steps, whatever the vendor:
 | Install, update and remove software, install updates of the system, restart, shut down | Machines with an agent | High. No undo |
 | Turn a light or plug on or off | Home Assistant | Low, or medium when something depends on it |
 | Wake over the network (Wake-on-LAN) | Any device, through a machine with an agent in its network | Low |
+| Turn a computer on or off, or reset it, without its system | Intel AMT | High when it is on: the power goes at once. No undo |
 | New VLAN across firewall and switches | All of them together | High. Several devices can't change as one, so this is a guided list of single changes. What has to be done by hand on the TP-Link is a step in it |
 
 **Left out for now:** firewall rules, NAT, VPN and routing, firmware updates of network devices, and passwords on devices. The firewall's own UI does these better, and a mistake there is the most expensive.
@@ -256,6 +257,7 @@ Checked on 2026-12-27 as far as noted. Check endpoint, command and field names a
 | **Other switches** | SNMPv3 | Ports, VLANs, the devices behind its ports, LLDP, serial number | Never | Only standard tables, and no power |
 | **QNAP NAS** | SNMPv3 | Model, serial number, software, memory, ports, disks, and the health of disks, RAID groups, volumes, fans and power supplies | Never | QTS seems to encrypt SNMP only with DES. No serial numbers of disks |
 | **Server with a BMC** | Redfish, over HTTPS | Model, serial number, system id, BIOS, memory, network ports, address and software of the BMC, whether it is on, and the health of fans, power supplies, sensors and disks | Never | Some makers ask for a licence. Only the disks that the BMC knows |
+| **Computer with Intel AMT** | WS-Management, over HTTPS, or HTTP when an Admin allows it for that source | Model, serial number, system id, BIOS, memory, version of AMT, and whether it is on | Turning it on or off, and resetting it | No fans or temperatures |
 | **Home Assistant** | REST and WebSocket API with a token, over HTTPS | Version, waiting updates, problems it found, last automatic backup; Matter devices that use Thread, and whether they are online | Never | No other devices that it controls. Tokens can't be limited to reading, and it says no id of its own |
 | **Zigbee2MQTT** | The WebSocket of its frontend, with its token | Zigbee devices with model, role, battery, signal, whether they are online, waiting updates; channel and version | Never | Often no encryption. The token can do everything, and what devices measure comes along |
 | **SLZB coordinator** | Its pages for Home Assistant, `/ha_info` and `/ha_sensors` | Radios with their use, firmware and temperature; MAC, software | Never | Usually no encryption, and one account. Knows no Zigbee or Thread devices |
@@ -330,6 +332,12 @@ These have a web page and a Windows utility, meant for people. No firmware note 
 - The names come from the schemas that DMTF publishes, not from one maker. Nexus follows the links in the answers, because the paths differ.
 - It only sends GET. Signing in with a session would create something on the BMC, so the password goes along with each request.
 - A link counts only when it is a path below `/redfish/v1/`. Anything else could send the password elsewhere.
+
+### Computers with Intel AMT
+
+- WS-Management is SOAP with a digest of the password. The names and messages follow `go-wsman-messages` of Intel, which has recorded answers from AMT 12.
+- HTTPS (port 16993) unless somebody writes `http://` and also ticks the box that allows it. Without the box, nothing is sent.
+- The password is only ever sent as a digest, also over HTTPS.
 
 ### UniFi and Proxmox
 
@@ -864,19 +872,19 @@ Something installable is useful much earlier: the release workflow can be moved 
 - Choosing a kind for several at once only works for devices on that page. So no switch or router becomes a lamp by accident, and drops out of the protected paths.
 - The API gives the built-in kind under `kind`, and the type of your own under `type`. Zigbee and Thread devices no longer all say `SmartHome` there.
 
-### Phase 23: Servers with a BMC
+### Phase 23: Servers with a BMC, and Intel AMT
 
 - [x] Reading a server over Redfish: what it is, its ports, its BMC, and whether it is on
 - [x] Fans, power supplies, temperatures, voltages, memory and disks, with alerts
-- [ ] Tried on a real one
+- [x] Computers with Intel AMT (vPro): what they are, whether they are on, and turning them on or off or resetting them, with a preview
+- [x] HTTPS by default. HTTP only for a source where an Admin ticked the box for it
+- [ ] Both tried on a real one
 - [ ] Proposed: turning a server on, off or restarting it through its BMC, with a preview
-- [ ] Proposed: the same for computers with Intel AMT (vPro), and reading whether they are on. It speaks WS-Management and not Redfish, so it needs a client of its own. It has little or nothing about fans and temperatures
-- [ ] Proposed: only over TLS (port 16993). AMT often has only HTTP (port 16992) until somebody sets up a certificate, and then what is sent can be read and changed on the way
 - [ ] Newer BMCs that only have `ThermalSubsystem` and `PowerSubsystem`
 
 **Done when:** a server is listed with its health, and a failing fan gives an alert.
 
-**Status: reading is built.** It was only read from a fake, written from the schemas of DMTF. Notes:
+**Status: reading is built, and power through Intel AMT.** Both were only tried against fakes, written from the schemas of DMTF and from the library of Intel. Notes:
 
 - The server and its BMC are one device. The BMC is a management port of it, so its address doesn't show up as a stranger.
 - It goes together with an agent on that server by the system id, or else by a network port. Proxmox says neither of its nodes, so without an agent a person merges them once.
@@ -886,6 +894,9 @@ Something installable is useful much earlier: the release workflow can be moved 
 - What a licence or the role doesn't allow is a note and doesn't make the run partial, because it stays that way. An error does.
 - A warning of a sensor has to last 20 minutes, because it can come and go with the load. A critical one gives an alert right away.
 - Many BMCs have a second network port to the server itself, with the same made-up address on every board. It is left out.
+- Turning on is allowed for every computer with AMT. Turning off and resetting follow the protected paths, with one difference: a device that Nexus only reaches through its BMC or AMT may be turned off, because those keep answering. One that Nexus also reaches through its system, such as a Proxmox node that is a source, stays refused.
+- AMT cuts the power, and never asks the system to shut down. The preview says so, and lists what stops.
+- An action is asked once. When the answer gets lost, the outcome is unknown and Nexus doesn't try again.
 
 ## Design guideline work
 
