@@ -1,4 +1,3 @@
-using System.Net.WebSockets;
 using System.Text.Json;
 using Sockless.Nexus.Common;
 using Sockless.Nexus.Common.Collection;
@@ -11,17 +10,16 @@ namespace Sockless.Nexus.Integrations.HomeAssistant;
 /// </summary>
 internal sealed class HomeAssistantSocket : IDisposable
 {
-    private const int MaxMessage = 32 * 1024 * 1024;
     private static readonly TimeSpan Patience = TimeSpan.FromSeconds(30);
 
-    private readonly ClientWebSocket _socket;
+    private readonly JsonSocket _socket;
     private int _id;
 
-    private HomeAssistantSocket(ClientWebSocket socket) => _socket = socket;
+    private HomeAssistantSocket(JsonSocket socket) => _socket = socket;
 
     public static async Task<HomeAssistantSocket> OpenAsync(PinnedHttp http, string token, CancellationToken ct)
     {
-        var socket = new HomeAssistantSocket(await http.OpenSocketAsync("api/websocket", ct));
+        var socket = new HomeAssistantSocket(new(await http.OpenSocketAsync("api/websocket", ct)));
         try
         {
             if ((await socket.ReceiveAsync(ct)).Text("type") != "auth_required")
@@ -59,47 +57,8 @@ internal sealed class HomeAssistantSocket : IDisposable
         }
     }
 
-    private Task SendAsync(object message, CancellationToken ct) =>
-        InTimeAsync(async limit => { await _socket.SendAsync(JsonSerializer.SerializeToUtf8Bytes(message), WebSocketMessageType.Text, true, limit); return true; }, ct);
-
-    private Task<JsonElement> ReceiveAsync(CancellationToken ct) => InTimeAsync(async limit =>
-    {
-        using var message = new MemoryStream();
-        var buffer = new byte[16 * 1024];
-        while (true)
-        {
-            var part = await _socket.ReceiveAsync(buffer, limit);
-            if (part.MessageType == WebSocketMessageType.Close)
-                throw new SourceException("It closed the connection.");
-            message.Write(buffer, 0, part.Count);
-            if (message.Length > MaxMessage)
-                throw new SourceException("Its answer is too long.");
-            if (part.EndOfMessage)
-                return JsonSerializer.Deserialize<JsonElement>(message.ToArray());
-        }
-    }, ct);
-
-    private static async Task<T> InTimeAsync<T>(Func<CancellationToken, Task<T>> action, CancellationToken ct)
-    {
-        using var limit = CancellationTokenSource.CreateLinkedTokenSource(ct);
-        limit.CancelAfter(Patience);
-        try
-        {
-            return await action(limit.Token);
-        }
-        catch (OperationCanceledException e) when (!ct.IsCancellationRequested)
-        {
-            throw new SourceException("It did not answer in time.", e);
-        }
-        catch (WebSocketException e)
-        {
-            throw new SourceException("The connection broke off.", e);
-        }
-        catch (JsonException e)
-        {
-            throw new SourceException("The answer is not JSON. Is this the right address?", e);
-        }
-    }
+    private Task SendAsync(object message, CancellationToken ct) => _socket.SendAsync(message, Patience, ct);
+    private Task<JsonElement> ReceiveAsync(CancellationToken ct) => _socket.ReceiveAsync(Patience, ct);
 
     public void Dispose() => _socket.Dispose();
 }

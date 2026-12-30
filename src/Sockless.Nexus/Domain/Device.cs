@@ -4,7 +4,7 @@ using Sockless.Nexus.Common;
 
 namespace Sockless.Nexus.Domain;
 
-public enum DeviceKind { Other, Router, Switch, AccessPoint, Server, VirtualMachine, Container, Computer, Phone, Printer, Camera, Storage, Ups, PatchPanel, WallOutlet, PowerStrip }
+public enum DeviceKind { Other, Router, Switch, AccessPoint, Server, VirtualMachine, Container, Computer, Phone, Printer, Camera, Storage, Ups, PatchPanel, WallOutlet, PowerStrip, SmartHome, SmartHomeHub }
 public enum DeviceStatus { Active, Missing, Retired }
 
 /// <summary>What can be both entered by a person and discovered by a source. Null means "not known".</summary>

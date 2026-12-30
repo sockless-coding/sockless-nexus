@@ -138,6 +138,29 @@ Nexus shows how Home Assistant itself is doing: its version, updates that are wa
 
 Add one source for each Home Assistant. Problems and waiting updates give an alert, which can be turned off by kind. An update that you skipped, or that installs itself, gives none.
 
+### Zigbee and Thread
+
+Two sources, which work together:
+
+- **Zigbee2MQTT** knows the devices: what each one is, whether it is online, its battery and signal, when it was last heard, and whether an update is waiting.
+- **SMLIGHT SLZB coordinators** know their radios: what each is used for (Zigbee, Thread), its firmware and temperature, and whether something is connected to it.
+
+**Zigbee2MQTT**
+1. Turn on its frontend, and give it a token (`auth_token`). Without one, everyone in your network can control your devices.
+2. Turn on `availability`, or nobody knows which devices are offline. Set `last_seen` under `advanced` to `ISO_8601`, to see when each was last heard.
+3. Add the source with the address of its web page and the token. Without HTTPS, tick **Send the token without encryption**. Until then, nothing is sent.
+
+**SLZB coordinator**
+1. Set a user and password on its web page. There is only one account, so Nexus gets the same one as you.
+2. Add the source with them. Without HTTPS, tick **Send the password without encryption**.
+3. The coordinator is now there twice: as the box, and as the "Zigbee coordinator" of Zigbee2MQTT. Open one of the two and choose **Merge**. Nexus remembers that, and then knows what stops when the box does.
+
+**Both could do more than read.** Whoever has the token can control your devices, and whoever has the password can change the coordinator. Nexus only listens to Zigbee2MQTT and never sends it a message. What your devices measure or switch comes along, and Nexus throws it away.
+
+The devices are under **Zigbee**, and listed apart under **Devices**. Each can have a location, notes and a place on a floor map. One that is offline for half an hour, or whose battery is at 10% or less, gives an alert.
+
+Devices that use Thread are not listed: the coordinator only passes on their traffic, and doesn't know them.
+
 ### Everything else
 
 Enter any other device by hand, with its ports, or import a list under **Devices**. Other sources still see what is connected.

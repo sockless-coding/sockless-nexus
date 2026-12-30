@@ -1,0 +1,16 @@
+@model IReadOnlyList<RadioFact>
+<table>
+    <thead><tr><th>Radio</th><th>Used for</th><th>Firmware</th><th>Temperature</th><th>Connection</th></tr></thead>
+    <tbody>
+    @foreach (var radio in Model)
+    {
+        <tr>
+            <td>@radio.Name</td>
+            <td>@(radio.Role switch { RadioRole.ZWave => "Z-Wave", RadioRole.Unused => "Nothing", RadioRole.Unknown => "Not known", _ => radio.Role.Label() })</td>
+            <td class="mono">@radio.Firmware</td>
+            <td class="nowrap">@(radio.Temperature is { } degrees ? $"{degrees} °C" : "")</td>
+            <td>@if (radio.IsUsed == true) { <span class="badge success">In use</span> @(" since ") <span class="mono nowrap">@Labels.Time(radio.UsedSince!.Value)</span> } else if (radio.IsUsed == false) { <span class="badge">Nothing connected</span> }</td>
+        </tr>
+    }
+    </tbody>
+</table>

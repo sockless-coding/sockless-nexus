@@ -25,10 +25,12 @@ using Sockless.Nexus.Integrations.PfSense;
 using Sockless.Nexus.Integrations.Port;
 using Sockless.Nexus.Integrations.Proxmox;
 using Sockless.Nexus.Integrations.Qnap;
+using Sockless.Nexus.Integrations.Slzb;
 using Sockless.Nexus.Integrations.Snmp;
 using Sockless.Nexus.Integrations.TpLink;
 using Sockless.Nexus.Integrations.UniFi;
 using Sockless.Nexus.Integrations.Vulnerabilities;
+using Sockless.Nexus.Integrations.Zigbee2Mqtt;
 
 if (args is ["healthcheck"])
     return await HealthCheck.RunAsync();
@@ -56,6 +58,8 @@ services.AddSingleton<ICollector, SnmpCollector>();
 services.AddSingleton<ICollector, TpLinkCollector>();
 services.AddSingleton<ICollector, QnapCollector>();
 services.AddSingleton<ICollector, HomeAssistantCollector>();
+services.AddSingleton<ICollector, Zigbee2MqttCollector>();
+services.AddSingleton<ICollector, SlzbCollector>();
 services.AddSingleton<ICollector, GateCollector>();
 services.AddSingleton<ICollector, PortCollector>();
 services.AddSingleton<IConfigReader, PfSenseConfig>();

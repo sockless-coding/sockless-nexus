@@ -23,6 +23,9 @@ public sealed class FindProblems(NexusDbContext db)
     /// <summary>A lease that changes hands is briefly seen with two devices.</summary>
     public static readonly TimeSpan ConflictPatience = TimeSpan.FromMinutes(45);
 
+    /// <summary>A lamp that somebody switched off at the wall is often back soon.</summary>
+    public static readonly TimeSpan ZigbeePatience = TimeSpan.FromMinutes(30);
+
     private static readonly TimeSpan ChangeShown = TimeSpan.FromDays(7), Fresh = TimeSpan.FromMinutes(30), GoingOff = TimeSpan.FromMinutes(3);
 
     public async Task<List<Problem>> LookAsync(DateTimeOffset now, CancellationToken ct)
@@ -33,7 +36,7 @@ public sealed class FindProblems(NexusDbContext db)
         [
             .. await NewDevicesAsync(now, ct), .. await MissingDevicesAsync(ct), .. await SourcesAsync(sources, ct), .. Backups(sources), .. await AgentsAsync(now, ct),
             .. await ConflictsAsync(sources, now, ct), .. await ChangesAsync(now, ct), .. await WarrantiesAsync(now, ct), .. await SoftwareAsync(now, ct), .. await VulnerabilitiesAsync(ct), .. await EndOfSupportAsync(now, ct), .. await StorageAsync(ct),
-            .. await HomeAssistantAsync(ct),
+            .. await HomeAssistantAsync(ct), .. await ZigbeeAsync(ct),
         ];
     }
 
@@ -58,8 +61,31 @@ public sealed class FindProblems(NexusDbContext db)
         // Only when Home Assistant still answers for itself, and knows about every update.
         AlertKind.HomeAssistant => (await HomeAssistantsAsync(ct)).Exists(x => alert.Key.StartsWith(Alert.KeyFor(alert.Kind, $"{x.Record}/"), StringComparison.Ordinal)),
         AlertKind.HomeAssistantUpdate => (await HomeAssistantsAsync(ct)).Exists(x => alert.Key == Alert.KeyFor(alert.Kind, x.Record) && x.Facts.Updates.TrueForAll(u => u.IsWaiting is not null)),
+        // Only when Zigbee2MQTT still says something about it. One that was turned off there, or that nobody checks any more, isn't solved.
+        AlertKind.ZigbeeOffline => (await ZigbeeDevicesAsync(ct)).Exists(x => alert.Key == Alert.KeyFor(alert.Kind, x.Record) && x.Facts is { IsDisabled: false, IsOnline: true }),
+        AlertKind.ZigbeeBattery => (await ZigbeeDevicesAsync(ct)).Exists(x => alert.Key == Alert.KeyFor(alert.Kind, x.Record) && x.Facts is { IsDisabled: false } facts && (facts.Battery is not null || facts.IsBatteryLow is not null)),
         _ => false,
     };
+
+    private async Task<List<(Guid Record, Device Device, ZigbeeFact Facts)>> ZigbeeDevicesAsync(CancellationToken ct) =>
+        [.. (await db.Records.AsNoTracking().Where(r => r.MissingSince == null && db.Sources.Any(s => s.Id == r.SourceId && s.Enabled && s.Kind == SourceKind.Zigbee2Mqtt))
+            .Join(db.Devices.AsNoTracking().Where(d => d.Status != DeviceStatus.Retired), r => r.DeviceId, d => d.Id, (r, d) => new { Record = r, Device = d }).ToListAsync(ct))
+            .Where(x => x.Record.Facts.Zigbee is not null).Select(x => (x.Record.Id, x.Device, x.Record.Facts.Zigbee!))];
+
+    private async Task<List<Problem>> ZigbeeAsync(CancellationToken ct)
+    {
+        var known = await db.Alerts.Where(a => a.Kind == AlertKind.ZigbeeBattery).Select(a => a.Key).ToListAsync(ct);
+        List<Problem> found = [];
+        foreach (var (record, device, facts) in await ZigbeeDevicesAsync(ct))
+        {
+            if (facts.IsOffline)
+                found.Add(new(AlertKind.ZigbeeOffline, record, device.Id, $"{Name(device.Name)} is offline", $"Zigbee2MQTT doesn't hear it any more.{(facts.LastHeardAt is { } at ? $" The last time was {Labels.Time(at)} UTC." : "")}{(facts.Battery is { } left ? $" Its battery was at {left}%." : "")}", ZigbeePatience));
+            // Once there is an alert, it takes a bit more to end it. A battery says something else when it gets warmer.
+            if (facts.NeedsBattery(known.Contains(Alert.KeyFor(AlertKind.ZigbeeBattery, record)) ? ZigbeeFact.NearlyEmpty + 5 : ZigbeeFact.NearlyEmpty))
+                found.Add(new(AlertKind.ZigbeeBattery, record, device.Id, $"The battery of {Name(device.Name)} is nearly empty", facts.Battery is { } percent ? $"It says {percent}%." : "It says that it is low."));
+        }
+        return found;
+    }
 
     private async Task<List<(Guid Record, Device Device, HomeAssistantFact Facts)>> HomeAssistantsAsync(CancellationToken ct) =>
         [.. (await db.Records.AsNoTracking().Where(r => r.MissingSince == null && db.Sources.Any(s => s.Id == r.SourceId && s.Enabled && s.Kind == SourceKind.HomeAssistant))

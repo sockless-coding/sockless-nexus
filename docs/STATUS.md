@@ -42,6 +42,7 @@ Last updated: 2026-12-30. Read this first when picking the work up again, and up
 - Added to phase 11: virtual machines show whether they are running, and Nexus learns which machines come and go, so that a workstation that is off at night gives no alert.
 - Phase 19: QNAP NAS over SNMPv3, with ports and disks. After release 2026.12.9 also the health of disks, RAID groups, volumes, fans and power supplies, with alerts
 - Phase 20: how Home Assistant itself is doing, with alerts for waiting updates and problems. After release 2026.12.9
+- Phase 21: Zigbee devices from Zigbee2MQTT and the radios of SLZB coordinators, with a page of their own and alerts. After release 2026.12.9
 - Release 2026.12.7, with phase 17. Release 2026.12.8, with live software updates, newer releases of systems and the exposures as a map
 - Release 2026.12.9, with phase 18, machines that come and go, the copy buttons and the inventory of phase 19
 - Phase 13, except for the trial: the first release (2026.12.1), release workflow, backup and restore, README with setup per vendor, and a security review
@@ -57,6 +58,7 @@ The security review looked at role checks, secrets, certificates and host keys, 
 5. Software on a throwaway Windows machine, before allowing changes on a real one. Then a Debian VM with a snapshot
 6. Look at the health of a real NAS, and compare the words it uses for RAID groups and volumes with those that Nexus knows
 7. Add Home Assistant as a source, a test instance first, and merge it with its virtual machine
+8. Add Zigbee2MQTT and the SLZB coordinator as sources, and merge the two coordinators
 
 ## Not proven yet
 
@@ -74,6 +76,7 @@ The security review looked at role checks, secrets, certificates and host keys, 
 - Switches over SNMP: only read from net-snmp with made-up tables, not from a real switch
 - QNAP: the inventory works on a real one. Its health was only read from net-snmp with made-up tables, and the tables for RAID groups, pools and volumes come from the MIB alone. Open: which words it uses for their state, and whether it has AES
 - Home Assistant: only read from a fake, written from its source code. Open: whether a reverse proxy in front of it passes the WebSocket on
+- Zigbee2MQTT and SLZB: only read from fakes, written from the source of Zigbee2MQTT and of pysmlight. Open: what a box with two radios says about the one for Thread
 - Gate and Port: read from fakes, and once from answers that the real code of both wrote in its tests. Not from a running one
 - Agent: it never ran on a physical server. The Windows service is only installed in the CI, against a stand-in for Nexus
 - Updates of agents: tried on systemd in a container with made-up releases, not yet with a real one. On Windows only the CI does it. Agents of 2026.12.3 and older need one last update by hand
@@ -105,7 +108,9 @@ The security review looked at role checks, secrets, certificates and host keys, 
 - A collector has to put everything it could not read in `Snapshot.Problems`. Otherwise the run counts as complete, and what was not read looks deleted.
 - What an agent reports is input from a stranger. Clean it in `ReportFromAgent.Understand`, and keep it out of anything that decides about protected paths.
 - The web page of a TP-Link answers 200 to everything, also when signed out. Whether a page is the right one only shows from the values in it.
-- An optional secret of a source is dropped when all optional fields are left empty on editing. Give it an optional field next to it that isn't secret, or make it required.
+- An optional secret of a source is dropped when all optional fields are left empty on editing, unless all of them are secret: then the stored one stays, and only a new source gets rid of it.
+- `PinnedHttp` also reaches addresses without HTTPS. A collector that allows those has to check `IsEncrypted` before it sends a secret.
+- A Zigbee device is no `managed` device in `TopologyReader`: without that, each would be a gap in the protected paths and block changes.
 - The text of a configuration may never get into a log, an exception or a page. Only `ConfigLine.Shown` may be shown, never `Raw`.
 - `FakeGate` and `FakePort` have to follow `ListHostsForPrograms` in Gate and `InventoryApi` in Port. Nothing checks that by itself.
 - `FakeHomeAssistant` follows the source of Home Assistant 2026.12. Its lists of entities and problems are not a documented API, so look there first when reading fails after an update.

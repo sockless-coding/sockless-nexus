@@ -55,6 +55,9 @@ public sealed class EditSourceModel(NexusDbContext db, IEnumerable<ICollector> c
         // Rights for changes are given together or not at all, and so is what is optional.
         bool IsLeftOut(Func<SourceField, bool> isPart) => Collector.Fields.Where(isPart).All(f => Input.Fields.GetValueOrDefault(f.Name).OrNull() is null);
         var (leavesOutChanges, leavesOutOptional) = (IsLeftOut(f => f.ForChanges), IsLeftOut(f => f.IsOptional));
+        // With nothing but secrets, leaving them empty can only mean to keep them: the page can't show that they are there.
+        if (Collector.Fields.Where(f => f.IsOptional).All(f => f.Secret) && !moved && Collector.Fields.Any(f => f.IsOptional && stored.ContainsKey(f.Name)))
+            leavesOutOptional = false;
         foreach (var field in Collector.Fields.Where(f => !f.IsFlag && !(f.ForChanges && leavesOutChanges) && !(f.IsOptional && leavesOutOptional)))
         {
             var value = Input.Fields.GetValueOrDefault(field.Name).OrNull() ?? (field.Secret && !moved ? stored.GetValueOrDefault(field.Name) : null);
