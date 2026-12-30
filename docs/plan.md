@@ -878,13 +878,14 @@ Something installable is useful much earlier: the release workflow can be moved 
 - [x] Fans, power supplies, temperatures, voltages, memory and disks, with alerts
 - [x] Computers with Intel AMT (vPro): what they are, whether they are on, and turning them on or off or resetting them, with a preview
 - [x] HTTPS by default. HTTP only for a source where an Admin ticked the box for it
-- [ ] Both tried on a real one
+- [x] Reading both tried on a real one
+- [ ] Turning a real computer on and off through Intel AMT
 - [ ] Proposed: turning a server on, off or restarting it through its BMC, with a preview
 - [ ] Newer BMCs that only have `ThermalSubsystem` and `PowerSubsystem`
 
 **Done when:** a server is listed with its health, and a failing fan gives an alert.
 
-**Status: reading is built, and power through Intel AMT.** Both were only tried against fakes, written from the schemas of DMTF and from the library of Intel. Notes:
+**Status: reading is built, and power through Intel AMT.** Reading works on a real server and a real computer, the latter over HTTP. HTTPS with AMT and turning on or off were only tried against a fake. Notes:
 
 - The server and its BMC are one device. The BMC is a management port of it, so its address doesn't show up as a stranger.
 - It goes together with an agent on that server by the system id, or else by a network port. Proxmox says neither of its nodes, so without an agent a person merges them once.
