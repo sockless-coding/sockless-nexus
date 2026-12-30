@@ -244,6 +244,168 @@ public sealed class FloorMapTests(PostgresFixture postgres) : IAsyncDisposable
         Assert.Contains(">Smart home</a>", html);
     }
 
+    // ---- Rooms ----
+
+    private static readonly Corner[] LShape = [new(0.1, 0.1), new(0.5, 0.1), new(0.5, 0.2), new(0.2, 0.2), new(0.2, 0.6), new(0.1, 0.6)];
+
+    [Fact]
+    public void An_outline_knows_what_is_inside()
+    {
+        Assert.True(Outline.Contains(LShape, new(0.45, 0.15)));
+        Assert.True(Outline.Contains(LShape, new(0.15, 0.5)));
+        Assert.False(Outline.Contains(LShape, new(0.4, 0.5))); // in the corner that it leaves out
+        Assert.Equal(0.08, Outline.Area(LShape), 6);
+        Assert.False(Outline.CrossesItself(LShape));
+
+        // The middle of its corners is outside. A place for a pin never is, and never on top of another pin.
+        List<Corner> taken = [];
+        for (var i = 0; i < 8; i++)
+        {
+            var spot = Outline.FreeSpot(LShape, 1.5, taken);
+            Assert.True(Outline.Contains(LShape, spot));
+            Assert.All(taken, t => Assert.True(Math.Abs(t.X - spot.X) + Math.Abs(t.Y - spot.Y) > 0.02));
+            taken.Add(spot);
+        }
+    }
+
+    [Theory]
+    [InlineData("10 10\n40 10\n40 40", null)]
+    [InlineData("10, 10\r\n40, 10\r\n\r\n40, 40\r\n10, 10", null)]
+    [InlineData("10 10\n40 10", "at least three")]
+    [InlineData("", "at least three")]
+    [InlineData("10 10\n40 10\n40 101", "Corner 3")]
+    [InlineData("10 10\n40 NaN\n40 40", "Corner 2")]
+    [InlineData("10,5 10,5\n40 10\n40 40", "Corner 1")]
+    [InlineData("10 10\n40 40\n40 10\n10 40", "cross each other")]
+    [InlineData("10 10\n10.1 10\n10.1 10.1", "too small")]
+    public void Corners_are_checked(string text, string? expected)
+    {
+        var corners = DrawRoomModel.Read(text, out var problem);
+        Assert.Equal(expected is null, corners is not null);
+        Assert.Contains(expected ?? "", problem);
+        if (corners is not null)
+            Assert.Equal([new(0.1, 0.1), new(0.4, 0.1), new(0.4, 0.4)], corners);
+        Assert.Null(DrawRoomModel.Read(string.Join('\n', Enumerable.Range(0, 101).Select(i => $"{i * 0.5} {(i % 2 == 0 ? 10 : 10 + i * 0.1)}")), out _));
+    }
+
+    private const string Left = "0 0\n50 0\n50 100\n0 100", Right = "50 0\n100 0\n100 100\n50 100";
+
+    [Fact]
+    public async Task Rooms_are_drawn_changed_and_taken_off()
+    {
+        await _app.ReadyAsync();
+        Location floor = new() { Name = "Ground", Kind = LocationKind.Floor }, kitchen = new() { Name = "Kitchen <1>", Kind = LocationKind.Room, ParentId = floor.Id }, elsewhere = new() { Name = "Shed", Kind = LocationKind.Room };
+        await QueryAsync(db => { db.Locations.AddRange(floor, kitchen, elsewhere); return db.SaveChangesAsync(Ct); });
+        var browser = await _app.SignedInAsync(Role.Operator);
+        var url = await MapAsync(browser, "Ground");
+        await QueryAsync(async db => { (await db.FloorMaps.SingleAsync(Ct)).LocationId = floor.Id; return await db.SaveChangesAsync(Ct); });
+        Task<HttpResponseMessage> DrawAsync(string? location, string name, string corners) => browser.SubmitAsync(url + "/rooms/new", new() { ["LocationId"] = location ?? "", ["Name"] = name, ["Corners"] = corners });
+
+        var form = await browser.GetStringAsync(url + "/rooms/new", Ct);
+        Assert.Contains($"{kitchen.Id}", form);
+        Assert.DoesNotContain($"{elsewhere.Id}", form); // on another floor
+        Assert.Contains("enter the name", await (await DrawAsync(null, " ", Left)).TextAsync());
+        Assert.Contains("gone, or it is on a map", await (await DrawAsync($"{elsewhere.Id}", "", Left)).TextAsync());
+        var refused = await (await DrawAsync(null, "Hall", "1 1")).TextAsync();
+        Assert.Contains("at least three", refused);
+        Assert.Contains("value=\"Hall\"", refused);
+        Assert.Equal(3, await QueryAsync(db => db.Locations.CountAsync(Ct)));
+
+        var drawn = await DrawAsync($"{kitchen.Id}", "", Left);
+        Assert.StartsWith(url + "?room=", drawn.Headers.Location!.ToString());
+        Assert.Contains("gone, or it is on a map", await (await DrawAsync($"{kitchen.Id}", "", Left)).TextAsync());
+        Assert.Contains("is on a map already", await (await DrawAsync(null, "kitchen <1>", Left)).TextAsync());
+        Assert.Equal(HttpStatusCode.Redirect, (await DrawAsync(null, "Hall", Right)).StatusCode);
+        var hall = await QueryAsync(db => db.Locations.AsNoTracking().SingleAsync(l => l.Name == "Hall", Ct));
+        Assert.Equal((LocationKind.Room, floor.Id), (hall.Kind, hall.ParentId));
+
+        var html = await browser.GetStringAsync(url, Ct);
+        Assert.Equal(2, Regex.Count(html, "data-room="));
+        Assert.Contains("points=\"0,0 50,0 50,100 0,100\"", html);
+        Assert.Contains("Kitchen &lt;1&gt;", html);
+        Assert.Contains("Rooms: 2", html);
+
+        var room = await QueryAsync(db => db.MapRooms.AsNoTracking().SingleAsync(r => r.LocationId == kitchen.Id, Ct));
+        Assert.Contains("50 100", await browser.GetStringAsync($"{url}/rooms/{room.Id}", Ct));
+        Assert.Equal(HttpStatusCode.Redirect, (await browser.SubmitAsync($"{url}/rooms/{room.Id}", new() { ["Corners"] = "0 0\n40 0\n40 100" })).StatusCode);
+        Assert.Equal([new(0, 0), new(0.4, 0), new(0.4, 1)], await QueryAsync(async db => (await db.MapRooms.AsNoTracking().SingleAsync(r => r.Id == room.Id, Ct)).Corners));
+        Assert.Equal(HttpStatusCode.NotFound, (await browser.GetAsync($"{url}/rooms/{Guid.NewGuid()}", Ct)).StatusCode);
+
+        // The outline goes, the room stays. A room that is deleted takes its outline with it.
+        Assert.Equal(url, (await browser.SubmitAsync($"{url}/rooms/{room.Id}", [], "?handler=Delete")).Headers.Location?.ToString());
+        Assert.True(await QueryAsync(db => db.Locations.AnyAsync(l => l.Id == kitchen.Id, Ct)));
+        await browser.SubmitAsync($"/locations/{hall.Id}", [], "?handler=Delete");
+        Assert.Equal(0, await QueryAsync(db => db.MapRooms.CountAsync(Ct)));
+        Assert.Equal(["map.created", "map.room-drawn", "map.room-drawn", "map.room-changed", "map.room-removed"],
+            await QueryAsync(db => db.Audit.Where(a => a.Action.StartsWith("map.")).OrderBy(a => a.Id).Select(a => a.Action).ToListAsync(Ct)));
+    }
+
+    [Fact]
+    public async Task A_room_fills_in_a_location_but_never_replaces_one()
+    {
+        await AddAsync(("new", DeviceKind.Sensor), ("broad", DeviceKind.Sensor), ("other", DeviceKind.Sensor), ("late", DeviceKind.Sensor), ("waiting", DeviceKind.Sensor));
+        Location floor = new() { Name = "Ground", Kind = LocationKind.Floor }, kitchen = new() { Name = "Kitchen", Kind = LocationKind.Room, ParentId = floor.Id }, hall = new() { Name = "Hall", Kind = LocationKind.Room, ParentId = floor.Id };
+        var rack = new Rack { Name = "Cabinet" };
+        await QueryAsync(async db =>
+        {
+            db.Locations.AddRange(floor, kitchen, hall);
+            db.Racks.Add(rack);
+            await db.SaveChangesAsync(Ct);
+            foreach (var (name, location) in new[] { ("broad", floor), ("other", hall), ("waiting", kitchen) })
+                (await db.Devices.SingleAsync(d => d.Id == _devices[name].Id, Ct)).LocationId = location.Id;
+            return await db.SaveChangesAsync(Ct);
+        });
+        async Task<Guid?> LocationAsync(string name) => await QueryAsync(db => db.Devices.Where(d => d.Id == _devices[name].Id).Select(d => d.LocationId).SingleAsync(Ct));
+        var browser = await _app.SignedInAsync(Role.Operator);
+        var url = await MapAsync(browser, "Ground");
+        Task<HttpResponseMessage> PlaceAsync(Guid what, string x, string y, Guid? inside = null) =>
+            browser.SubmitAsync($"{url}?place={what}", new() { ["thing"] = $"{what}", ["x"] = x, ["y"] = y, ["inside"] = $"{inside}" }, "&handler=Place");
+
+        await PlaceAsync(_devices["late"].Id, "10", "10"); // before there is a room
+        Assert.Null(await LocationAsync("late"));
+        await browser.SubmitAsync(url + "/rooms/new", new() { ["LocationId"] = $"{kitchen.Id}", ["Corners"] = Left });
+        await browser.SubmitAsync(url + "/rooms/new", new() { ["LocationId"] = $"{hall.Id}", ["Corners"] = Right });
+        var room = await QueryAsync(db => db.MapRooms.AsNoTracking().SingleAsync(r => r.LocationId == kitchen.Id, Ct));
+        Assert.Null(await LocationAsync("late")); // drawing doesn't change devices
+
+        Assert.Equal(HttpStatusCode.Redirect, (await PlaceAsync(_devices["new"].Id, "", "", room.Id)).StatusCode);
+        var pin = await QueryAsync(db => db.Pins.AsNoTracking().SingleAsync(p => p.DeviceId == _devices["new"].Id, Ct));
+        Assert.True(pin.X is > 0.05 and < 0.45);
+        await PlaceAsync(_devices["broad"].Id, "20", "20", null);
+        await PlaceAsync(rack.Id, "30", "30");
+        await PlaceAsync(_devices["other"].Id, "40", "40");
+        Assert.Equal((kitchen.Id, kitchen.Id, hall.Id), (await LocationAsync("new"), await LocationAsync("broad"), await LocationAsync("other")));
+        Assert.Equal(kitchen.Id, await QueryAsync(db => db.Racks.Select(r => r.LocationId).SingleAsync(Ct)));
+
+        // Moving to another room keeps what is there, too.
+        await browser.SubmitAsync(url, At("moved", pin.Id, "80", "50"), "?handler=Move");
+        Assert.Equal(kitchen.Id, await LocationAsync("new"));
+        Assert.Contains("Change it to Hall", await browser.GetStringAsync($"{url}?pin={pin.Id}", Ct));
+        await browser.SubmitAsync($"{url}?pin={pin.Id}", new() { ["moved"] = $"{pin.Id}" }, "&handler=UseRoom");
+        Assert.Equal(hall.Id, await LocationAsync("new"));
+
+        // The room lists what is in it, and what should be.
+        var html = await browser.GetStringAsync($"{url}?room={room.Id}", Ct);
+        Assert.Contains("Ground / Hall", html);
+        Assert.Contains($"?place={_devices["waiting"].Id}", html);
+        Assert.Contains("One thing in this room", html);
+        await browser.SubmitAsync($"{url}?room={room.Id}", [], "&handler=UseRoom");
+        Assert.Equal((kitchen.Id, hall.Id), (await LocationAsync("late"), await LocationAsync("other"))); // only where nobody said it
+        var other = await QueryAsync(db => db.Pins.AsNoTracking().SingleAsync(p => p.DeviceId == _devices["other"].Id, Ct));
+        await browser.SubmitAsync($"{url}?room={room.Id}", new() { ["moved"] = $"{other.Id}" }, "&handler=UseRoom");
+        Assert.Equal(kitchen.Id, await LocationAsync("other"));
+
+        var viewer = await _app.SignedInAsync(Role.Viewer);
+        Assert.DoesNotContain("UseRoom\" class=\"actions", await viewer.GetStringAsync($"{url}?room={room.Id}", Ct));
+        Assert.DoesNotContain("/rooms/", await viewer.GetStringAsync($"{url}?view=rooms", Ct));
+        foreach (var path in new[] { $"{url}?handler=UseRoom&room={room.Id}", $"{url}/rooms/new", $"{url}/rooms/{room.Id}", $"{url}/rooms/{room.Id}?handler=Delete" })
+        {
+            var token = Regex.Match(await viewer.GetStringAsync("/account/password", Ct), "__RequestVerificationToken\" type=\"hidden\" value=\"([^\"]+)").Groups[1].Value;
+            Assert.Equal("/access-denied", (await viewer.PostAsync(path, new FormUrlEncodedContent(new Dictionary<string, string> { ["__RequestVerificationToken"] = token }), Ct)).Headers.Location?.AbsolutePath);
+        }
+        Assert.Equal(2, await QueryAsync(db => db.MapRooms.CountAsync(Ct)));
+    }
+
     [Fact]
     public async Task A_viewer_looks_but_changes_nothing()
     {

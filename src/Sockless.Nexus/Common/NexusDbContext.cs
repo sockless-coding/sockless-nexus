@@ -37,6 +37,7 @@ public sealed class NexusDbContext(DbContextOptions<NexusDbContext> options) : I
     public DbSet<FloorMap> FloorMaps => Set<FloorMap>();
     public DbSet<FloorImage> FloorImages => Set<FloorImage>();
     public DbSet<MapPin> Pins => Set<MapPin>();
+    public DbSet<MapRoom> MapRooms => Set<MapRoom>();
     public DbSet<Change> Changes => Set<Change>();
     public DbSet<HistoryEvent> Events => Set<HistoryEvent>();
     public DbSet<Alert> Alerts => Set<Alert>();
@@ -229,6 +230,14 @@ public sealed class NexusDbContext(DbContextOptions<NexusDbContext> options) : I
             e.Property(m => m.Id).ValueGeneratedNever();
             e.HasOne<Location>().WithMany().HasForeignKey(m => m.LocationId).OnDelete(DeleteBehavior.Restrict);
             e.HasMany(m => m.Pins).WithOne().HasForeignKey(p => p.MapId).OnDelete(DeleteBehavior.Cascade);
+            e.HasMany(m => m.Rooms).WithOne().HasForeignKey(r => r.MapId).OnDelete(DeleteBehavior.Cascade);
+        });
+        builder.Entity<MapRoom>(e =>
+        {
+            e.Property(r => r.Id).ValueGeneratedNever();
+            e.HasIndex(r => r.LocationId).IsUnique();
+            Json(e.Property(r => r.Corners));
+            e.HasOne<Location>().WithMany().HasForeignKey(r => r.LocationId).OnDelete(DeleteBehavior.Cascade);
         });
         builder.Entity<FloorImage>(e =>
         {

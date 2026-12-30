@@ -5,13 +5,13 @@
 <p class="breadcrumbs"><a href="/maps">Floor maps</a> / @map.Name</p>
 <div class="page-header">
     <div><h1>@map.Name</h1>@if (Model.LocationPath is { } path) { <p>@path</p> }</div>
-    @if (canEdit) { <a class="btn" href="/maps/@map.Id/edit">Edit</a> }
+    @if (canEdit) { <div class="actions"><a class="btn" href="/maps/@map.Id/rooms/new">Draw a room</a><a class="btn" href="/maps/@map.Id/edit">Edit</a></div> }
 </div>
 <partial name="/Common/Layout/_Errors.cshtml" />
 <nav class="actions views no-print" aria-label="View">
-    @foreach (var (view, words) in new[] { (FloorMapView.Map, "Map"), (FloorMapView.List, "List"), (FloorMapView.Unplaced, $"Not placed: {Model.Unplaced.Count}") })
+    @foreach (var (view, words) in new[] { (FloorMapView.Map, "Map"), (FloorMapView.List, "List"), (FloorMapView.Rooms, $"Rooms: {Model.Rooms.Count}"), (FloorMapView.Unplaced, $"Not placed: {Model.Unplaced.Count}") })
     {
-        if (view != FloorMapView.Unplaced || Model.Unplaced.Count > 0 || Model.View == view) { <a class="btn" href="@Model.LinkTo(view)" aria-current="@(view == Model.View ? "true" : null)">@words</a> }
+        if (view is FloorMapView.Map or FloorMapView.List || Model.View == view || (view == FloorMapView.Rooms ? Model.Rooms.Count : Model.Unplaced.Count) > 0) { <a class="btn" href="@Model.LinkTo(view)" aria-current="@(view == Model.View ? "true" : null)">@words</a> }
     }
 </nav>
 @if (Model.View == FloorMapView.Unplaced)
@@ -23,12 +23,33 @@
         {
             <p class="secondary">What is in a rack is placed with the rack.</p>
             <table>
-                <thead><tr><th>What</th><th>Kind</th>@if (canEdit) { <th class="row-actions">Actions</th> }</tr></thead>
+                <thead><tr><th>What</th><th>Kind</th><th>Location</th>@if (canEdit) { <th class="row-actions">Actions</th> }</tr></thead>
                 <tbody>
                 @foreach (var thing in Model.Unplaced)
                 {
-                    <tr><td><a href="@thing.Url">@thing.Name</a></td><td>@thing.Kind</td>
+                    <tr><td><a href="@thing.Url">@thing.Name</a></td><td>@thing.Kind</td><td>@(Model.PathOf(thing.LocationId) ?? "–")</td>
                         @if (canEdit) { <td class="row-actions"><a class="btn" href="/maps/@map.Id?place=@thing.Id" aria-label="Place @thing.Name on this map">Place</a></td> }</tr>
+                }
+                </tbody>
+            </table>
+        }
+    </section>
+    return;
+}
+@if (Model.View == FloorMapView.Rooms)
+{
+    <section class="card">
+        <h2>Rooms on this map</h2>
+        @if (Model.Rooms.Count == 0) { <p class="secondary">No rooms are drawn yet.</p> }
+        else
+        {
+            <table>
+                <thead><tr><th>Room</th><th>On the map</th><th>Not placed</th>@if (canEdit) { <th class="row-actions">Actions</th> }</tr></thead>
+                <tbody>
+                @foreach (var room in Model.Rooms)
+                {
+                    <tr><td><a href="@Model.LinkToRoom(room, Model.Layer)">@Model.NameOf(room)</a></td><td class="mono">@Model.In(room).Count()</td><td class="mono">@Model.UnplacedIn(room).Count()</td>
+                        @if (canEdit) { <td class="row-actions"><a class="btn" href="/maps/@map.Id/rooms/@room.Id" aria-label="Change the outline of @Model.NameOf(room)">Outline</a></td> }</tr>
                 }
                 </tbody>
             </table>
@@ -41,11 +62,12 @@
     <section class="card">
         <div class="card-header map-bar"><partial name="/Features/FloorMaps/_Layers.cshtml" model="Model" /></div>
         <table>
-            <thead><tr><th>On this map</th><th>Kind</th><th>Cable leads to</th></tr></thead>
+            <thead><tr><th>On this map</th><th>Kind</th><th>Room</th><th>Cable leads to</th></tr></thead>
             <tbody>
             @foreach (var shown in Model.Visible)
             {
                 <tr><td><a href="@Model.LinkTo(shown.Pin.Id, Model.Layer)">@shown.Name</a>@if (shown.IsMissing) { <text> </text><span class="badge danger">Missing</span> }</td><td>@shown.Kind</td>
+                    <td>@if (shown.Room is { } room) { <a href="@Model.LinkToRoom(room, Model.Layer)">@Model.NameOf(room)</a> } else { @("–") }</td>
                     <td>@if (shown.Device is { } device) { foreach (var way in Model.CablesOf(device.Id)) { var end = way[^1]; <div>@Model.NameOf(end.DeviceId)@(Model.PortOf(end) is { } port ? $", {port}" : "")</div> } }</td></tr>
             }
             </tbody>
@@ -64,8 +86,9 @@
     @if (canEdit && Model.Placing is { } placing)
     {
         <form method="post" asp-antiforgery="true" action="@Model.LinkTo(null, Model.Layer)&amp;handler=Place" id="pin-place" class="actions no-print">
-            <p><strong>Where is @placing.Name?</strong> Click on the map, or enter the position.</p>
+            <p><strong>Where is @placing.Name?</strong> Click on the map@(Model.Rooms.Count > 0 ? ", choose a room" : ""), or enter the position.</p>
             <input type="hidden" name="thing" value="@placing.Id">
+            @if (Model.Rooms.Count > 0) { var likely = Model.RoomFor(placing); <div class="field"><label for="place-inside">Somewhere in</label><select id="place-inside" name="inside"><option value="">–</option>@foreach (var room in Model.Rooms) { <option value="@room.Id" selected="@(room == likely)">@Model.NameOf(room)</option> }</select></div> }
             <div class="field"><label for="place-x">From the left, %</label><input id="place-x" name="x" type="number" min="0" max="100" step="any"></div>
             <div class="field"><label for="place-y">From the top, %</label><input id="place-y" name="y" type="number" min="0" max="100" step="any"></div>
             <button class="btn primary" type="submit">Place</button><a class="btn" href="@Model.LinkTo(FloorMapView.Unplaced)">Cancel</a>
@@ -75,7 +98,8 @@
         <div class="map-sheet">
             @* Browsers may not store it, so htmx keeps it when only the pins change. *@
             <img id="picture-@map.ImageHash" hx-preserve="true" src="/maps/@map.Id?handler=Image&amp;v=@map.ImageHash" width="@map.Width" height="@map.Height" alt="">
-            <svg class="map-pins" role="group" aria-label="Pins">
+            <svg class="map-pins" role="group" aria-label="@(Model.Rooms.Count > 0 ? "Rooms and pins" : "Pins")">
+                <partial name="/Features/FloorMaps/_Rooms.cshtml" model="Model.Shapes" />
                 @foreach (var shown in Model.Visible.OrderBy(s => s == Model.Selected))
                 {
                     var classes = $"pin{(shown.IsMissing ? " missing" : "")}{(shown == Model.Selected ? " selected" : "")}";
@@ -108,6 +132,15 @@
         <div class="card-header"><h2><a href="@selected.Url">@selected.Name</a></h2>@if (selected.IsMissing) { <span class="badge danger">@(selected.Rack is null ? "Missing" : "Something in it is missing")</span> }</div>
         <dl>
             <dt>Kind</dt><dd>@selected.Kind</dd>
+            @if (selected.Room is { } around)
+            {
+                <dt>Room</dt><dd><a href="@Model.LinkToRoom(around, Model.Layer)">@Model.NameOf(around)</a></dd>
+                if (Model.Fit(selected.LocationId, around) != RoomFit.Same)
+                {
+                    <dt>Its location says</dt><dd>@(Model.PathOf(selected.LocationId) ?? "Nothing yet")
+                        @if (canEdit) { <form method="post" asp-antiforgery="true" action="@here&amp;handler=UseRoom" class="actions no-print"><button class="btn" type="submit" name="moved" value="@selected.Pin.Id">Change it to @Model.NameOf(around)</button></form> }</dd>
+                }
+            }
             @if (selected.Rack is { } rack)
             {
                 <dt>In it</dt><dd>@foreach (var (at, device) in Model.DevicesIn(rack).Index()) { @(at == 0 ? "" : ", ")<a href="/devices/@device.Id">@device.Name</a> }</dd>
@@ -133,6 +166,38 @@
                 <div class="field"><label for="move-y">From the top, %</label><input id="move-y" name="y" type="number" min="0" max="100" step="any" value="@ShowFloorMapModel.Percent(selected.Pin.Y)"></div>
                 <button class="btn" type="submit">Move</button>
                 <button class="btn" type="submit" formaction="@here&amp;handler=Remove">Take off the map</button>
+            </form>
+        }
+    </section>
+}
+else if (Model.SelectedRoom is { } room)
+{
+    var (inside, waiting) = (Model.In(room).ToList(), Model.UnplacedIn(room).ToList());
+    var open = inside.Count(s => Model.Fit(s.LocationId, room) == RoomFit.Open);
+    <section class="card" id="selected">
+        <div class="card-header"><h2>@Model.NameOf(room)</h2><div class="actions no-print"><a class="btn" href="/devices?location=@room.LocationId">Its devices</a>@if (canEdit) { <a class="btn" href="/maps/@map.Id/rooms/@room.Id">Change outline</a> }</div></div>
+        @if (inside.Count + waiting.Count == 0) { <p class="secondary">Nothing is in this room yet.</p> }
+        else
+        {
+            <form method="post" asp-antiforgery="true" action="@Model.LinkToRoom(room, Model.Layer)&amp;handler=UseRoom" class="stack">
+                @if (canEdit && open > 0) { <div class="callout"><p>@(open == 1 ? "One thing in this room doesn't" : $"{open} things in this room don't") say yet which room @(open == 1 ? "it is" : "they are") in.</p><button class="btn no-print" type="submit">Use @Model.NameOf(room) for @(open == 1 ? "it" : "them")</button></div> }
+                <table>
+                    <thead><tr><th>What</th><th>Kind</th><th>Its location says</th>@if (canEdit) { <th class="row-actions">Actions</th> }</tr></thead>
+                    <tbody>
+                    @foreach (var shown in inside)
+                    {
+                        var fit = Model.Fit(shown.LocationId, room);
+                        <tr><td><a href="@Model.LinkTo(shown.Pin.Id, Model.Layer)">@shown.Name</a>@if (shown.IsMissing) { <text> </text><span class="badge danger">Missing</span> }</td><td>@shown.Kind</td>
+                            <td>@(fit == RoomFit.Same ? "This room" : Model.PathOf(shown.LocationId) ?? "Nothing yet")</td>
+                            @if (canEdit) { <td class="row-actions">@if (fit == RoomFit.Other) { <button class="btn" type="submit" name="moved" value="@shown.Pin.Id" aria-label="Change the location of @shown.Name to @Model.NameOf(room)">Change to this room</button> }</td> }</tr>
+                    }
+                    @foreach (var thing in waiting)
+                    {
+                        <tr><td><a href="@thing.Url">@thing.Name</a> <span class="badge">Not placed</span></td><td>@thing.Kind</td><td>This room</td>
+                            @if (canEdit) { <td class="row-actions"><a class="btn" href="/maps/@map.Id?place=@thing.Id" aria-label="Place @thing.Name on this map">Place</a></td> }</tr>
+                    }
+                    </tbody>
+                </table>
             </form>
         }
     </section>

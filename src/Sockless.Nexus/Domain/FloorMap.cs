@@ -14,6 +14,10 @@ public sealed class FloorMap
     /// <summary>Changes with the image, so that an open page notices.</summary>
     public string ImageHash { get; set; } = "";
     public List<MapPin> Pins { get; private set; } = [];
+    public List<MapRoom> Rooms { get; private set; } = [];
+
+    /// <summary>Where outlines overlap, the smallest room.</summary>
+    public MapRoom? RoomAt(double x, double y) => Rooms.Where(r => Outline.Contains(r.Corners, new(x, y))).MinBy(r => Outline.Area(r.Corners));
 
     public object Snapshot() => new { Name, LocationId, Width, Height, ImageHash };
 }
@@ -38,6 +42,19 @@ public sealed class MapPin
     public double Y { get; set; }
 
     public object Snapshot() => new { MapId, DeviceId, RackId, X, Y };
+}
+
+/// <summary>The outline of a room on a map. The room itself is a location, which is in one place only.</summary>
+public sealed class MapRoom
+{
+    public Guid Id { get; init; } = Guid.CreateVersion7();
+    public Guid MapId { get; set; }
+    public Guid LocationId { get; set; }
+
+    /// <summary>In order around it. Give it a new list to change it, or the change isn't noticed.</summary>
+    public List<Corner> Corners { get; set; } = [];
+
+    public object Snapshot() => new { MapId, LocationId, Corners };
 }
 
 /// <summary>What of a map to show.</summary>

@@ -1,0 +1,33 @@
+@page "/maps/{id:guid}/rooms/{room:guid}"
+@model DrawRoomModel
+@using Sockless.Nexus.Features.FloorMaps
+@{ var map = Model.Map; var back = $"/maps/{map.Id}" + (Model.Room is { } own ? $"?room={own}" : ""); ViewData["Title"] = Model.RoomName is { } known ? $"Outline of {known}" : "Draw a room"; ViewData["Section"] = "Floor maps"; }
+<p class="breadcrumbs"><a href="/maps">Floor maps</a> / <a href="@back">@map.Name</a> / @(Model.RoomName ?? "New room")</p>
+<div class="page-header"><div><h1>@ViewData["Title"]</h1></div></div>
+<form method="post" class="stack">
+    <partial name="/Common/Layout/_Errors.cshtml" />
+    <section class="card">
+        <div class="card-header map-bar">
+            <p>Click on every corner of the room, in order.</p>
+            <div class="actions"><button class="btn" type="button" data-room-clear>Start again</button><button class="btn" type="button" data-map-zoom="-1" aria-label="Zoom out">−</button><button class="btn" type="button" data-map-zoom="1" aria-label="Zoom in">+</button><button class="btn" type="button" data-map-zoom="fit">Whole map</button></div>
+        </div>
+        <div class="map drawing" data-map="@map.Id" tabindex="0" role="region" aria-label="Map of @map.Name">
+            <div class="map-sheet">
+                <img id="picture-@map.ImageHash" hx-preserve="true" src="/maps/@map.Id?handler=Image&amp;v=@map.ImageHash" width="@map.Width" height="@map.Height" alt="">
+                <svg class="map-pins" role="group" aria-label="Corners"><partial name="/Features/FloorMaps/_Rooms.cshtml" model="Model.Others" /></svg>
+            </div>
+        </div>
+        <p class="secondary small">Drag a corner to move it, or select it with Tab and use the arrow keys (Shift for small steps). Delete removes it. Click on a line to add a corner in it. Corners line up with others nearby; hold Alt to put one exactly where you click.</p>
+    </section>
+    <section class="card stack">
+        @if (Model.RoomName is null)
+        {
+            @if (Model.Choices.Count > 0) { <div class="field"><label for="LocationId">Room</label><select id="LocationId" name="LocationId"><option value="">A new room, with the name below</option>@foreach (var node in Model.Choices) { <option value="@node.Location.Id" selected="@(node.Location.Id == Model.LocationId)">@node.Path</option> }</select></div> }
+            <div class="field"><label for="Name">Name of a new room</label><input id="Name" name="Name" type="text" maxlength="100" autocomplete="off" value="@Model.Name"></div>
+        }
+        <div class="field"><label for="Corners">Corners</label><textarea id="Corners" name="Corners" rows="6" class="mono" spellcheck="false" data-room-corners aria-describedby="corners-help">@Model.Corners</textarea>
+            <p class="hint" id="corners-help">One to a line, in order around the room: from the left and from the top, in percent. "12.5 40" for example.</p></div>
+    </section>
+    <div class="actions"><button class="btn primary" type="submit">Save room</button><a class="btn" href="@back">Cancel</a></div>
+</form>
+@if (Model.RoomName is { } name) { <partial name="/Common/Layout/_Delete.cshtml" model="@($"the outline of {name}")" /> }

@@ -1,0 +1,10 @@
+@model IEnumerable<Sockless.Nexus.Features.FloorMaps.RoomShape>
+@* In the svg of the pins and before them, or it would lie above the rooms and catch every click. *@
+<svg class="map-rooms" viewBox="0 0 100 100" preserveAspectRatio="none" width="100%" height="100%">
+    @foreach (var shape in Model)
+    {
+        if (shape.Url is null) { <g class="room"><title>@shape.Name</title><polygon points="@shape.Points" /></g> }
+        else { <a class="room@(shape.IsSelected ? " selected" : "")" href="@shape.Url" data-room="@shape.Room.Id" aria-label="@shape.Name, room" aria-current="@(shape.IsSelected ? "true" : null)"><title>@shape.Name</title><polygon points="@shape.Points" /></a> }
+    }
+</svg>
+@foreach (var shape in Model) { <svg x="@shape.X%" y="@shape.Y%"><text class="room-name" y="4" text-anchor="middle" aria-hidden="true" data-x="@shape.X" data-y="@shape.Y" data-points="@shape.Points">@shape.Name</text></svg> }
