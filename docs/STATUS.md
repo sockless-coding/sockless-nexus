@@ -46,6 +46,7 @@ Last updated: 2026-12-30. Read this first when picking the work up again, and up
 - Release 2026.12.7, with phase 17. Release 2026.12.8, with live software updates, newer releases of systems and the exposures as a map
 - Release 2026.12.9, with phase 18, machines that come and go, the copy buttons and the inventory of phase 19
 - Release 2026.12.10, with the health of a NAS (phase 19), Home Assistant (phase 20), and Zigbee and Thread (phase 21)
+- Release 2026.12.11, with phase 22 so far and more patience with slow tables over SNMP
 - Phase 22, except reading devices on Wi-Fi: kinds for smart plugs, lights, sensors and more, types of your own, a page for the smart home, and lights and plugs switched through Home Assistant. After release 2026.12.10
 - Phase 13, except for the trial: the first release (2026.12.1), release workflow, backup and restore, README with setup per vendor, and a security review
 
