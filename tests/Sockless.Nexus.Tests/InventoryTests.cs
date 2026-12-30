@@ -303,6 +303,40 @@ public sealed class InventoryTests(PostgresFixture postgres) : IAsyncDisposable
     }
 
     [Fact]
+    public async Task Only_who_was_seen_lately_is_in_conflict_about_an_address()
+    {
+        var browser = await _app.SignedInAsync(Role.Operator);
+        var url = await CreatedAsync(browser, "/networks/new", new() { ["Input.Name"] = "Lab", ["Input.Prefix"] = "192.0.2.0/24" });
+        var source = new Source { Name = "firewall", Kind = SourceKind.PfSense, Enabled = false };
+        await QueryAsync(db => { db.Sources.Add(source); return db.SaveChangesAsync(Ct); });
+        var now = DateTimeOffset.UtcNow;
+
+        // A container that was made again twice, and has another MAC address each time.
+        await SeenAsync("020000000001", now.AddDays(-1));
+        await SeenAsync("020000000002", now.AddMinutes(-61));
+        await SeenAsync("020000000003", now);
+        var html = await browser.GetStringAsync(url, Ct);
+        Assert.DoesNotContain("Conflict", html);
+        Assert.DoesNotContain("Used by more than one", html);
+        Assert.Equal(2, html.Split(">Earlier<").Length - 1);
+
+        // Two that take turns in the ARP table.
+        await SeenAsync("020000000004", now.AddMinutes(-40));
+        html = await browser.GetStringAsync(url, Ct);
+        Assert.Equal(2, html.Split(">Conflict<").Length - 1);
+        Assert.Equal(2, html.Split(">Earlier<").Length - 1);
+
+        async Task SeenAsync(string mac, DateTimeOffset at)
+        {
+            var device = Named(mac);
+            var item = new Domain.NetworkInterface { DeviceId = device.Id, SourceId = source.Id, Name = "eth0", Mac = PhysicalAddress.Parse(mac) };
+            item.Addresses.Add(new() { InterfaceId = item.Id, Ip = IPAddress.Parse("192.0.2.4"), SourceId = source.Id, LastSeenAt = at });
+            device.Interfaces.Add(item);
+            await AddAsync(device);
+        }
+    }
+
+    [Fact]
     public async Task Locations_form_a_tree()
     {
         var browser = await _app.SignedInAsync(Role.Operator);
