@@ -6,6 +6,7 @@ using Sockless.Nexus.Common.Collection;
 using Sockless.Nexus.Domain;
 using Sockless.Nexus.Fakes;
 using Sockless.Nexus.Features.Alerts;
+using Sockless.Nexus.Features.Zigbee;
 using Sockless.Nexus.Integrations.Slzb;
 using Sockless.Nexus.Integrations.Zigbee2Mqtt;
 
@@ -281,6 +282,16 @@ public sealed class ZigbeeTests(PostgresFixture postgres) : IAsyncLifetime
         Assert.Contains("couldn't question the network", html);
         Assert.Contains("Didn't answer", html);
         Assert.Equal(mesh.ReadAt, await QueryAsync(db => db.ZigbeeMeshes.Select(m => m.ReadAt).SingleAsync(Ct)));
+    }
+
+    [Fact]
+    public async Task Can_be_stopped_after_it_was_disposed()
+    {
+        // A host that is disposed while it stops does it in that order, now and then.
+        await _app.ReadyAsync();
+        var reader = _app.Services.GetRequiredService<MeshReader>();
+        reader.Dispose();
+        await reader.StopAsync(Ct);
     }
 
     [Fact]

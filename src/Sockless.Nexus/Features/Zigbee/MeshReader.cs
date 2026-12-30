@@ -89,5 +89,6 @@ public sealed class MeshReader(IServiceScopeFactory scopes, CollectionRunner run
         await Task.WhenAll(_running.Values.Select(r => r.Done.Task)).WaitAsync(ct);
     }
 
-    public void Dispose() => _stopping.Dispose();
+    /// <summary>Only cancels, as <see cref="BackgroundService"/> does: a host can still stop it afterwards.</summary>
+    public void Dispose() => _stopping.Cancel();
 }
