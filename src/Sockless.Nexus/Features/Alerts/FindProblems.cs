@@ -32,7 +32,7 @@ public sealed class FindProblems(NexusDbContext db)
         return
         [
             .. await NewDevicesAsync(now, ct), .. await MissingDevicesAsync(ct), .. await SourcesAsync(sources, ct), .. Backups(sources), .. await AgentsAsync(now, ct),
-            .. await ConflictsAsync(sources, now, ct), .. await ChangesAsync(now, ct), .. await WarrantiesAsync(now, ct), .. await SoftwareAsync(now, ct), .. await VulnerabilitiesAsync(ct), .. await EndOfSupportAsync(now, ct),
+            .. await ConflictsAsync(sources, now, ct), .. await ChangesAsync(now, ct), .. await WarrantiesAsync(now, ct), .. await SoftwareAsync(now, ct), .. await VulnerabilitiesAsync(ct), .. await EndOfSupportAsync(now, ct), .. await StorageAsync(ct),
         ];
     }
 
@@ -52,8 +52,51 @@ public sealed class FindProblems(NexusDbContext db)
         AlertKind.Vulnerability => await db.Machines.AnyAsync(m => m.SourceId == alert.SubjectId, ct) && !await db.Findings.AnyAsync(f => f.SourceId == alert.SubjectId && f.IsExploited && f.Fixed != null, ct),
         // It isn't found any more after an upgrade, or when its makers moved the date.
         AlertKind.EndOfSupport => await db.Machines.AnyAsync(m => m.SourceId == alert.SubjectId, ct),
+        // Only when that very part is fine again. One that was taken out is not solved, and neither is one that nobody asks about any more.
+        AlertKind.Storage => (await HardwareAsync(ct)).SelectMany(h => Parts(h.Device, h.Hardware, _ => false)).Any(p => p.Key == alert.Key && p.IsGood),
         _ => false,
     };
+
+    private async Task<List<(Device Device, HardwareFact Hardware)>> HardwareAsync(CancellationToken ct) =>
+        [.. (await db.Records.AsNoTracking().Where(r => r.MissingSince == null && db.Sources.Any(s => s.Id == r.SourceId && s.Enabled && s.Kind == SourceKind.Qnap))
+            .Join(db.Devices.AsNoTracking().Where(d => d.Status != DeviceStatus.Retired), r => r.DeviceId, d => d.Id, (r, d) => new { Record = r, Device = d }).ToListAsync(ct))
+            .Where(x => x.Record.Facts.Hardware is not null).Select(x => (x.Device, x.Record.Facts.Hardware!))];
+
+    private async Task<List<Problem>> StorageAsync(CancellationToken ct)
+    {
+        var known = await db.Alerts.Where(a => a.Kind == AlertKind.Storage).Select(a => a.Key).ToListAsync(ct);
+        return [.. (await HardwareAsync(ct)).SelectMany(h => Parts(h.Device, h.Hardware, known.Contains)).Select(p => p.Problem).OfType<Problem>().DistinctBy(p => p.Key)];
+    }
+
+    /// <summary>Everything in a NAS that can break or fill up.</summary>
+    /// <param name="isKnown">Whether there is an alert with this key already.</param>
+    private static IEnumerable<(string Key, bool IsGood, Problem? Problem)> Parts(Device device, HardwareFact hardware, Func<string, bool> isKnown)
+    {
+        foreach (var disk in hardware.Disks)
+            yield return State(disk.Name, disk.State, $"{(disk.Model is null ? "" : Name(disk.Model) + ". ")}Check your backup, and replace the disk if it goes on.");
+        foreach (var part in hardware.Storage)
+        {
+            yield return State(part.Name, part.State, $"{(part.Detail is null ? "" : Name(part.Detail) + ". ")}Look at the NAS itself for the reason.");
+            if (part is not { IsVolume: true, UsedPercent: { } used })
+                continue;
+            var subject = $"{device.Id}/{part.Name}/full";
+            // Once there is an alert, it takes a bit more space to end it. Otherwise it would come and go around the limit.
+            var isFull = used >= (isKnown(Alert.KeyFor(AlertKind.Storage, subject)) ? StorageFact.NearlyFull - 2 : StorageFact.NearlyFull);
+            yield return Of(subject, !isFull, $"{part.Name} of {Name(device.Name)} is nearly full", $"{(part.Detail is null ? "" : Name(part.Detail) + ". ")}{used}% is used, and {Labels.Size(part.FreeBytes!.Value, isDisk: true)} is free.");
+        }
+        foreach (var part in hardware.Fans.Concat(hardware.PowerSupplies))
+            yield return State(part.Name, part.State, "Look at the NAS itself.");
+
+        (string, bool, Problem?) State(string part, StateFact? state, string advice) =>
+            Of($"{device.Id}/{part}", state is { Health: Health.Good or Health.Busy }, $"{part} of {Name(device.Name)} {(state?.Health == Health.Failed ? "has failed or is failing" : "needs attention")}",
+                $"The NAS says: {Name(state?.Text ?? "")}. {advice}", state?.IsProblem == true, state?.Health == Health.Failed ? 1 : 0);
+
+        (string, bool, Problem?) Of(string subject, bool isGood, string title, string message, bool? isProblem = null, int stage = 0)
+        {
+            var problem = new Problem(AlertKind.Storage, subject, device.Id, title, message, Stage: stage);
+            return (problem.Key, isGood, isProblem ?? !isGood ? problem : null);
+        }
+    }
 
     private async Task<List<Problem>> NewDevicesAsync(DateTimeOffset now, CancellationToken ct)
     {

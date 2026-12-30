@@ -40,7 +40,7 @@ Last updated: 2026-12-30. Read this first when picking the work up again, and up
 - Phase 17: a copy of the configuration of pfSense and Juniper every day, with what changed.
 - Phase 18: shut down machines with an agent, and wake devices over the network through one. Agents need release 2026.12.9 for it too
 - Added to phase 11: virtual machines show whether they are running, and Nexus learns which machines come and go, so that a workstation that is off at night gives no alert.
-- Phase 19, only the inventory: QNAP NAS over SNMPv3, with ports and disks.
+- Phase 19: QNAP NAS over SNMPv3, with ports and disks. After release 2026.12.9 also the health of disks, RAID groups, volumes, fans and power supplies, with alerts
 - Release 2026.12.7, with phase 17. Release 2026.12.8, with live software updates, newer releases of systems and the exposures as a map
 - Release 2026.12.9, with phase 18, machines that come and go, the copy buttons and the inventory of phase 19
 - Phase 13, except for the trial: the first release (2026.12.1), release workflow, backup and restore, README with setup per vendor, and a security review
@@ -54,12 +54,12 @@ The security review looked at role checks, secrets, certificates and host keys, 
 3. Update Gate (2026.12.6), Port (2026.12.5) and Nexus (2026.12.9) where they run, and add Gate and Port as sources. That also tries Exposures and the scans of container images for the first time
 4. Watch one older agent, from 2026.12.4 on, update itself to 2026.12.9
 5. Software on a throwaway Windows machine, before allowing changes on a real one. Then a Debian VM with a snapshot
-6. Health of a NAS, the rest of phase 19, after its inventory was tried on a real one
+6. Look at the health of a real NAS, and compare the words it uses for RAID groups and volumes with those that Nexus knows
 
 ## Not proven yet
 
 - Nexus behind Sockless Gate, with TLS and a hostname of its own
-- Apart from reading a Juniper switch, nothing was tried against a real device. "What each source gives" in the plan comes from documentation, and for UniFi from the published schema for Network 10.1.68
+- Apart from reading a Juniper switch and the inventory of a QNAP NAS, nothing was tried against a real device. "What each source gives" in the plan comes from documentation, and for UniFi from the published schema for Network 10.1.68
 - Proxmox: the collector has only seen the fake in `dev/Sockless.Nexus.Fakes`
 - pfSense: the scripts run against its real PHP code in a container, but never on a real firewall. Open: `sudo` there, what can be read without it, and the undo timer
 - OpenID Connect: only against the small provider in the tests, not against a real one
@@ -70,7 +70,7 @@ The security review looked at role checks, secrets, certificates and host keys, 
 - Juniper: reading ports, VLANs, the forwarding table and LLDP works on a real switch. Which VLAN its own address is in was only read from the fake. Open too: that older EX switches announce confirmed commits over NETCONF
 - TP-Link Easy Smart: only read from a fake, written from what other programs expect. Open: whether the pages of the real one look like that, with its newest software too
 - Switches over SNMP: only read from net-snmp with made-up tables, not from a real switch
-- QNAP: only read from net-snmp with made-up tables, written after a recording of a real one with old software. Open: whether QTS 5 answers the same, whether it has AES, and what it says about an empty place for a disk
+- QNAP: the inventory works on a real one. Its health was only read from net-snmp with made-up tables, and the tables for RAID groups, pools and volumes come from the MIB alone. Open: which words it uses for their state, and whether it has AES
 - Gate and Port: read from fakes, and once from answers that the real code of both wrote in its tests. Not from a running one
 - Agent: it never ran on a physical server. The Windows service is only installed in the CI, against a stand-in for Nexus
 - Updates of agents: tried on systemd in a container with made-up releases, not yet with a real one. On Windows only the CI does it. Agents of 2026.12.3 and older need one last update by hand

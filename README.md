@@ -123,7 +123,7 @@ Containers don't become devices, because they are made again with every update. 
 
 **DES can be broken** by someone who records the traffic. The passwords are not in it, but names, addresses, serial numbers and disks are. So keep the NAS and Nexus in a network that you trust.
 
-Nexus shows the model, software, ports and disks. It doesn't show yet whether the disks and volumes are healthy.
+Nexus shows the model, software, ports and disks, and how healthy the disks, RAID groups, volumes, fans and power supplies are. A failing one gives an alert, and so does a volume that is 90% full. What Nexus shows is what the NAS says about itself, so keep its own notifications on too.
 
 ### Everything else
 

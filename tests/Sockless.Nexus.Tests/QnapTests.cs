@@ -47,6 +47,55 @@ public sealed class QnapTests : IAsyncLifetime
             nas.Hardware.Disks.Select(d => $"{d.Name}: {d.Model} {d.SizeBytes}"));
     }
 
+    private static string Say(StateFact? state) => state is null ? "nothing" : $"{state.Text} ({state.Health})";
+
+    [Fact]
+    public async Task Reads_how_healthy_it_is()
+    {
+        var hardware = Assert.Single((await CollectAsync()).Devices).Hardware!;
+        Assert.Equal((33, 45), (hardware.Temperature, hardware.ProcessorTemperature));
+        Assert.InRange(DateTimeOffset.UtcNow - hardware.StartedAt!.Value, TimeSpan.FromHours(24), TimeSpan.FromHours(24.1));
+        Assert.Equal(["Disk 1: Good (Good) 31 False", "Disk 2: Abnormal (Failed) 44 False", "Expansion unit 1, disk 1: Warning (Warning) 30 True"], hardware.Disks.Select(d => $"{d.Name}: {Say(d.State)} {d.Temperature} {d.IsSpare}"));
+        Assert.Equal(["RAID group 1 RAID 1: Degraded (Warning) ", "Storage pool 1 : Ready (Good) 100", "Volume 1 DataVol1: Ready (Good) 50", "Volume 2 Media: Ready (Good) 95"],
+            hardware.Storage.Select(s => $"{s.Name} {s.Detail}: {Say(s.State)} {(s.Name.StartsWith("RAID", StringComparison.Ordinal) ? null : s.UsedPercent)}"));
+        // A fan that turns didn't fail, and a NAS whose only power supply failed wouldn't answer.
+        Assert.Equal(["Fan 1: OK (Good) 1200", "Fan 2: Failed (Failed) 0", "Expansion unit 1, fan 1: nothing 900"], hardware.Fans.Select(f => $"{f.Name}: {Say(f.State)} {f.Rpm}"));
+        Assert.Equal(["Power supply 1: nothing ", "Expansion unit 1, power supply 1: OK (Good) 41", "Expansion unit 1, power supply 2: Failed (Failed) "], hardware.PowerSupplies.Select(p => $"{p.Name}: {Say(p.State)} {p.Temperature}"));
+    }
+
+    [Theory]
+    [InlineData("Not active", Health.Failed)]
+    [InlineData("Rebuilding (12%)...", Health.Warning)]
+    [InlineData("Synchronizing", Health.Busy)]
+    [InlineData("Something new", Health.Unknown)]
+    [InlineData("Not ready", Health.Failed)]
+    public async Task Understands_what_it_says_about_a_volume(string text, Health health)
+    {
+        await RowsAsync(r => r.StartsWith(Volumes + "5.1|", StringComparison.Ordinal) ? $"{Volumes}5.1|string|{text}" : r);
+        Assert.Equal(new(text, health), Assert.Single((await CollectAsync()).Devices).Hardware!.Storage.Single(s => s.Name == "Volume 1").State);
+    }
+
+    [Fact]
+    public async Task A_disk_with_errors_failed_and_one_on_USB_did_not()
+    {
+        const string slots = ".1.3.6.1.4.1.24681.1.2.11.1.";
+        await RowsAsync(r => r == slots + "4.1|integer|0" ? slots + "4.1|integer|-9" : r == ".1.3.6.1.4.1.24681.1.4.1.1.1.1.5.2.1.8.2|string|Example EX4000 (SATA)" ? r.Replace("SATA", "USB", StringComparison.Ordinal) : r);
+        Assert.Equal(["Read or write errors (Failed)", "Not known (Unknown)"], Assert.Single((await CollectAsync()).Devices).Hardware!.Disks.Take(2).Select(d => Say(d.State)));
+
+        await RowsAsync(r => r.StartsWith(".1.3.6.1.4.1.24681.1.4.1.1.1.2.", StringComparison.Ordinal) ? null : r);
+        var snapshot = await CollectAsync();
+        Assert.Contains("volumes", Assert.Single(snapshot.Notes));
+        Assert.True(snapshot.IsComplete); // older ones don't have these tables
+    }
+
+    private const string Volumes = ".1.3.6.1.4.1.24681.1.4.1.1.1.2.3.2.1.";
+
+    private async Task RowsAsync(Func<string, string?> change)
+    {
+        var rows = await File.ReadAllLinesAsync(Path.Combine(CommonDirectoryPath.GetSolutionDirectory().DirectoryPath, "dev/fake-unifi-switch/qnap.txt"), Ct);
+        await _nas.CopyAsync(Encoding.UTF8.GetBytes(string.Join('\n', rows.Select(change).OfType<string>()) + "\n"), "/srv/answers.txt", ct: Ct);
+    }
+
     [Fact]
     public async Task DES_is_only_used_when_an_Admin_chose_it()
     {

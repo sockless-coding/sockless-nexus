@@ -9,12 +9,15 @@ namespace Sockless.Nexus.Integrations.Qnap;
 
 /// <summary>
 /// A QNAP NAS over SNMPv3: what it is, its ports and its disks. From its own tables (NAS-MIB) and the standard ones (IF-MIB,
-/// IP-MIB, ENTITY-MIB). Whether its disks and volumes are healthy is not read yet.
+/// IP-MIB, ENTITY-MIB). Also whether its disks, RAID groups and volumes are healthy, in its own words.
 /// </summary>
 public sealed partial class QnapCollector : ICollector
 {
     private const string System = "1.3.6.1.2.1.1.", Interfaces = "1.3.6.1.2.1.2.2.1.", More = "1.3.6.1.2.1.31.1.1.1.", Entity = "1.3.6.1.2.1.47.1.1.1.1.";
-    private const string Memory = "1.3.6.1.4.1.24681.1.3.2", Enclosures = "1.3.6.1.4.1.24681.1.4.1.1.1.1.1.2.1.", Disks = "1.3.6.1.4.1.24681.1.4.1.1.1.1.5.2.1.";
+    private const string Info = "1.3.6.1.4.1.24681.1.3.", Slots = "1.3.6.1.4.1.24681.1.2.11.1.", Enclosures = "1.3.6.1.4.1.24681.1.4.1.1.1.1.1.2.1.", Disks = "1.3.6.1.4.1.24681.1.4.1.1.1.1.5.2.1.";
+    private const string Fans = "1.3.6.1.4.1.24681.1.4.1.1.1.1.2.2.1.", Supplies = "1.3.6.1.4.1.24681.1.4.1.1.1.1.3.2.1.";
+    private const string Raids = "1.3.6.1.4.1.24681.1.4.1.1.1.2.1.2.1.", Pools = "1.3.6.1.4.1.24681.1.4.1.1.1.2.2.2.1.", Volumes = "1.3.6.1.4.1.24681.1.4.1.1.1.2.3.2.1.";
+    private const int ReadOrWriteError = -9; // of a place for a disk
     private const string Encryption = "encryption", Des = "des", Maker = "QNAP";
 
     public SourceKind Kind => SourceKind.Qnap;
@@ -62,12 +65,21 @@ public sealed partial class QnapCollector : ICollector
         var disks = await ReadDisksAsync(ColumnAsync, Number(own.Value));
         if (disks is null)
             snapshot.Problems.Add("It listed no places for disks.");
+        var storage = await ReadStorageAsync(ColumnAsync);
+        if (storage.Count == 0)
+            snapshot.Notes.Add("It says nothing about RAID groups and volumes, so Nexus can't tell whether they are healthy.");
+        async Task<ISnmpData?> InfoAsync(int number) => (await ColumnAsync(Info + number)).GetValueOrDefault(0);
+        var uptime = await InfoAsync(4) is TimeTicks ticks ? ticks.ToUInt32() : 0; // in hundredths of a second
 
         snapshot.Devices.Add(new("serial/" + serial.Number)
         {
             IsWhole = true, Kind = DeviceKind.Storage, Manufacturer = Maker, SerialNumber = serial.Number, Name = await OwnAsync(6) ?? Text((await ColumnAsync(System + 5)).GetValueOrDefault(0)),
             Model = await OwnAsync(3) ?? await PartAsync(13), Software = await PartAsync(10), Interfaces = ports,
-            Hardware = new(null, null, Bytes((await ColumnAsync(Memory)).GetValueOrDefault(0)), disks ?? []),
+            Hardware = new(null, null, Bytes(await InfoAsync(2)), disks ?? [])
+            {
+                Storage = storage, Fans = await ReadPartsAsync(ColumnAsync, Fans, "Fan", Number(own.Value)), PowerSupplies = await ReadPartsAsync(ColumnAsync, Supplies, "Power supply", Number(own.Value)),
+                Temperature = Celsius(await InfoAsync(6)), ProcessorTemperature = Celsius(await InfoAsync(5)), StartedAt = uptime == 0 ? null : DateTimeOffset.UtcNow.AddSeconds(-(uptime / 100d)),
+            },
         });
         return snapshot;
     }
@@ -102,12 +114,81 @@ public sealed partial class QnapCollector : ICollector
     private static async Task<List<DiskFact>?> ReadDisksAsync(Func<string, Task<Dictionary<int, ISnmpData>>> columnAsync, int own)
     {
         var (place, enclosure, model, capacity) = (await columnAsync(Disks + 2), await columnAsync(Disks + 3), await columnAsync(Disks + 8), await columnAsync(Disks + 9));
+        var (smart, temperature, spare) = (await columnAsync(Disks + 5), await columnAsync(Disks + 6), await columnAsync(Disks + 7));
+        // An older table of only its own places, with errors that SMART doesn't know. The model has to be the same, so that it is the same place.
+        var (slot, slotModel) = (await columnAsync(Slots + 4), await columnAsync(Slots + 5));
+        bool HasErrors(int unit, int at, string? name) => unit == own && Code(slot.GetValueOrDefault(at)) == ReadOrWriteError && Text(slotModel.GetValueOrDefault(at)) is { } other && name?.Contains(other, StringComparison.Ordinal) == true;
         return place.Count == 0 ? null : [.. from row in place.OrderBy(p => p.Key)
             let unit = enclosure.TryGetValue(row.Key, out var value) ? Number(value) : own
             let size = Bytes(capacity.GetValueOrDefault(row.Key))
             where size is not null // an empty place
-            select new DiskFact(unit == own ? $"Disk {Number(row.Value)}" : $"Expansion unit {unit}, disk {Number(row.Value)}", Text(model.GetValueOrDefault(row.Key)), null, size.Value, null)];
+            let name = Text(model.GetValueOrDefault(row.Key))
+            select new DiskFact(unit == own ? $"Disk {Number(row.Value)}" : $"Expansion unit {unit}, disk {Number(row.Value)}", name, null, size.Value, null)
+            {
+                State = HasErrors(unit, Number(row.Value), name) ? new("Read or write errors", Health.Failed) : SmartState(Code(smart.GetValueOrDefault(row.Key)), name),
+                Temperature = Celsius(temperature.GetValueOrDefault(row.Key)), IsSpare = Number(spare.GetValueOrDefault(row.Key)) == 1,
+            }];
     }
+
+    private static async Task<List<StorageFact>> ReadStorageAsync(Func<string, Task<Dictionary<int, ISnmpData>>> columnAsync)
+    {
+        List<StorageFact> found = [];
+        var (id, size, state, level) = (await columnAsync(Raids + 2), await columnAsync(Raids + 3), await columnAsync(Raids + 5), await columnAsync(Raids + 7));
+        found.AddRange(id.OrderBy(r => r.Key).Select(r => new StorageFact($"RAID group {Number(r.Value)}", Text(level.GetValueOrDefault(r.Key)) is { } text ? text.All(char.IsAsciiDigit) ? $"RAID {text}" : text : null, Said(Text(state.GetValueOrDefault(r.Key)))) { SizeBytes = Bytes(size.GetValueOrDefault(r.Key)) }));
+
+        (id, size, state, var free) = (await columnAsync(Pools + 2), await columnAsync(Pools + 3), await columnAsync(Pools + 5), await columnAsync(Pools + 4));
+        found.AddRange(id.OrderBy(p => p.Key).Select(p => new StorageFact($"Storage pool {Number(p.Value)}", null, PoolState(Code(state.GetValueOrDefault(p.Key)))) { SizeBytes = Bytes(size.GetValueOrDefault(p.Key)), FreeBytes = Free(free.GetValueOrDefault(p.Key)) }));
+
+        (id, size, state, free) = (await columnAsync(Volumes + 2), await columnAsync(Volumes + 3), await columnAsync(Volumes + 5), await columnAsync(Volumes + 4));
+        var alias = await columnAsync(Volumes + 8);
+        found.AddRange(id.OrderBy(v => v.Key).Select(v => new StorageFact($"Volume {Number(v.Value)}", Text(alias.GetValueOrDefault(v.Key)), Said(Text(state.GetValueOrDefault(v.Key)))) { SizeBytes = Bytes(size.GetValueOrDefault(v.Key)), FreeBytes = Free(free.GetValueOrDefault(v.Key)), IsVolume = true }));
+        return found;
+    }
+
+    /// <summary>Fans or power supplies, whose tables begin the same.</summary>
+    private static async Task<List<PartFact>> ReadPartsAsync(Func<string, Task<Dictionary<int, ISnmpData>>> columnAsync, string table, string label, int own)
+    {
+        var (id, enclosure, state, speed) = (await columnAsync(table + 2), await columnAsync(table + 3), await columnAsync(table + 4), await columnAsync(table + 5));
+        var temperature = table == Supplies ? await columnAsync(table + 6) : [];
+        return [.. from row in id.OrderBy(r => r.Key)
+            let unit = enclosure.TryGetValue(row.Key, out var value) ? Number(value) : own
+            let rpm = Code(speed.GetValueOrDefault(row.Key)) is >= 0 and var turns ? turns : (int?)null
+            // A fan that turns has not failed. And a NAS whose only power supply failed wouldn't answer.
+            let isMistaken = table == Supplies ? id.Keys.Count(k => Number(enclosure.GetValueOrDefault(k)) == Number(enclosure.GetValueOrDefault(row.Key))) == 1 : rpm > 0
+            select new PartFact(unit == own ? $"{label} {Number(row.Value)}" : $"Expansion unit {unit}, {label.ToLowerInvariant()} {Number(row.Value)}",
+                Code(state.GetValueOrDefault(row.Key)) switch { 0 => new("OK", Health.Good), -1 when !isMistaken => new("Failed", Health.Failed), _ => null }, rpm, Celsius(temperature.GetValueOrDefault(row.Key)))];
+    }
+
+    /// <summary>A disk on USB often passes nothing on about its health, and is then called abnormal.</summary>
+    private static StateFact? SmartState(int? code, string? model) => code switch
+    {
+        0 => new("Good", Health.Good),
+        1 => new("Warning", Health.Warning),
+        2 when model?.Contains("USB", StringComparison.OrdinalIgnoreCase) == true => new("Not known", Health.Unknown),
+        2 => new("Abnormal", Health.Failed),
+        -1 => new("Can't be read", Health.Unknown),
+        _ => null,
+    };
+
+    private static StateFact? PoolState(int? code) => code switch
+    {
+        0 => new("Ready", Health.Good),
+        -1 => new("Warning", Health.Warning),
+        -2 => new("Not ready", Health.Failed),
+        -3 => new("Error", Health.Failed),
+        _ => null,
+    };
+
+    /// <summary>RAID groups and volumes say it in words, which QNAP lists nowhere. What isn't recognised gives no alert.</summary>
+    private static StateFact? Said(string? text) => text is null ? null : new(text,
+        FailedWords().IsMatch(text) ? Health.Failed : WarningWords().IsMatch(text) ? Health.Warning : BusyWords().IsMatch(text) ? Health.Busy : GoodWords().IsMatch(text) ? Health.Good : Health.Unknown);
+
+    private static int? Code(ISnmpData? value) => value is Integer32 number ? number.ToInt32() : null;
+
+    /// <summary>It says 0 or -1 where it has no sensor.</summary>
+    private static int? Celsius(ISnmpData? value) => Code(value) is > 0 and < 150 and var degrees ? degrees : null;
+
+    private static long? Free(ISnmpData? value) => value is Counter64 number && number.ToUInt64() is <= long.MaxValue and var bytes ? (long)bytes : null;
 
     private static int Number(ISnmpData? value) => SwitchTables.Number(value);
 
@@ -115,6 +196,19 @@ public sealed partial class QnapCollector : ICollector
     private static string? Text(ISnmpData? value) => SwitchTables.Named(value, false)?.Trim('"', '\\', ' ') is { Length: > 0 } text && text != "--" ? text : null;
 
     private static long? Bytes(ISnmpData? value) => value is Counter64 number && number.ToUInt64() is > 0 and <= long.MaxValue and var bytes ? (long)bytes : null;
+
+    [GeneratedRegex("fail|offline|error|not active|inactive|not ready|abnormal", RegexOptions.IgnoreCase)]
+    private static partial Regex FailedWords();
+
+    /// <summary>While it rebuilds, another disk that fails can still take everything with it.</summary>
+    [GeneratedRegex("degrad|rebu|warning|unmount|read[- ]only", RegexOptions.IgnoreCase)]
+    private static partial Regex WarningWords();
+
+    [GeneratedRegex("sync|migrat|scrub|check|creat|format|expan|optimi", RegexOptions.IgnoreCase)]
+    private static partial Regex BusyWords();
+
+    [GeneratedRegex("^(ready|good|normal|online|ok)\\b", RegexOptions.IgnoreCase)]
+    private static partial Regex GoodWords();
 
     [GeneratedRegex(@"^eth\d+\z")]
     private static partial Regex PortName();

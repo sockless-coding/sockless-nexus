@@ -104,7 +104,7 @@ public sealed class WatchForProblems(IServiceScopeFactory scopes, DatabaseStartu
         // Devices that come and go, and changes, are in the history already.
         void Remember(EventKind kind, Alert alert)
         {
-            if (alert.Kind is AlertKind.Source or AlertKind.Agent or AlertKind.Identity or AlertKind.AddressConflict)
+            if (alert.Kind is AlertKind.Source or AlertKind.Agent or AlertKind.Identity or AlertKind.AddressConflict or AlertKind.Storage)
                 db.Events.Add(new() { At = now, Kind = kind, DeviceId = null, Subject = "", Text = kind == EventKind.Solved ? $"Solved: {alert.Title}" : alert.Title });
         }
     }

@@ -83,6 +83,52 @@ public sealed class AlertTests : IAsyncDisposable
     private Task<List<string>> EventsAsync() => QueryAsync(db => db.Events.OrderBy(e => e.Id).Select(e => e.Subject + ": " + e.Text).ToListAsync(Ct));
 
     [Fact]
+    public async Task A_NAS_with_a_failing_disk_or_a_full_volume_gives_an_alert()
+    {
+        var source = await SourceAsync(SourceKind.Qnap, "NAS");
+        static StateFact Good() => new("Good", Health.Good);
+        async Task SayAsync(StateFact? disk, int free, bool hasDisk = true) => await ReadAsync(source, Machine("nas-1", 1) with
+        {
+            Kind = DeviceKind.Storage,
+            Hardware = new(null, null, null, hasDisk ? [new("Disk 1", "Example EX4000", null, 4_000_000_000_000, null) { State = disk, Temperature = 44 }] : [])
+            {
+                Storage = [new("Storage pool 1", null, Good()) { SizeBytes = 100, FreeBytes = 0 }, new("Volume 1", "Media", Good()) { SizeBytes = 100_000_000_000, FreeBytes = free * 1_000_000_000L, IsVolume = true }],
+            },
+        });
+        Task<List<string>> TitlesAsync() => QueryAsync(db => db.Alerts.Where(a => a.Kind == AlertKind.Storage && a.OpenedAt != null).OrderBy(a => a.Title).Select(a => a.Title).ToListAsync(Ct));
+
+        await SayAsync(Good(), 11);
+        await CheckAsync(Now);
+        Assert.Empty(await TitlesAsync()); // also not for a pool that is given out completely
+        await SayAsync(new("Something new", Health.Unknown), 11);
+        await CheckAsync(Now);
+        Assert.Empty(await TitlesAsync());
+
+        await SayAsync(new("Abnormal", Health.Failed), 10);
+        await CheckAsync(Now);
+        Assert.Equal(["Disk 1 of nas-1 has failed or is failing", "Volume 1 of nas-1 is nearly full"], await TitlesAsync());
+        Assert.Contains("The NAS says: Abnormal", Assert.Single(_receiver.Messages).Body);
+
+        var viewer = await _app.SignedInAsync(Role.Viewer);
+        var html = WebUtility.HtmlDecode(await viewer.GetStringAsync($"/devices/{await QueryAsync(db => db.Devices.Select(d => d.Id).SingleAsync(Ct))}", Ct));
+        Assert.Contains("badge danger\">Abnormal", html);
+        Assert.Contains("44 °C", html);
+        Assert.Contains("90%", html);
+        Assert.Contains("Nearly full", html);
+
+        await SayAsync(new("Abnormal", Health.Failed), 11); // a little space doesn't end it
+        await CheckAsync(Now.AddMinutes(20));
+        Assert.Equal(2, (await TitlesAsync()).Count);
+
+        await SayAsync(null, 40, hasDisk: false); // taken out, which is not solved
+        await CheckAsync(Now.AddMinutes(40));
+        Assert.Empty(await TitlesAsync());
+        Assert.Contains("Solved: Volume 1 of nas-1 is nearly full", _receiver.Messages[^1].Body);
+        Assert.DoesNotContain("Disk 1", _receiver.Messages[^1].Body);
+        Assert.Equal(2, _receiver.Messages.Count);
+    }
+
+    [Fact]
     public async Task The_history_starts_after_the_first_complete_run()
     {
         var lab = await SourceAsync();

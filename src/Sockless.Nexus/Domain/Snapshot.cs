@@ -60,9 +60,57 @@ public sealed record DeviceFact(string Key)
     public HardwareFact? Hardware { get; init; }
 }
 
-public sealed record HardwareFact(string? Processor, int? Cores, long? MemoryBytes, List<DiskFact> Disks);
+public sealed record HardwareFact(string? Processor, int? Cores, long? MemoryBytes, List<DiskFact> Disks)
+{
+    /// <summary>RAID groups, pools and volumes, of a NAS.</summary>
+    public List<StorageFact> Storage { get; init; } = [];
+    public List<PartFact> Fans { get; init; } = [];
+    public List<PartFact> PowerSupplies { get; init; } = [];
 
-public sealed record DiskFact(string Name, string? Model, string? SerialNumber, long SizeBytes, bool? IsSolidState);
+    /// <summary>In degrees Celsius.</summary>
+    public int? Temperature { get; init; }
+    public int? ProcessorTemperature { get; init; }
+    public DateTimeOffset? StartedAt { get; init; }
+}
+
+public sealed record DiskFact(string Name, string? Model, string? SerialNumber, long SizeBytes, bool? IsSolidState)
+{
+    /// <summary>What the machine says about its health. Null when it says nothing.</summary>
+    public StateFact? State { get; init; }
+    public int? Temperature { get; init; }
+
+    /// <summary>Waits for another disk to fail.</summary>
+    public bool IsSpare { get; init; }
+}
+
+/// <summary>Unknown is for a state that Nexus has no meaning for. It is shown as it is, and gives no alert.</summary>
+public enum Health { Unknown, Good, Busy, Warning, Failed }
+
+public sealed record StateFact(string Text, Health Health)
+{
+    public bool IsProblem => Health is Health.Warning or Health.Failed;
+}
+
+/// <param name="Name">Stays the same, such as "Volume 1".</param>
+/// <param name="Detail">The name that a person gave it, or its RAID level.</param>
+public sealed record StorageFact(string Name, string? Detail, StateFact? State)
+{
+    public const int NearlyFull = 90;
+
+    public long? SizeBytes { get; init; }
+
+    /// <summary>Null for a RAID group, where it says nothing about files.</summary>
+    public long? FreeBytes { get; init; }
+
+    /// <summary>A pool that is given out completely is normal, so only a volume can be full.</summary>
+    public bool IsVolume { get; init; }
+
+    /// <summary>Rounded down, so that 100 means full.</summary>
+    public int? UsedPercent => SizeBytes is > 0 and var size && FreeBytes is >= 0 and var free && free <= size ? (int)((size - free) * 100m / size) : null;
+}
+
+/// <summary>A fan or a power supply.</summary>
+public sealed record PartFact(string Name, StateFact? State, int? Rpm, int? Temperature);
 
 public sealed record InterfaceFact(string? Name)
 {
