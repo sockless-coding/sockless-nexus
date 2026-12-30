@@ -315,6 +315,7 @@ These have a web page and a Windows utility, meant for people. No firmware note 
 - SNMP was chosen because the web interface and SSH need an account that may do much more, and the agent has no systemd there.
 - The documentation of QTS doesn't say how it encrypts SNMP. Another project that read a real one reports that it only offers DES. DES can be broken today, so it is a checkbox, off by default, like the old algorithms of Juniper. Both passwords are only used to make keys, and are never sent.
 - Which NAS it is follows from its serial number. Without one, the run fails.
+- Some of its tables may take seconds to make, and it answers one question at a time. So once it has answered, Nexus waits longer for each next try. An error says whether it never answered, refused the user, or stopped at a table.
 
 ### UniFi and Proxmox
 

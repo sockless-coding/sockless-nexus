@@ -76,6 +76,7 @@ The security review looked at role checks, secrets, certificates and host keys, 
 - TP-Link Easy Smart: only read from a fake, written from what other programs expect. Open: whether the pages of the real one look like that, with its newest software too
 - Switches over SNMP: only read from net-snmp with made-up tables, not from a real switch
 - QNAP: the inventory works on a real one. Its health was only read from net-snmp with made-up tables, and the tables for RAID groups, pools and volumes come from the MIB alone. Open: which words it uses for their state, and whether it has AES
+- Slow answers over SNMP: after release 2026.12.10, Nexus waits up to 15 seconds for a table instead of 2, and says at which one a device stopped. Only tried with a made-up slow table. Open: whether that is why a real NAS stopped being read after the update to 2026.12.10
 - Home Assistant: only read from a fake, written from its source code. Open: whether a reverse proxy in front of it passes the WebSocket on
 - Thread devices: only read from a fake, written from the source of Home Assistant and of its Matter client
 - Zigbee2MQTT and SLZB: only read from fakes, written from the source of Zigbee2MQTT and of pysmlight. Open: what a box with two radios says about the one for Thread, and how long questioning a real network takes
