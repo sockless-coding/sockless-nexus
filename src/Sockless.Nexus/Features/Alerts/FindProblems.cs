@@ -31,7 +31,7 @@ public sealed class FindProblems(NexusDbContext db)
         var sources = await db.Sources.ToDictionaryAsync(s => s.Id, ct);
         return
         [
-            .. await NewDevicesAsync(now, ct), .. await MissingDevicesAsync(ct), .. await SourcesAsync(sources, ct), .. Backups(sources), .. await AgentsAsync(sources, now, ct),
+            .. await NewDevicesAsync(now, ct), .. await MissingDevicesAsync(ct), .. await SourcesAsync(sources, ct), .. Backups(sources), .. await AgentsAsync(now, ct),
             .. await ConflictsAsync(sources, now, ct), .. await ChangesAsync(now, ct), .. await WarrantiesAsync(now, ct), .. await SoftwareAsync(now, ct), .. await VulnerabilitiesAsync(ct), .. await EndOfSupportAsync(now, ct),
         ];
     }
@@ -40,10 +40,12 @@ public sealed class FindProblems(NexusDbContext db)
     /// Whether something that isn't found any more got better. Otherwise it ended because of what a person did, or because time went
     /// by, and nobody needs a message about that.
     /// </summary>
-    public async Task<bool> IsSolvedAsync(Alert alert, CancellationToken ct) => alert.Kind switch
+    public async Task<bool> IsSolvedAsync(Alert alert, DateTimeOffset now, CancellationToken ct) => alert.Kind switch
     {
         AlertKind.MissingDevice => await db.Devices.AnyAsync(d => d.Id == alert.SubjectId && d.Status == DeviceStatus.Active, ct),
-        AlertKind.Source or AlertKind.Agent or AlertKind.Identity => await db.Sources.AnyAsync(s => s.Id == alert.SubjectId && s.Enabled, ct),
+        AlertKind.Source or AlertKind.Identity => await db.Sources.AnyAsync(s => s.Id == alert.SubjectId && s.Enabled, ct),
+        // It also isn't found any more when an Admin said that its silence is fine.
+        AlertKind.Agent => (await db.ReadPresenceAsync(ct)).GetValueOrDefault(alert.SubjectId)?.At(now) == Silence.None,
         AlertKind.Backup => await db.Sources.AnyAsync(s => s.Id == alert.SubjectId && s.Enabled && s.BackupsEnabled && s.BackupFailures == 0, ct),
         AlertKind.Change => await db.Changes.AnyAsync(c => c.Id == alert.SubjectId && c.Outcome == ChangeOutcome.Applied, ct),
         AlertKind.AddressConflict => true,
@@ -90,12 +92,15 @@ public sealed class FindProblems(NexusDbContext db)
     private static List<Problem> Backups(Dictionary<Guid, Source> sources) =>
         [.. sources.Values.Where(s => s is { Enabled: true, BackupsEnabled: true, BackupFailures: >= MinFailures }).Select(s => new Problem(AlertKind.Backup, s.Id, s.Id, $"The configuration of {Name(s.Name)} can't be backed up", $"{s.BackupProblem} The copies from before are kept."))];
 
-    private async Task<List<Problem>> AgentsAsync(Dictionary<Guid, Source> sources, DateTimeOffset now, CancellationToken ct)
+    private async Task<List<Problem>> AgentsAsync(DateTimeOffset now, CancellationToken ct)
     {
         var shutDown = await db.SoftwareJobs.Where(j => j.Action == WorkAction.ShutDown && j.State == JobState.Applied && j.SourceId != null).GroupBy(j => j.SourceId!.Value).Select(g => new { g.Key, At = g.Max(j => j.EndedAt) }).ToDictionaryAsync(j => j.Key, j => j.At, ct);
         // The patience is for after Nexus itself was off: then it heard nobody for a while.
-        return [.. (await db.Agents.ToListAsync(ct)).Select(a => (Agent: a, Source: sources[a.SourceId])).Where(x => x.Agent.IsSilent(x.Source, now) && !IsShutDown(x.Agent))
-            .Select(x => new Problem(AlertKind.Agent, x.Source.Id, x.Source.Id, $"The agent on {Name(x.Source.Name)} is silent", $"Its last report came {Labels.Time(x.Agent.LastContactAt)} UTC. The machine may only be off.", TimeSpan.FromMinutes(x.Source.IntervalMinutes + 5)))];
+        return [.. from x in (await db.ReadPresenceAsync(ct)).Values
+                   let silence = x.At(now)
+                   where silence is Silence.Unexpected or Silence.TooLong && !IsShutDown(x.Agent)
+                   select new Problem(AlertKind.Agent, x.Source.Id, x.Source.Id, $"The agent on {Name(x.Source.Name)} is silent{(silence == Silence.TooLong ? " for longer than usual" : "")}",
+                       $"Its last report came {Labels.Time(x.Agent.LastContactAt)} UTC. {(x.Device?.IsRunning == false ? "The host of this machine says that it is shut down." : "The machine may only be off.")}", Agent.Patience(x.Source))];
 
         // Somebody shut it down from here, and it wasn't heard since. It can still report while it goes off.
         bool IsShutDown(Agent agent) => shutDown.GetValueOrDefault(agent.SourceId) is { } at && agent.LastContactAt < at + GoingOff;

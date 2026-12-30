@@ -1,6 +1,6 @@
 # Where the project stands
 
-Last updated: 2026-12-29. Read this first when picking the work up again, and update it at the end of a session.
+Last updated: 2026-12-30. Read this first when picking the work up again, and update it at the end of a session.
 
 ## Done
 
@@ -39,6 +39,7 @@ Last updated: 2026-12-29. Read this first when picking the work up again, and up
 - Release 2026.12.6, with phase 16 and the three points above it in it
 - Phase 17: a copy of the configuration of pfSense and Juniper every day, with what changed. Not in a release yet
 - Phase 18: shut down machines with an agent, and wake devices over the network through one. Not in a release yet, and agents need that release too
+- Added to phase 11: virtual machines show whether they are running, and Nexus learns which machines come and go, so that a workstation that is off at night gives no alert. Not in a release yet
 - Phase 13, except for the trial: the first release (2026.12.1), release workflow, backup and restore, README with setup per vendor, and a security review
 
 The security review looked at role checks, secrets, certificates and host keys, commands and scripts, what agents and devices send, uploads, CSV, logs, the containers and known problems in packages. It found one thing: on Windows, any local user could prepare the folder for the agent's credential and read it later. It is in Program Files now.
@@ -71,6 +72,7 @@ The security review looked at role checks, secrets, certificates and host keys, 
 - Software on Linux: installing, removing and 35 updates at once worked on Debian 12 with systemd in a container, with the real agent. Never on Ubuntu, on Proxmox or on a real machine. Restarting was never tried
 - Software on Windows: reading updates and the list of winget was tried. Installing an update, winget as SYSTEM, and restarting were not. The CI only checks that the worker runs and asks. On a real machine winget as SYSTEM failed with `0xC0000135`. The agent now gives it the folders it needs, which was only checked against the list of what winget loads
 - Several machines at once: only in the tests, and in a browser with made-up machines
+- Machines that come and go: only in the tests. Look after a week whether the right ones show as "Away"
 - Update rules: only in the tests, not through a night on a machine
 - Releases of systems: the real lists were read. Whether Proxmox VE is recognised was only tried in the tests
 - Vulnerabilities: the real lists were read, and Debian was compared with a real machine. Ubuntu and Windows only in the tests
@@ -89,6 +91,7 @@ The security review looked at role checks, secrets, certificates and host keys, 
 - The worker of the agent runs from the installed program. On Windows that file can then be renamed, but not written to.
 - Nexus gives an order to apply once. Anything that asks for work with the credential of an agent, such as a second worker, makes it look lost.
 - A new `WorkAction` can't be read by an older worker, which then fails at every start. Have the worker say that it knows it, as with `WorkRequest.KnowsPower`, and check that before an order is made.
+- Whether an agent is silent is one question, and whether that means anything another. Ask `AgentPresence.At`, and not `Agent.IsSilent`.
 - `SoftwareJob.Machine` is who does it. For waking, that is not the device it is about: use `Subject`.
 - `VulnerabilityLists` may only fetch whole lists. An address with a CVE or package in it would tell somebody what is here.
 - A collector has to put everything it could not read in `Snapshot.Problems`. Otherwise the run counts as complete, and what was not read looks deleted.

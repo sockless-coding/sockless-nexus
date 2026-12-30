@@ -6,8 +6,8 @@ using Sockless.Nexus.Integrations.Notifications;
 namespace Sockless.Nexus.Features.Alerts;
 
 /// <summary>
-/// Sends one message when a problem has lasted long enough, and one when it is solved. Only reads what others know: if this fails,
-/// nothing else notices.
+/// Sends one message when a problem has lasted long enough, and one when it is solved. It also notes since when it hears nothing from
+/// an agent, from which Nexus learns which machines come and go.
 /// </summary>
 public sealed class WatchForProblems(IServiceScopeFactory scopes, DatabaseStartup database, ILogger<WatchForProblems> logger) : BackgroundService
 {
@@ -39,6 +39,7 @@ public sealed class WatchForProblems(IServiceScopeFactory scopes, DatabaseStartu
 
     public async Task CheckAsync(DateTimeOffset now, CancellationToken ct)
     {
+        await NoteSilenceAsync(now, ct);
         await using var looking = scopes.CreateAsyncScope();
         var finder = looking.ServiceProvider.GetRequiredService<FindProblems>();
         var problems = await finder.LookAsync(now, ct);
@@ -66,7 +67,7 @@ public sealed class WatchForProblems(IServiceScopeFactory scopes, DatabaseStartu
         }
 
         foreach (var alert in known.Values) // what is left wasn't found this time
-            if (alert.OpenedAt is null || !await finder.IsSolvedAsync(alert, ct))
+            if (alert.OpenedAt is null || !await finder.IsSolvedAsync(alert, now, ct))
                 db.Alerts.Remove(alert);
             else if (now - alert.LastSeen < Quiet)
                 continue;
@@ -106,6 +107,16 @@ public sealed class WatchForProblems(IServiceScopeFactory scopes, DatabaseStartu
             if (alert.Kind is AlertKind.Source or AlertKind.Agent or AlertKind.Identity or AlertKind.AddressConflict)
                 db.Events.Add(new() { At = now, Kind = kind, DeviceId = null, Subject = "", Text = kind == EventKind.Solved ? $"Solved: {alert.Title}" : alert.Title });
         }
+    }
+
+    /// <summary>For every silence, also one that gives no alert: otherwise a machine that is known to come and go would be forgotten.</summary>
+    private async Task NoteSilenceAsync(DateTimeOffset now, CancellationToken ct)
+    {
+        await using var scope = scopes.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<NexusDbContext>();
+        foreach (var x in await db.Agents.AsNoTracking().Where(a => a.SilenceSeenAt == null).Join(db.Sources.AsNoTracking(), a => a.SourceId, s => s.Id, (a, s) => new { Agent = a, Source = s }).ToListAsync(ct))
+            if (x.Agent.IsSilent(x.Source, now)) // unless it reports at this very moment
+                await db.Agents.Where(a => a.SourceId == x.Source.Id && a.LastContactAt == x.Agent.LastContactAt).ExecuteUpdateAsync(a => a.SetProperty(y => y.SilenceSeenAt, now), ct);
     }
 
     public static (string Title, string Text) Write(List<Alert> started, List<Alert> solved)

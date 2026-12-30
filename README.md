@@ -77,6 +77,8 @@ One source is enough for a whole cluster.
 
 Under **Agents**, press **Add agent**. It shows one command each for Linux, Windows and a container. The agent reports serial numbers, disks, addresses and, with `lldpd` on Linux, the switch port. It also reports installed software and waiting updates. It takes no commands, except which version of itself to install, and changes to software after you allow them. It can also scan its own network, after you choose that on its page.
 
+A workstation that is off at night gives an alert the first few times. After it was away and came back on three different days, Nexus expects that, and only gives an alert when it stays away much longer than usual. Servers always give one. You can choose something else on the page of the agent.
+
 Agents update themselves to the version of Nexus, within two hours after you update Nexus. They never run ahead of it. Each one gets the new version from GitHub, or through Nexus when it can't reach GitHub, and only installs it when its signature is right. If the new version doesn't keep running, the old one comes back, and the page of the agent says why. You can turn updates off there, per agent.
 
 Two kinds need you: a container, where you use the new image, and an agent from before this was possible (2026.12.3 and older). For that one, download the new version to the machine and run it with `install` and nothing behind it, once.

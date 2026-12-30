@@ -40,6 +40,9 @@ public sealed class Device
     public Guid? DiscoveredParentId { get; set; }
     public Guid? HostId => ParentId ?? DiscoveredParentId;
 
+    /// <summary>For a virtual machine or container, as its host last said. Null for everything else.</summary>
+    public bool? IsRunning { get; set; }
+
     /// <summary>Only seen by a MAC address that a phone made up, and that it may not use again. Listed apart.</summary>
     public bool IsTransient { get; set; }
     public Guid? LocationId { get; set; }

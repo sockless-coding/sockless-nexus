@@ -339,6 +339,70 @@ public sealed class AgentTests(PostgresFixture postgres) : IAsyncDisposable
     }
 
     [Fact]
+    public async Task An_absence_is_remembered_when_nexus_was_there_to_see_it()
+    {
+        var admin = await _app.SignedInAsync(Role.Admin);
+        var credential = await EnrolledAsync(admin);
+        var workstation = Machine() with { Host = Machine().Host! with { Form = HostForm.Computer } };
+        await ReportAsync(credential, workstation);
+        var now = DateTimeOffset.UtcNow;
+        async Task ReturnAsync(TimeSpan away, TimeSpan? seen)
+        {
+            await QueryAsync(db => db.Agents.ExecuteUpdateAsync(a => a.SetProperty(x => x.LastContactAt, now - away).SetProperty(x => x.SilenceSeenAt, now - seen), Ct));
+            await ReportAsync(credential, workstation);
+        }
+        await ReturnAsync(TimeSpan.FromHours(10), null); // Nexus was off all night, and it came first
+        await ReturnAsync(TimeSpan.FromHours(10), TimeSpan.FromMinutes(5)); // Nexus was off, and heard it soon after
+        Assert.Equal(0, await QueryAsync(db => db.AgentAbsences.CountAsync(Ct)));
+
+        var id = await QueryAsync(db => db.Agents.Select(a => a.SourceId).SingleAsync(Ct));
+        await QueryAsync(db => { db.AgentAbsences.AddRange(new[] { 1, 2, 90 }.Select(d => new AgentAbsence { SourceId = id, From = now.AddDays(-d).AddHours(-10), Until = now.AddDays(-d) })); return db.SaveChangesAsync(Ct); });
+        var url = $"/agents/{id}";
+        Assert.Contains("until it was away and came back on 3 different days", WebUtility.HtmlDecode(await admin.GetStringAsync(url, Ct)));
+        await ReturnAsync(TimeSpan.FromHours(12), TimeSpan.FromHours(11));
+        Assert.Equal((3, 0), await QueryAsync(async db => (await db.AgentAbsences.CountAsync(Ct), await db.Agents.CountAsync(a => a.SilenceSeenAt != null, Ct)))); // the oldest one is gone
+        var html = await admin.GetStringAsync(url, Ct);
+        Assert.Contains("away 3 times in the last 60 days, for up to 13 hours", html); // a moment more than 12
+        Assert.Contains("after 4 days", html);
+
+        await QueryAsync(db => db.Agents.ExecuteUpdateAsync(a => a.SetProperty(x => x.LastContactAt, now.AddHours(-8)), Ct));
+        await QueryAsync(db => db.Runs.ExecuteUpdateAsync(r => r.SetProperty(x => x.EndedAt, now.AddHours(-8)), Ct));
+        foreach (var page in (string[])["/agents", "/overview", url])
+        {
+            html = await admin.GetStringAsync(page, Ct);
+            Assert.Contains(">Away</span>", html);
+            Assert.DoesNotContain(">Silent</span>", html);
+        }
+        await admin.SubmitAsync(url, new() { ["interval"] = "15", ["whenSilent"] = "Always" }, "?handler=Save");
+        Assert.Contains("An alert, every time", await admin.GetStringAsync(url, Ct));
+        Assert.Contains(">Silent</span>", await admin.GetStringAsync("/overview", Ct));
+        await admin.SubmitAsync(url, new() { ["interval"] = "15", ["whenSilent"] = "9" }, "?handler=Save");
+        Assert.Equal(SilenceRule.Always, await QueryAsync(db => db.Agents.Select(a => a.WhenSilent).SingleAsync(Ct)));
+    }
+
+    [Fact]
+    public async Task What_is_known_of_earlier_reports_counts_from_the_start()
+    {
+        await _app.ReadyAsync();
+        var (start, desk, lab) = (DateTimeOffset.UtcNow.AddDays(-5), new Source { Kind = SourceKind.Agent, Name = "desk" }, new Source { Kind = SourceKind.Proxmox, Name = "lab" });
+        CollectionRun At(Source source, double hours) => new() { SourceId = source.Id, StartedAt = start.AddHours(hours), EndedAt = start.AddHours(hours) };
+        await QueryAsync(async db => { await db.Database.MigrateAsync("20261229220351_PowerOrders", Ct); return 0; });
+        await QueryAsync(async db =>
+        {
+            db.Sources.AddRange(desk, lab);
+            await db.SaveChangesAsync(Ct);
+            await db.Database.ExecuteSqlAsync($"""INSERT INTO "Agents" ("SourceId", "CredentialHash", "Version", "System", "EnrolledAt", "LastContactAt", "Networks", "ScanNetworks") VALUES ({desk.Id}, 'x', '', '', now(), now(), ARRAY[]::text[], ARRAY[]::text[])""", Ct);
+            // Away with Nexus there, a short break, and a gap in which Nexus heard nobody until it was back itself.
+            db.Runs.AddRange(At(desk, 0), At(desk, 10), At(desk, 10.75), At(desk, 30), At(lab, 0), At(lab, 5), At(lab, 10.5), At(lab, 29.9));
+            await db.SaveChangesAsync(Ct);
+            await db.Database.MigrateAsync(Ct);
+            return 0;
+        });
+        var absence = Assert.Single(await QueryAsync(db => db.AgentAbsences.ToListAsync(Ct)));
+        Assert.Equal((desk.Id, 10), (absence.SourceId, Math.Round((absence.Until - absence.From).TotalHours, 3)));
+    }
+
+    [Fact]
     public async Task A_token_works_once_and_not_for_long()
     {
         var admin = await _app.SignedInAsync(Role.Admin);

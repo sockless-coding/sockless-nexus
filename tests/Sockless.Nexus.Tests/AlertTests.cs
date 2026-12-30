@@ -218,6 +218,90 @@ public sealed class AlertTests : IAsyncDisposable
         Assert.Contains("Lab can't be read", string.Join("\n", await EventsAsync()));
     }
 
+    private static AgentAbsence Away(Guid agent, double daysAgo, double hours) => new() { SourceId = agent, From = Now.AddDays(-daysAgo).AddHours(-hours), Until = Now.AddDays(-daysAgo) };
+
+    [Fact]
+    public async Task Virtual_machines_show_whether_they_are_running()
+    {
+        var lab = await SourceAsync();
+        await ReadAsync(lab, new DeviceFact("host") { IsWhole = true, Name = "pve" }, Machine("web", 1) with { Kind = DeviceKind.VirtualMachine, IsRunning = true, ParentKey = "host" }, Machine("old-test", 2) with { Kind = DeviceKind.VirtualMachine, IsRunning = false, ParentKey = "host" });
+        var viewer = await _app.SignedInAsync(Role.Viewer);
+        var (running, off) = (await viewer.GetStringAsync("/devices?running=true", Ct), await viewer.GetStringAsync("/devices?running=false", Ct));
+        Assert.Contains(">web</a>", running);
+        Assert.DoesNotContain(">old-test</a>", running);
+        Assert.DoesNotContain(">pve</a>", running);
+        Assert.Contains(">old-test</a>", off);
+        Assert.Contains("""<span class="badge ">Shut down</span>""", off);
+        Assert.DoesNotContain(">web</a>", off);
+        Assert.Contains("1 of 2", await viewer.GetStringAsync("/overview", Ct));
+        var host = await QueryAsync(db => db.Devices.Where(d => d.Discovered.Name == "pve").Select(d => d.Id).SingleAsync(Ct));
+        var html = await viewer.GetStringAsync($"/devices/{host}", Ct);
+        Assert.Contains(">Running</span>", html);
+        Assert.Contains(">Shut down</span>", html);
+
+        await ReadAsync(lab, new DeviceFact("host") { IsWhole = true, Name = "pve" }, Machine("web", 1) with { IsRunning = false });
+        Assert.DoesNotContain(">web</a>", await viewer.GetStringAsync("/devices?running=true", Ct));
+        Assert.Contains("0 of 1", await viewer.GetStringAsync("/overview", Ct)); // the other one is missing now
+    }
+
+    [Fact]
+    public void A_habit_takes_three_different_days()
+    {
+        Assert.Null(AbsencePattern.Of([Away(default, 1, 10), Away(default, 2, 10)], Now));
+        Assert.Null(AbsencePattern.Of([Away(default, 1, 10), Away(default, 2, 10), Away(default, 2, 10)], Now)); // two on one day
+        Assert.Null(AbsencePattern.Of([Away(default, 1, 10), Away(default, 2, 10), Away(default, 61, 10)], Now)); // too long ago
+        AbsencePattern? After(double hours) => AbsencePattern.Of([Away(default, 1, 10), Away(default, 2, 14), Away(default, 3, hours)], Now);
+        Assert.Equal(new(3, TimeSpan.FromHours(14), TimeSpan.FromDays(4)), After(2)); // nights, and a long weekend to come
+        Assert.Equal(TimeSpan.FromDays(6), After(4 * 24)!.Limit);
+        Assert.Equal(TimeSpan.FromDays(14), After(40 * 24)!.Limit);
+    }
+
+    [Fact]
+    public async Task A_machine_that_comes_and_goes_gives_no_alert_until_it_stays_away_too_long()
+    {
+        var lab = await SourceAsync();
+        var agents = new Dictionary<string, Guid>();
+        foreach (var (name, kind) in new[] { ("desk", DeviceKind.Computer), ("server", DeviceKind.Server), ("watched", DeviceKind.Computer), ("ignored", DeviceKind.Server), ("fresh", DeviceKind.VirtualMachine) })
+        {
+            var id = agents[name] = await SourceAsync(SourceKind.Agent, name);
+            var device = new Device { IsRunning = kind == DeviceKind.VirtualMachine ? false : null };
+            (device.Entered.Name, device.Entered.Kind) = (name, kind);
+            await QueryAsync(db =>
+            {
+                db.Agents.Add(new() { SourceId = id, CredentialHash = name, LastContactAt = Now, WhenSilent = name switch { "watched" => SilenceRule.Always, "ignored" => SilenceRule.Never, _ => SilenceRule.Learned } });
+                db.Devices.Add(device);
+                db.Records.Add(new() { SourceId = id, Key = "host", DeviceId = device.Id });
+                if (name != "fresh")
+                    db.AgentAbsences.AddRange(Enumerable.Range(1, 5).Select(day => Away(id, day, 10)));
+                return db.SaveChangesAsync(Ct);
+            });
+        }
+
+        await CheckAsync(Now.AddHours(1));
+        await CheckAsync(Now.AddHours(2));
+        var body = Assert.Single(_receiver.Messages).Body;
+        foreach (var name in (string[])["server", "watched", "fresh"])
+            Assert.Contains($"The agent on {name} is silent.", body);
+        Assert.Contains("says that it is shut down", body);
+        Assert.DoesNotContain("desk", body);
+        Assert.DoesNotContain("ignored", body);
+        Assert.Equal(5, await QueryAsync(db => db.Agents.CountAsync(a => a.SilenceSeenAt != null, Ct))); // noted for all, or it would forget
+
+        // Saying that it is fine doesn't mean that it is back.
+        await QueryAsync(db => db.Agents.Where(a => a.SourceId == agents["watched"]).ExecuteUpdateAsync(a => a.SetProperty(x => x.WhenSilent, SilenceRule.Never), Ct));
+        await QueryAsync(db => db.Agents.Where(a => a.SourceId == agents["server"]).ExecuteUpdateAsync(a => a.SetProperty(x => x.LastContactAt, Now.AddHours(3)), Ct));
+        await CheckAsync(Now.AddHours(3));
+        Assert.Contains("Solved: The agent on server is silent", _receiver.Messages[1].Body);
+        Assert.DoesNotContain("watched", _receiver.Messages[1].Body);
+
+        await QueryAsync(db => db.Agents.Where(a => a.SourceId == agents["server"]).ExecuteUpdateAsync(a => a.SetProperty(x => x.LastContactAt, Now.AddDays(5)), Ct));
+        await CheckAsync(Now.AddDays(3.9));
+        Assert.Equal(2, _receiver.Messages.Count);
+        await CheckAsync(Now.AddDays(4.1));
+        await CheckAsync(Now.AddDays(4.2));
+        Assert.Contains("The agent on desk is silent for longer than usual", _receiver.Messages[2].Body);
+    }
+
     [Fact]
     public async Task An_address_that_two_devices_use_is_a_conflict_only_when_it_lasts()
     {

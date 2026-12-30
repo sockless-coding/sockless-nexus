@@ -156,6 +156,7 @@ This is the hardest part of the project, so it is built and tested before the se
 | `CollectionRun` | Start, end, outcome (complete, partial, failed), counts, error |
 | `Event` | Something seen to happen to a device: appeared, missing, moved port, new address, new firmware |
 | `DeviceChange` | A change made by Nexus: who, what, preview, before and after, outcome (applied, undone, failed, unknown) |
+| `AgentAbsence` | A time that an agent was silent for, and came back after. Kept for 60 days |
 | `Machine`, `SoftwareItem` | The system of a machine with an agent, and what is installed on it, with the update that is waiting |
 | `SoftwareJob` | One change of software: what was asked, the preview by the machine, who confirmed, outcome |
 | `UpdateRule` | Which machines install updates by themselves, which updates and when |
@@ -526,7 +527,7 @@ The agent runs with as little privilege as it can. Reading serial numbers on Lin
 
 - An agent is stored as a source that reports by itself. Matching, history and "missing" work as for every other source.
 - **What an agent says is not trusted.** Its word ranks below every system that an Admin connected. It can't call itself a switch. What it hears over LLDP shows where it is plugged in, but no protected path leads through it.
-- An agent that is silent doesn't make its machine missing. It may only be switched off.
+- An agent that is silent doesn't make its machine missing. It may only be switched off. See phase 11 for how Nexus learns which machines come and go.
 - On Linux it runs as a user that only exists while it runs, without any capability. Root hands over the credential and the serial number at the start, and that is all root does. Not with `LoadCredential` of systemd: that doesn't work in LXC.
 - In a container, the kernel shows the serial number and disks of the machine below. The agent leaves them out there, or Nexus would take the container for its host.
 - The scan asks for the MAC address of each address, and tries no ports. The Admin picks from the networks the agent says it is in, and the agent refuses any other. At most 1024 addresses for each network.
@@ -541,6 +542,7 @@ The agent runs with as little privilege as it can. Reading serial numbers on Lin
 - [x] History of events per device and for the whole lab
 - [x] Alerts by webhook and email: unknown device, device missing, source or agent silent, address conflict, certificate or host key changed, a change that was undone or has an unknown outcome, warranty ending
 - [x] Dashboard: what is new, what is missing, sources, what needs review
+- [x] Added later: virtual machines show whether they are running, and machines that come and go give no alert
 
 One message when it starts and one when it is solved, as in Gate. New devices only alert after the first complete collection, or the first run sends hundreds.
 
@@ -552,6 +554,10 @@ One message when it starts and one when it is solved, as in Gate. New devices on
 - An address conflict needs two devices that were both seen with it, in a network that Nexus knows, for 45 minutes. A reservation or an old lease proves nothing.
 - One failure of a source is not a problem yet, two are. An agent gets some time after Nexus itself was off.
 - No "solved" when a person ended it, such as by retiring a missing device.
+- **Machines that come and go:** an agent that was silent and came back on 3 different days in the last 60 is expected to do that. It then shows as "Away", and gives an alert only after 1.5 times its longest absence: at least 4 days, for a long weekend, and at most 14.
+- Nexus doesn't get used to that for servers, storage and routers, because one that keeps going off has a problem. An Admin can choose per agent: learn, always an alert, or never one.
+- An absence only counts when Nexus saw the silence itself for a while. Otherwise a night in which Nexus was off would count for every machine.
+- A virtual machine that its host says is shut down still gives an alert when its agent is silent, with that in the message. A crash looks the same.
 - Devices choose their own names, so messages cut them off and escape them.
 
 ### OPNsense (no fixed place)

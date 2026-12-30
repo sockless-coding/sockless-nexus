@@ -42,7 +42,7 @@ public sealed class ListAgentsModel(NexusDbContext db, NexusVersion nexus) : Pag
 
     private async Task LoadAsync(CancellationToken ct)
     {
-        foreach (var (agent, source) in (await db.Agents.AsNoTracking().Join(db.Sources.AsNoTracking(), a => a.SourceId, s => s.Id, (a, s) => new { a, s }).OrderBy(x => x.s.Name).ToListAsync(ct)).Select(x => (x.a, x.s)))
-            Rows.Add(new(agent, source, await db.Runs.AsNoTracking().Where(r => r.SourceId == source.Id).OrderByDescending(r => r.StartedAt).FirstOrDefaultAsync(ct), nexus));
+        foreach (var agent in (await db.ReadPresenceAsync(ct)).Values.OrderBy(a => a.Source.Name, StringComparer.CurrentCultureIgnoreCase))
+            Rows.Add(new(agent, await db.Runs.AsNoTracking().Where(r => r.SourceId == agent.Source.Id).OrderByDescending(r => r.StartedAt).FirstOrDefaultAsync(ct), nexus));
     }
 }

@@ -33,6 +33,12 @@ public static class ReportFromAgent
         await db.LockAsync(NexusLock.Inventory, ct);
         if (await db.Agents.FirstOrDefaultAsync(a => a.CredentialHash == hash, ct) is not { } agent || await db.Sources.FirstOrDefaultAsync(s => s.Id == agent.SourceId, ct) is not { } source)
             return Results.Unauthorized(); // removed in the meantime
+        if (agent.Return(source, started) is { } absence)
+        {
+            db.AgentAbsences.Add(absence);
+            var old = started - AbsencePattern.Kept;
+            await db.AgentAbsences.Where(a => a.SourceId == source.Id && a.Until < old).ExecuteDeleteAsync(ct);
+        }
         (agent.Version, agent.System, agent.LastContactAt, agent.LastReportAt) = (AgentRequest.Clean(report.Version) ?? "", AgentRequest.Clean(report.System) ?? "", started, started);
         agent.Networks = [.. Some(report.Networks).Take(MaxAddresses).Where(IsScannable).Distinct()];
         await CollectionRunner.SaveAsync(db, reconciler, source, Understand(report, agent.ScanNetworks), null, started, ct);

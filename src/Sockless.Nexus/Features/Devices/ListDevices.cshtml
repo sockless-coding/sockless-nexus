@@ -17,6 +17,7 @@
     <div class="field"><label asp-for="Q">Search</label><input asp-for="Q" type="search" placeholder="Name, address, serial number, tag…"></div>
     <div class="field"><label asp-for="Kind">Kind</label><select asp-for="Kind" asp-items="Labels.Options<DeviceKind>()"><option value="">All</option></select></div>
     <div class="field"><label asp-for="Status">Status</label><select asp-for="Status" asp-items="Labels.Options<DeviceStatus>()"><option value="">All but retired</option></select></div>
+    @if (Model.HasMachines) { <div class="field"><label asp-for="Running">Virtual machines</label><select asp-for="Running"><option value="">All devices</option><option value="true">Running</option><option value="false">Shut down</option></select></div> }
     <div class="field">
         <label asp-for="Location">Location</label>
         <select asp-for="Location"><option value="">All</option>@foreach (var node in Model.Tree.Nodes) { <option value="@node.Location.Id">@node.Path</option> }</select>
@@ -45,7 +46,7 @@ else if (Model.Transients > 0 && !Model.IsFiltered) { <p class="secondary">@Mode
                 <td>@device.Kind.Label()</td>
                 <td class="mono">@string.Join(", ", device.Interfaces.SelectMany(i => i.Addresses).Select(a => a.Ip).Distinct().OrderBy(Network.SortKey).Take(3))</td>
                 <td>@Model.Tree.Path(device.LocationId)</td>
-                <td><partial name="/Features/Devices/_Status.cshtml" model="device.Status" /></td>
+                <td><partial name="/Features/Devices/_Status.cshtml" model="device" /></td>
             </tr>
         }
         </tbody>
