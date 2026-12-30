@@ -1,9 +1,12 @@
+using System.Net;
+using System.Net.Sockets;
 using System.Text;
 using DotNet.Testcontainers.Builders;
 using DotNet.Testcontainers.Containers;
 using Sockless.Nexus.Common.Collection;
 using Sockless.Nexus.Domain;
 using Sockless.Nexus.Integrations.Qnap;
+using Sockless.Nexus.Integrations.Snmp;
 
 namespace Sockless.Nexus.Tests;
 
@@ -97,11 +100,33 @@ public sealed class QnapTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task Waits_for_a_table_that_takes_long()
+    {
+        await _nas.CopyAsync(Encoding.UTF8.GetBytes(Volumes + "5|4"), "/srv/slow.txt", ct: Ct);
+        Assert.Equal(2, Assert.Single((await CollectAsync()).Devices).Hardware!.Storage.Count(s => s.IsVolume));
+    }
+
+    [Fact]
+    public async Task Says_where_it_stopped_when_it_answered_at_first()
+    {
+        await _nas.CopyAsync(Encoding.UTF8.GetBytes(Volumes + "5|600"), "/srv/slow.txt", ct: Ct);
+        Assert.Contains("stopped at " + Volumes.Trim('.') + ".5", (await Assert.ThrowsAsync<SnmpSilentException>(() => CollectAsync())).Message);
+    }
+
+    [Fact]
+    public async Task Says_that_it_never_answered()
+    {
+        using var silent = new UdpClient(new IPEndPoint(IPAddress.Loopback, 0));
+        var source = new SourceConnection($"snmp://127.0.0.1:{((IPEndPoint)silent.Client.LocalEndPoint!).Port}/", new Dictionary<string, string> { ["user"] = "nexus", ["password"] = "made-up-password", ["encryption"] = "made-up-password" }, null);
+        Assert.Equal("It doesn't answer over SNMP.", (await Assert.ThrowsAsync<SnmpSilentException>(() => new QnapCollector().CollectAsync(source, Ct))).Message);
+    }
+
+    [Fact]
     public async Task DES_is_only_used_when_an_Admin_chose_it()
     {
         Assert.Single((await CollectAsync("nexusaes", "another-made-up-one", des: false)).Devices);
-        await Assert.ThrowsAnyAsync<SourceException>(() => CollectAsync(des: false));
-        await Assert.ThrowsAnyAsync<SourceException>(() => CollectAsync(encryption: "a-wrong-password"));
+        Assert.DoesNotContain("stopped", (await Assert.ThrowsAnyAsync<SourceException>(() => CollectAsync(des: false))).Message);
+        Assert.DoesNotContain("stopped", (await Assert.ThrowsAnyAsync<SourceException>(() => CollectAsync(encryption: "a-wrong-password"))).Message);
     }
 
     [Fact]

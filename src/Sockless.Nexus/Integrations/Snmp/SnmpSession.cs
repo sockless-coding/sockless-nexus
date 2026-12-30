@@ -7,7 +7,7 @@ using Sockless.Nexus.Common.Collection;
 namespace Sockless.Nexus.Integrations.Snmp;
 
 /// <summary>Nothing came back. Over UDP, that looks the same for a switch that is off, a firewall, and a model without SNMP.</summary>
-public sealed class SnmpSilentException() : SourceException("It doesn't answer over SNMP.");
+public sealed class SnmpSilentException(string message = "It doesn't answer over SNMP.") : SourceException(message);
 
 /// <param name="Password">Signs the messages. It is never sent.</param>
 /// <param name="EncryptionPassword">Encrypts them. Many devices use the same one for both.</param>
@@ -20,8 +20,15 @@ public sealed record SnmpLogin(string User, string Password, string EncryptionPa
 /// </summary>
 public sealed class SnmpSession
 {
-    private const int Rows = 25, MaxRows = 50_000, Tries = 3;
-    private static readonly TimeSpan Wait = TimeSpan.FromSeconds(2);
+    private const string UpTime = "1.3.6.1.2.1.1.3";
+    private const int Rows = 25, MaxRows = 50_000;
+    /// <summary>How long it waits for each try. Who is there says so at once.</summary>
+    private static readonly TimeSpan[] ToOpen = [TimeSpan.FromSeconds(2), TimeSpan.FromSeconds(2), TimeSpan.FromSeconds(2)];
+    /// <summary>
+    /// A table can take a NAS seconds to make, when it has to ask its disks. It handles one question at a time, so a next try also
+    /// waits for the answer to the one before it. That is why each try gets more time.
+    /// </summary>
+    private static readonly TimeSpan[] ToRead = [TimeSpan.FromSeconds(5), TimeSpan.FromSeconds(10), TimeSpan.FromSeconds(15)];
     private readonly IPEndPoint _switch;
     private readonly OctetString _user;
     private readonly IPrivacyProvider _privacy;
@@ -42,7 +49,9 @@ public sealed class SnmpSession
         if (login.Password.Length < 8 || login.EncryptionPassword.Length < 8)
             throw new SourceException("The SNMP password is too short. SNMPv3 needs at least 8 characters.");
         var session = new SnmpSession(address, login);
-        session._engine = await TryAsync(async limit => await Messenger.GetNextDiscovery(SnmpType.GetBulkRequestPdu).GetResponseAsync(address, limit), ct);
+        session._engine = await TryAsync(async limit => await Messenger.GetNextDiscovery(SnmpType.GetBulkRequestPdu).GetResponseAsync(address, limit), ToOpen, "It doesn't answer over SNMP.", ct);
+        // Many devices say nothing at all to a wrong password. One small question tells that apart from a table that takes long.
+        await session.AskAsync(new(UpTime), 1, ToOpen, "It is there, but doesn't answer this user over SNMP. Are the passwords and the encryption right?", ct);
         return session;
     }
 
@@ -54,7 +63,7 @@ public sealed class SnmpSession
         var last = new ObjectIdentifier(start);
         while (true)
         {
-            var answer = await AskAsync(last, ct);
+            var answer = await AskAsync(last, Rows, ToRead, $"It answered over SNMP, but stopped at {column}. It may be too busy, or that part may take it too long.", ct);
             foreach (var item in answer)
             {
                 var id = item.Id.ToNumerical();
@@ -70,12 +79,12 @@ public sealed class SnmpSession
         }
     }
 
-    private async Task<IList<Variable>> AskAsync(ObjectIdentifier after, CancellationToken ct)
+    private async Task<IList<Variable>> AskAsync(ObjectIdentifier after, int rows, TimeSpan[] waits, string silence, CancellationToken ct)
     {
         for (var isSecond = false; ; isSecond = true)
         {
-            var answer = await TryAsync(limit => new GetBulkRequestMessage(VersionCode.V3, Messenger.NextMessageId, Messenger.NextRequestId, _user, OctetString.Empty, 0, Rows,
-                [new Variable(after)], _privacy, Messenger.MaxMessageSize, _engine).GetResponseAsync(_switch, limit), ct);
+            var answer = await TryAsync(limit => new GetBulkRequestMessage(VersionCode.V3, Messenger.NextMessageId, Messenger.NextRequestId, _user, OctetString.Empty, 0, rows,
+                [new Variable(after)], _privacy, Messenger.MaxMessageSize, _engine).GetResponseAsync(_switch, limit), waits, silence, ct);
             if (answer.Pdu().TypeCode == SnmpType.ReportPdu)
             {
                 // Its clock went on, or it restarted. The report has the new time.
@@ -96,20 +105,20 @@ public sealed class SnmpSession
     }
 
     /// <summary>Messages get lost, so it asks more than once.</summary>
-    private static async Task<ISnmpMessage> TryAsync(Func<CancellationToken, Task<ISnmpMessage>> ask, CancellationToken ct)
+    private static async Task<ISnmpMessage> TryAsync(Func<CancellationToken, Task<ISnmpMessage>> ask, TimeSpan[] waits, string silence, CancellationToken ct)
     {
         for (var i = 1; ; i++)
         {
             using var limit = CancellationTokenSource.CreateLinkedTokenSource(ct);
-            limit.CancelAfter(Wait);
+            limit.CancelAfter(waits[i - 1]);
             try
             {
                 return await ask(limit.Token);
             }
             catch (Exception e) when (!ct.IsCancellationRequested && e is OperationCanceledException or System.Net.Sockets.SocketException or Lextm.SharpSnmpLib.Messaging.TimeoutException)
             {
-                if (i == Tries)
-                    throw new SnmpSilentException();
+                if (i == waits.Length)
+                    throw new SnmpSilentException(silence);
             }
             catch (SnmpException e)
             {
