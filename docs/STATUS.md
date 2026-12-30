@@ -37,10 +37,12 @@ Last updated: 2026-12-30. Read this first when picking the work up again, and up
 - Added after release 2026.12.6: buttons to copy the commands that install an agent, the token of a program and the public key of a source
 - Phase 16: what stops when a device goes down, an order to shut down in, a list of weak points, and the same in the preview of a change
 - Release 2026.12.6, with phase 16 and the three points above it in it
-- Phase 17: a copy of the configuration of pfSense and Juniper every day, with what changed. Not in a release yet
-- Phase 18: shut down machines with an agent, and wake devices over the network through one. Not in a release yet, and agents need that release too
-- Added to phase 11: virtual machines show whether they are running, and Nexus learns which machines come and go, so that a workstation that is off at night gives no alert. Not in a release yet
-- Phase 19, only the inventory: QNAP NAS over SNMPv3, with ports and disks. Not in a release yet
+- Phase 17: a copy of the configuration of pfSense and Juniper every day, with what changed.
+- Phase 18: shut down machines with an agent, and wake devices over the network through one. Agents need release 2026.12.9 for it too
+- Added to phase 11: virtual machines show whether they are running, and Nexus learns which machines come and go, so that a workstation that is off at night gives no alert.
+- Phase 19, only the inventory: QNAP NAS over SNMPv3, with ports and disks.
+- Release 2026.12.7, with phase 17. Release 2026.12.8, with live software updates, newer releases of systems and the exposures as a map
+- Release 2026.12.9, with phase 18, machines that come and go, the copy buttons and the inventory of phase 19
 - Phase 13, except for the trial: the first release (2026.12.1), release workflow, backup and restore, README with setup per vendor, and a security review
 
 The security review looked at role checks, secrets, certificates and host keys, commands and scripts, what agents and devices send, uploads, CSV, logs, the containers and known problems in packages. It found one thing: on Windows, any local user could prepare the folder for the agent's credential and read it later. It is in Program Files now.
@@ -49,8 +51,8 @@ The security review looked at role checks, secrets, certificates and host keys, 
 
 1. The trial against the real lab, by its owner: read only at first. Started, with a Juniper switch
 2. OPNsense, and the template for Nexus in Port. Later perhaps the port forwards of pfSense under Exposures
-3. Update Gate (2026.12.6), Port (2026.12.5) and Nexus (2026.12.6) where they run, and add Gate and Port as sources. That also tries Exposures and the scans of container images for the first time
-4. Watch one agent of 2026.12.4 or 2026.12.5 update itself to 2026.12.6
+3. Update Gate (2026.12.6), Port (2026.12.5) and Nexus (2026.12.9) where they run, and add Gate and Port as sources. That also tries Exposures and the scans of container images for the first time
+4. Watch one older agent, from 2026.12.4 on, update itself to 2026.12.9
 5. Software on a throwaway Windows machine, before allowing changes on a real one. Then a Debian VM with a snapshot
 6. Health of a NAS, the rest of phase 19, after its inventory was tried on a real one
 
