@@ -44,6 +44,8 @@ public static partial class Labels
         AlertKind.Vulnerability => "Known vulnerabilities that are being used in attacks, with an update for them",
         AlertKind.EndOfSupport => "Systems whose support ends",
         AlertKind.Storage => "Disks, RAID groups, fans and power supplies of a NAS that fail, and volumes that are nearly full",
+        AlertKind.HomeAssistant => "Problems that Home Assistant found in itself",
+        AlertKind.HomeAssistantUpdate => "Updates that are waiting in Home Assistant",
         _ => "Warranties that end",
     };
 

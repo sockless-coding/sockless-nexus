@@ -1,5 +1,6 @@
 using System.Net;
 using System.Net.Security;
+using System.Net.WebSockets;
 using System.Security.Cryptography;
 using System.Text.Json;
 
@@ -69,6 +70,29 @@ public sealed class PinnedHttp : IDisposable
         catch (JsonException e)
         {
             throw new SourceException("The answer is not JSON. Is this the right address?", e);
+        }
+    }
+
+    /// <summary>A WebSocket over the same connection rules, so with the same check of the certificate.</summary>
+    public async Task<ClientWebSocket> OpenSocketAsync(string path, CancellationToken ct)
+    {
+        var socket = new ClientWebSocket();
+        try
+        {
+            await socket.ConnectAsync(new UriBuilder(new Uri(_client.BaseAddress!, path)) { Scheme = "wss" }.Uri, _client, ct);
+            return socket;
+        }
+        catch (WebSocketException e)
+        {
+            socket.Dispose();
+            if (Interlocked.Exchange(ref _refused, null) is { } fingerprint)
+                throw new UntrustedSourceException(fingerprint, changed: _pin is not null);
+            throw new SourceException("It doesn't open a WebSocket. A reverse proxy in front of it has to allow that.", e);
+        }
+        catch
+        {
+            socket.Dispose();
+            throw;
         }
     }
 

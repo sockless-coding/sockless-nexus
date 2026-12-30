@@ -33,6 +33,10 @@ public static class Lab
         Console.WriteLine($"Gate         {gate.Address}   token {FakeGate.Token}");
         Console.WriteLine($"Port         {port.Address}   token {FakePort.Token}");
 
+        var home = new FakeHomeAssistant();
+        await home.StartAsync(18123);
+        Console.WriteLine($"Home Assist. {home.Address}   token {FakeHomeAssistant.Token}");
+
         await Task.Delay(Timeout.Infinite);
     }
 }

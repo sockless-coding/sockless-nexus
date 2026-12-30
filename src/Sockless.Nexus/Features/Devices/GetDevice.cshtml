@@ -126,6 +126,39 @@
         </table>
     </section>
 }
+@if (Model.HomeAssistant is { } home)
+{
+    <section class="card">
+        <h2>Home Assistant</h2>
+        <dl>
+            <dt>Version</dt><dd>@home.Version</dd>
+            <dt>Last automatic backup</dt><dd>@if (home.LastBackupAt is { } backup) { <span class="mono">@Labels.Time(backup)</span> } else { <text>None known</text> }</dd>
+        </dl>
+        @if (home.Issues.Count == 0) { <p class="secondary">It found no problems in itself.</p> }
+        else
+        {
+            <table>
+                <thead><tr><th>Problem</th><th>How bad</th></tr></thead>
+                <tbody>@foreach (var issue in home.Issues) { <tr><td>@issue.Title</td><td><partial name="/Features/Devices/_Health.cshtml" model="issue.Severity" /></td></tr> }</tbody>
+            </table>
+        }
+        @if (home.Updates.Count > 0)
+        {
+            <table>
+                <thead><tr><th>Part</th><th>Installed</th><th>Newest</th><th>State</th></tr></thead>
+                <tbody>
+                @foreach (var update in home.Updates.OrderBy(u => u.IsWaiting != true))
+                {
+                    <tr>
+                        <td>@update.Name@(update.IsAutomatic ? ", updates itself" : "")</td><td class="mono">@update.Installed</td><td class="mono">@update.Latest</td>
+                        <td>@if (update.IsWaiting is null) { <span class="badge">Unknown</span> } else if (update.IsWaiting.Value) { <span class="badge warning">Update waiting</span> } else { <span class="badge success">Nothing waiting</span> }</td>
+                    </tr>
+                }
+                </tbody>
+            </table>
+        }
+    </section>
+}
 @if (Model.Hardware is { } hardware)
 {
     @if (hardware.Storage.Count > 0)
