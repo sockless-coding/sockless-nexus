@@ -1,0 +1,3 @@
+@using Sockless.Nexus.Features.Zigbee
+@model (ListZigbeeModel.MeshEnd End, int? Signal)
+@if (Model.End.Id is { } id) { <a href="/devices/@id">@Model.End.Name</a> } else { <span class="mono">@Model.End.Name</span> }@if (Model.Signal is { } signal) { @(" ")<span class="mono secondary">@signal</span> }

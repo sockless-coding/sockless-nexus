@@ -16,7 +16,7 @@ namespace Sockless.Nexus.Integrations.Zigbee2Mqtt;
 public sealed class Zigbee2MqttCollector(TimeSpan? patience = null) : ICollector
 {
     internal const string InTheClear = "clear";
-    private const int Unauthorized = 4401;
+    internal const int Unauthorized = 4401;
 
     private readonly TimeSpan _patience = patience ?? TimeSpan.FromSeconds(20);
 
@@ -40,11 +40,8 @@ public sealed class Zigbee2MqttCollector(TimeSpan? patience = null) : ICollector
 
     public async Task<Snapshot> CollectAsync(SourceConnection connection, CancellationToken ct)
     {
-        var token = connection["token"];
-        if (token != "" && !PinnedHttp.IsEncrypted(connection.Address) && connection[InTheClear] != "true")
-            throw new SourceException("Its address has no encryption. Allow sending the token without it, on the page to edit this source. Nothing was sent.");
         using var http = new PinnedHttp(connection.Address, connection.Pin);
-        using var socket = new JsonSocket(await http.OpenSocketAsync(token == "" ? "api" : $"api?token={Uri.EscapeDataString(token)}", ct));
+        using var socket = await OpenAsync(http, connection, ct);
         var heard = await ListenAsync(socket, ct);
 
         var info = heard.Info;
@@ -84,6 +81,14 @@ public sealed class Zigbee2MqttCollector(TimeSpan? patience = null) : ICollector
         if (info.Field("config")?.Field("advanced")?.Text("last_seen") == "disable")
             snapshot.Notes.Add("It doesn't say when it last heard a device. Set last_seen under advanced to ISO_8601.");
         return snapshot;
+    }
+
+    internal static async Task<JsonSocket> OpenAsync(PinnedHttp http, SourceConnection connection, CancellationToken ct)
+    {
+        var token = connection["token"];
+        if (token != "" && !PinnedHttp.IsEncrypted(connection.Address) && connection[InTheClear] != "true")
+            throw new SourceException("Its address has no encryption. Allow sending the token without it, on the page to edit this source. Nothing was sent.");
+        return new(await http.OpenSocketAsync(token == "" ? "api" : $"api?token={Uri.EscapeDataString(token)}", ct));
     }
 
     private static DeviceFact Read(JsonElement device, string address, string name, JsonElement state, bool? online, string hub)
@@ -167,8 +172,10 @@ public sealed class Zigbee2MqttCollector(TimeSpan? patience = null) : ICollector
 
     private const string Availability = "/availability";
 
-    private static string? AddressOf(JsonElement device) =>
-        device.Text("ieee_address") is { Length: 18 } text && text.StartsWith("0x", StringComparison.Ordinal) && text[2..].All(char.IsAsciiHexDigit) ? text.ToLowerInvariant() : null;
+    private static string? AddressOf(JsonElement device) => AddressOf(device.Text("ieee_address"));
+
+    internal static string? AddressOf(string? address) =>
+        address is { Length: 18 } text && text.StartsWith("0x", StringComparison.Ordinal) && text[2..].All(char.IsAsciiHexDigit) ? text.ToLowerInvariant() : null;
 
     private static int? Between(long? number, int most) => number >= 0 && number <= most ? (int)number : null;
 

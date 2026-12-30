@@ -224,6 +224,66 @@ public sealed class ZigbeeTests(PostgresFixture postgres) : IAsyncLifetime
     }
 
     [Fact]
+    public async Task Questions_the_network_only_when_a_person_asks()
+    {
+        await _app.ReadyAsync();
+        var source = new Source { Name = "Home network", Kind = SourceKind.Zigbee2Mqtt, Address = _zigbee.Address, Enabled = true, NextRunAt = DateTimeOffset.UtcNow.AddDays(1) };
+        source.Fields = _app.Services.GetRequiredService<SecretVault>().Protect(new Dictionary<string, string> { ["token"] = FakeZigbee2Mqtt.Token, ["clear"] = "true" });
+        await QueryAsync(db => { db.Sources.Add(source); return db.SaveChangesAsync(Ct); });
+        await SaveAsync(source, await ReadZigbeeAsync());
+        Assert.Empty(_zigbee.Received);
+
+        const string Page = "/zigbee?view=mesh";
+        var (viewer, person) = (await _app.SignedInAsync(Role.Viewer), await _app.SignedInAsync(Role.Operator));
+        async Task<string> GetAsync(string url) => WebUtility.HtmlDecode(await viewer.GetStringAsync(url, Ct));
+        Task<HttpResponseMessage> AskAsync(HttpClient browser, Guid id) => browser.SubmitAsync(Page, new() { ["source"] = id.ToString() }, "&handler=Ask");
+        async Task<string> AnsweredAsync()
+        {
+            for (var i = 0; i < 100; i++, await Task.Delay(50, Ct))
+                if (await GetAsync(Page) is var page && !page.Contains("data-live"))
+                    return page;
+            throw new TimeoutException();
+        }
+
+        var html = await GetAsync(Page);
+        Assert.Contains("Not known yet", html);
+        Assert.DoesNotContain("Question the network", html);
+        // A viewer has no form there, but does have a token on every page.
+        Assert.Equal("/access-denied", (await AskAsync(viewer, source.Id)).Headers.Location?.AbsolutePath);
+        Assert.Equal(HttpStatusCode.NotFound, (await AskAsync(person, Guid.NewGuid())).StatusCode);
+        Assert.Empty(_zigbee.Received);
+
+        var answer = new TaskCompletionSource();
+        _zigbee.Asked = answer.Task;
+        Assert.Contains("Question the network", await person.GetStringAsync(Page, Ct));
+        Assert.Equal(HttpStatusCode.Redirect, (await AskAsync(person, source.Id)).StatusCode);
+        Assert.Equal(HttpStatusCode.Redirect, (await AskAsync(person, source.Id)).StatusCode); // is running already
+        Assert.Contains("data-live", await GetAsync(Page));
+        answer.SetResult();
+        html = await AnsweredAsync();
+        var sent = System.Text.Json.JsonSerializer.Deserialize<System.Text.Json.JsonElement>(Assert.Single(_zigbee.Received));
+        Assert.Equal(("bridge/request/networkmap", "raw"), (sent.GetProperty("topic").GetString(), sent.GetProperty("payload").GetProperty("type").GetString()));
+        Assert.Equal(1, await QueryAsync(db => db.Audit.CountAsync(a => a.Action == "zigbee.questioned", Ct)));
+
+        // The one that moved goes through the lamp now, and nobody heard the door.
+        Assert.Contains("Didn't answer", html);
+        Assert.Contains("No router named these.", html);
+        var mesh = await QueryAsync(db => db.ZigbeeMeshes.AsNoTracking().SingleAsync(Ct));
+        Assert.Equal(("0x00124b0000000011", FakeZigbee2Mqtt.Hub, null, null), (mesh.Facts.WayOf("0x00124b0000000010")?.Router, mesh.Facts.WayOf("0x00124b0000000013")?.Router, mesh.Facts.WayOf("0x00124b0000000012"), mesh.Facts.WayOf("0x00124b0000000011")));
+        var motion = await QueryAsync(db => db.Devices.AsNoTracking().SingleAsync(d => d.Discovered.Name == "hall/motion", Ct));
+        Assert.Contains("Goes through</dt><dd><a href=\"/devices/", await GetAsync($"/devices/{motion.Id}"));
+
+        // The normal collection keeps it, and so does a try that fails.
+        await SaveAsync(source, await ReadZigbeeAsync());
+        _zigbee.Map = null;
+        await AskAsync(person, source.Id);
+        html = await AnsweredAsync();
+        Assert.Contains("couldn't question the network", html);
+        Assert.Contains("Didn't answer", html);
+        Assert.Equal(mesh.ReadAt, await QueryAsync(db => db.ZigbeeMeshes.Select(m => m.ReadAt).SingleAsync(Ct)));
+    }
+
+    [Fact]
     public async Task Gives_alerts_that_end_when_it_is_solved()
     {
         var source = await AddAsync("Home network", SourceKind.Zigbee2Mqtt);

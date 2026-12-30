@@ -28,6 +28,9 @@ public sealed partial class GetDeviceModel(NexusDbContext db, TopologyReader top
 
     public ZigbeeFact? Zigbee => Records.Select(r => r.Record.Facts.Zigbee).FirstOrDefault(z => z is not null);
 
+    /// <summary>The router that it went through when somebody last asked. Null for a router, and when nobody asked.</summary>
+    public (Device Router, DateTimeOffset At)? ZigbeeWay { get; private set; }
+
     /// <summary>More than one when it has several radios for Zigbee.</summary>
     public IEnumerable<ZigbeeNetworkFact> ZigbeeNetworks => Records.Select(r => r.Record.Facts.ZigbeeNetwork).OfType<ZigbeeNetworkFact>();
     public List<RadioFact> Radios => [.. Records.SelectMany(r => r.Record.Facts.Radios)];
@@ -104,6 +107,10 @@ public sealed partial class GetDeviceModel(NexusDbContext db, TopologyReader top
 
         Topology = await topology.ReadAsync(ct);
         Protected = await topology.ProtectAsync(Topology, ct);
+        if (Records.Select(r => r.Record).FirstOrDefault(r => r is { MissingSince: null, Facts.Zigbee: not null }) is { } zigbee
+            && await db.ZigbeeMeshes.AsNoTracking().FirstOrDefaultAsync(m => m.SourceId == zigbee.SourceId && m.ReadAt != null, ct) is { } mesh && mesh.Facts.WayOf(zigbee.Key) is { } way
+            && Topology.Records.Find(r => r.SourceId == zigbee.SourceId && r.Key == way.Router)?.DeviceId is { } router)
+            ZigbeeWay = (Topology.Devices[router], mesh.ReadAt!.Value);
         // A virtual machine is where its host is, and says so under "Runs on".
         Connections = [.. Topology.Topology.Of(Id)];
         Contradiction = Topology.Topology.Contradiction(Id);

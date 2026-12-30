@@ -789,7 +789,7 @@ Something installable is useful much earlier: the release workflow can be moved 
 - [x] A page with the devices, the networks or the radios, one at a time
 - [x] Alerts for devices that are offline and batteries that are nearly empty
 - [ ] Both tried on real ones
-- [ ] Which router each device goes through. Zigbee2MQTT only finds that out by asking the whole network, which makes it slow for minutes, so it needs a button and not a schedule
+- [x] Which router each device goes through, with a button that has Zigbee2MQTT ask the whole network
 - [ ] Devices that use Thread. Only their border router knows them
 
 **Done when:** every Zigbee device is listed with its state, and one with an empty battery gives an alert.
@@ -798,6 +798,9 @@ Something installable is useful much earlier: the release workflow can be moved 
 
 - Nexus reads the frontend and not the MQTT broker. The broker doesn't keep battery and signal by default, and it would need one more library.
 - The frontend tells everything to whoever connects. A message to it is a command, so the collector has no way to send one.
+- Questioning the network is not a change, but it keeps the network busy for minutes. So it is no part of the collector: an Operator presses a button, there is no schedule, and it is in the audit log. It is the only message that Nexus sends to Zigbee2MQTT.
+- A device that moved is often still in the list of its old router. The strongest counts. Routers have several ways, so for those only who they hear is shown.
+- What stops without a router isn't worked out from it: its devices look for another one.
 - What devices measure and switch would tell who is at home. It is thrown away in the collector, and never stored.
 - Nothing marks the end of what the frontend tells. It is there when every device in the list was heard. When some are missing after 20 seconds, the run is partial.
 - The IEEE address says which device it is. It is longer than a MAC address, so it isn't one here.

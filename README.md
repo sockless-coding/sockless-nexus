@@ -155,9 +155,11 @@ Two sources, which work together:
 2. Add the source with them. Without HTTPS, tick **Send the password without encryption**.
 3. The coordinator is now there twice: as the box, and as the "Zigbee coordinator" of Zigbee2MQTT. Open one of the two and choose **Merge**. Nexus remembers that, and then knows what stops when the box does.
 
-**Both could do more than read.** Whoever has the token can control your devices, and whoever has the password can change the coordinator. Nexus only listens to Zigbee2MQTT and never sends it a message. What your devices measure or switch comes along, and Nexus throws it away.
+**Both could do more than read.** Whoever has the token can control your devices, and whoever has the password can change the coordinator. Nexus only listens to Zigbee2MQTT. The one message it can send asks which device goes through which router, and only after somebody pressed the button for it. What your devices measure or switch comes along, and Nexus throws it away.
 
 The devices are under **Zigbee**, and listed apart under **Devices**. Each can have a location, notes and a place on a floor map. One that is offline for half an hour, or whose battery is at 10% or less, gives an alert.
+
+Which device goes through which router, only the routers know. Under **Zigbee > Who goes through whom**, an Operator can press **Question the network** to have each one asked. That takes some minutes, in which your devices may react slowly, so Nexus never does it by itself.
 
 Devices that use Thread are not listed: the coordinator only passes on their traffic, and doesn't know them.
 

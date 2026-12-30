@@ -18,6 +18,31 @@ public sealed class FakeZigbee2Mqtt : FakeHttps
     public bool HasAvailability { get; set; } = true;
     public bool IsOpen { get; set; }
 
+    /// <summary>What it says when it is asked to question the network. Null when it can't.</summary>
+    public object? Map { get; set; } = new
+    {
+        nodes = new object[]
+        {
+            new { ieeeAddr = Hub, type = "Coordinator", failed = Array.Empty<string>() }, new { ieeeAddr = "0x00124b0000000011", type = "Router", failed = Array.Empty<string>() },
+            new { ieeeAddr = "0x00124b0000000020", type = "Router", failed = new[] { "lqi" } }, new { ieeeAddr = "0x00124b0000000010", type = "EndDevice" }, new { ieeeAddr = "0x00124b0000000012", type = "EndDevice" }, new { ieeeAddr = "0x00124b0000000013", type = "EndDevice" },
+        },
+        links = new[]
+        {
+            Link("0x00124b0000000011", Hub, 180, 2), Link(Hub, "0x00124b0000000011", 170, 2), Link("0x00124b0000000010", "0x00124b0000000011", 140, 1),
+            Link("0x00124b0000000010", Hub, 20, 1), // it moved, and the coordinator didn't forget it yet
+            Link("0x00124b0000000013", Hub, 90, 1),
+        },
+    };
+
+    /// <summary>It waits for this before it answers.</summary>
+    public Task Asked { get; set; } = Task.CompletedTask;
+
+    /// <summary>How long the routers need.</summary>
+    public TimeSpan Takes { get; set; }
+
+    /// <param name="relationship">What the device is to the router: 1 is a child, 2 another router.</param>
+    public static object Link(string device, string router, int signal, int relationship) => new { source = new { ieeeAddr = device, networkAddress = 1 }, target = new { ieeeAddr = router, networkAddress = 2 }, lqi = signal, relationship };
+
     /// <summary>Devices whose state it leaves out.</summary>
     public HashSet<string> Silent { get; } = [];
 
@@ -68,7 +93,17 @@ public sealed class FakeZigbee2Mqtt : FakeHttps
         try
         {
             while (await socket.ReceiveAsync(buffer, ct) is { MessageType: not WebSocketMessageType.Close } part)
+            {
                 Received.Enqueue(System.Text.Encoding.UTF8.GetString(buffer, 0, part.Count));
+                var message = JsonSerializer.Deserialize<JsonElement>(buffer.AsSpan(0, part.Count));
+                if (message.GetProperty("topic").GetString() != "bridge/request/networkmap")
+                    continue;
+                await Asked.WaitAsync(ct);
+                await Task.Delay(Takes, ct);
+                var transaction = message.GetProperty("payload").GetProperty("transaction").GetString();
+                await SendAsync("bridge/response/networkmap", new { data = new { type = "raw", routes = false, value = new { nodes = Array.Empty<object>() } }, status = "ok", transaction = "of somebody else" });
+                await SendAsync("bridge/response/networkmap", Map is null ? new { data = new { }, status = "error", error = "It is broken", transaction } : new { data = new { type = "raw", routes = false, value = Map }, status = "ok", transaction });
+            }
         }
         catch (Exception e) when (e is WebSocketException or OperationCanceledException)
         {

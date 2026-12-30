@@ -43,6 +43,7 @@
             @if (zigbee.What is not null) { <dt>What it is</dt><dd>@zigbee.What</dd> }
             @if (zigbee.Description is not null) { <dt>Description</dt><dd>@zigbee.Description</dd> }
             <dt>Role</dt><dd>@zigbee.Role.Label()@(zigbee.Role == ZigbeeRole.Router ? ", passes on what others send" : "")</dd>
+            @if (Model.ZigbeeWay is { } way) { <dt>Goes through</dt><dd><a href="/devices/@way.Router.Id">@way.Router.Name</a>, as it was at <span class="mono">@Labels.Time(way.At)</span></dd> }
             <dt>Address</dt><dd class="mono">@zigbee.Address</dd>
             @if (zigbee.Battery is { } battery) { <dt>Battery</dt><dd>@battery%</dd> }
             @if (zigbee.Signal is { } signal) { <dt>Signal</dt><dd>@signal of 255</dd> }
