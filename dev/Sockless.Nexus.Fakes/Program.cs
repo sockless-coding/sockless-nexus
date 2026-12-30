@@ -25,6 +25,8 @@ public static class Lab
 
         Console.WriteLine("SNMP switch  docker build -t fake-snmp-switch -f dev/fake-unifi-switch/Dockerfile.other dev/fake-unifi-switch, then docker run -p 127.0.0.1:18161:161/udp fake-snmp-switch   user nexus, password made-up-password");
 
+        Console.WriteLine("QNAP         docker build -t fake-qnap -f dev/fake-unifi-switch/Dockerfile.qnap dev/fake-unifi-switch, then docker run -p 127.0.0.1:18162:161/udp fake-qnap   user nexus, both passwords made-up-password, with DES");
+
         var (gate, port) = (new FakeGate(), new FakePort());
         await gate.StartAsync(18444);
         await port.StartAsync(18445);

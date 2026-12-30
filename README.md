@@ -114,6 +114,17 @@ Containers don't become devices, because they are made again with every update. 
 2. Allow UDP port 161 only from the address of Nexus.
 3. Add the source with that user and both passwords. Tick **Sign with SHA-256** if the switch is set to it.
 
+### QNAP NAS
+
+1. On the NAS, open **Control Panel > Network & File Services > SNMP**, enable the service and choose only **SNMP V3**.
+2. Enter a user made for Nexus, with HMAC-SHA for authentication and with privacy. Use passwords that you use nowhere else.
+3. Allow UDP port 161 only from the address of Nexus.
+4. Add the source with that user and both passwords. If the NAS has no choice of AES for privacy, tick **Encrypt with DES**.
+
+**DES can be broken** by someone who records the traffic. The passwords are not in it, but names, addresses, serial numbers and disks are. So keep the NAS and Nexus in a network that you trust.
+
+Nexus shows the model, software, ports and disks. It doesn't show yet whether the disks and volumes are healthy.
+
 ### Everything else
 
 Enter any other device by hand, with its ports, or import a list under **Devices**. Other sources still see what is connected.

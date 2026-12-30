@@ -19,7 +19,7 @@ It is part of the suite with [Sockless Gate](https://github.com/sockless-coding/
 - ASP.NET Core, C# 15, .NET 11, in vertical slices.
 - Deployed as a Docker container, with agents that collect device information.
 - The UI follows `sockless-guidelines`: Sockless theme, **Workshop** variant, **web app** surface.
-- Sources: pfSense, UniFi, Proxmox, Juniper EX switches of the older generation, TP-Link Easy Smart switches, and other switches over SNMP.
+- Sources: pfSense, UniFi, Proxmox, Juniper EX switches of the older generation, TP-Link Easy Smart switches, other switches over SNMP, and QNAP NAS.
 - Where an agent can run, the agent collects. Everywhere else Nexus signs in to the device with a **dedicated Nexus account**, pfSense included.
 - pfSense is reached over **SSH**. The unofficial REST API package is not installed.
 - Nexus can **configure devices**, not only read them.
@@ -53,7 +53,7 @@ These are defaults, chosen so work can start. The [open questions](#open-questio
  Omada   ─┼────────────────────▶│ Integrations ─▶ Snapshot ─▶ Reconcile ─▶ Devices│◀── browser
  Proxmox ─┘                     │                    ▲            │               │    (through Gate)
  Juniper ─── NETCONF ──────────▶│                    │            │               │
- switches ── SNMP ─────────────▶│                    │            └─▶ Events      │
+ switches, NAS ── SNMP ────────▶│                    │            └─▶ Events      │
  Gate, Port ── API ────────────▶│              agent reports        and alerts    │
                                 └────────────────────▲───────────────│────────────┘
  agents (hosts, other VLANs) ───── HTTPS, outbound ──┘               ▼ PostgreSQL
@@ -248,6 +248,7 @@ Checked on 2026-12-27 as far as noted. Check endpoint, command and field names a
 | **Juniper EX** (older generation) | NETCONF over SSH | Ports, VLANs, the devices behind its ports, LLDP, serial number | Port description, on or off, VLANs | Older models get no more fixes, and only know old SSH algorithms |
 | **TP-Link Easy Smart** | Its web page, over HTTP | Ports, VLANs, power | Never | No encryption. Not what is behind a port: that only the switch it hangs off can say |
 | **Other switches** | SNMPv3 | Ports, VLANs, the devices behind its ports, LLDP, serial number | Never | Only standard tables, and no power |
+| **QNAP NAS** | SNMPv3 | Model, serial number, software, memory, ports, disks | Never | QTS seems to encrypt SNMP only with DES. No serial numbers of disks |
 | **Proxmox VE** | REST API with an API token | Nodes, VMs, containers, their MACs and bridges; IPs through the guest agent | Start, stop, name, tags | IPs need the guest agent in the VM and more than `PVEAuditor` (`VM.GuestAgent.Audit` on PVE 9) |
 | **UniFi switches** | SNMPv3, as a part of the UniFi source | LLDP neighbours, forwarding table, VLANs of ports | Never | Optional. Small models have fewer tables, or no SNMP at all |
 | **Agent** | HTTPS to Nexus | Hardware, serial numbers, disks, OS, interfaces; scan of its own network | Never. It takes no commands | See the agent phase |
@@ -304,6 +305,13 @@ These have a web page and a Windows utility, meant for people. No firmware note 
 - Only SNMPv3, signed and encrypted, as with UniFi. SHA-1 or SHA-256, and AES-128. A switch that only has version 1 or 2c can't be read.
 - An empty forwarding table makes the run partial: a switch that answers has at least seen who asks. It mostly means that the user may not read everything.
 - Power over Ethernet is not read: the standard doesn't say which of its numbers is which port.
+
+### QNAP
+
+- From the tables of QNAP itself (NAS-MIB) and the standard ones. The names and forms come from that MIB and from a recording of a real NAS at the LibreNMS project. As with the switches, `dev/fake-unifi-switch` has made-up rows in the same form.
+- SNMP was chosen because the web interface and SSH need an account that may do much more, and the agent has no systemd there.
+- The documentation of QTS doesn't say how it encrypts SNMP. Another project that read a real one reports that it only offers DES. DES can be broken today, so it is a checkbox, off by default, like the old algorithms of Juniper. Both passwords are only used to make keys, and are never sent.
+- Which NAS it is follows from its serial number. Without one, the run fails.
 
 ### UniFi and Proxmox
 
@@ -730,6 +738,23 @@ Something installable is useful much earlier: the release workflow can be moved 
 - Not offered for virtual machines, which their host starts, or for addresses that a phone made up.
 - A worker says whether it knows these orders, because an older one can't read them.
 - Without an agent, only virtual machines in Proxmox can be shut down (phase 7). There is no safe way to do it for a device that has neither.
+
+### Phase 19: NAS
+
+- [x] QNAP: model, serial number, software, memory, ports and disks, over SNMPv3
+- [ ] Tried on a real NAS
+- [ ] Health: status and temperature of disks, RAID groups, volumes and how full they are
+- [ ] Alerts for a failing disk, a degraded RAID group and a nearly full volume
+- [ ] A drawing for volumes and their health in the guidelines, before it is built here
+
+**Done when:** a NAS is listed with its disks, and a failing one gives an alert.
+
+**Status: the inventory is built, and only read from a fake.** Notes:
+
+- Bridges and bundles call themselves Ethernet, so only names such as `eth0` tell the real ports apart. The others are shown when they have an address, except those of the NAS's own containers.
+- An expansion unit is not a device of its own. Its disks are listed with the NAS, with the number of the unit.
+- For the health: disks on USB are said to report "Abnormal" although they only don't have SMART. That must not give an alert.
+- Old models without SNMPv3 are entered by hand.
 
 ## Design guideline work
 

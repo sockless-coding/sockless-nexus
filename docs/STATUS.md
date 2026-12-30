@@ -40,6 +40,7 @@ Last updated: 2026-12-30. Read this first when picking the work up again, and up
 - Phase 17: a copy of the configuration of pfSense and Juniper every day, with what changed. Not in a release yet
 - Phase 18: shut down machines with an agent, and wake devices over the network through one. Not in a release yet, and agents need that release too
 - Added to phase 11: virtual machines show whether they are running, and Nexus learns which machines come and go, so that a workstation that is off at night gives no alert. Not in a release yet
+- Phase 19, only the inventory: QNAP NAS over SNMPv3, with ports and disks. Not in a release yet
 - Phase 13, except for the trial: the first release (2026.12.1), release workflow, backup and restore, README with setup per vendor, and a security review
 
 The security review looked at role checks, secrets, certificates and host keys, commands and scripts, what agents and devices send, uploads, CSV, logs, the containers and known problems in packages. It found one thing: on Windows, any local user could prepare the folder for the agent's credential and read it later. It is in Program Files now.
@@ -51,6 +52,7 @@ The security review looked at role checks, secrets, certificates and host keys, 
 3. Update Gate (2026.12.6), Port (2026.12.5) and Nexus (2026.12.6) where they run, and add Gate and Port as sources. That also tries Exposures and the scans of container images for the first time
 4. Watch one agent of 2026.12.4 or 2026.12.5 update itself to 2026.12.6
 5. Software on a throwaway Windows machine, before allowing changes on a real one. Then a Debian VM with a snapshot
+6. Health of a NAS, the rest of phase 19, after its inventory was tried on a real one
 
 ## Not proven yet
 
@@ -66,6 +68,7 @@ The security review looked at role checks, secrets, certificates and host keys, 
 - Juniper: reading ports, VLANs, the forwarding table and LLDP works on a real switch. Which VLAN its own address is in was only read from the fake. Open too: that older EX switches announce confirmed commits over NETCONF
 - TP-Link Easy Smart: only read from a fake, written from what other programs expect. Open: whether the pages of the real one look like that, with its newest software too
 - Switches over SNMP: only read from net-snmp with made-up tables, not from a real switch
+- QNAP: only read from net-snmp with made-up tables, written after a recording of a real one with old software. Open: whether QTS 5 answers the same, whether it has AES, and what it says about an empty place for a disk
 - Gate and Port: read from fakes, and once from answers that the real code of both wrote in its tests. Not from a running one
 - Agent: it never ran on a physical server. The Windows service is only installed in the CI, against a stand-in for Nexus
 - Updates of agents: tried on systemd in a container with made-up releases, not yet with a real one. On Windows only the CI does it. Agents of 2026.12.3 and older need one last update by hand
