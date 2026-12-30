@@ -14,6 +14,7 @@ public sealed class Reconciler(NexusDbContext db)
     private Dictionary<Guid, SourceKind> _kinds = [];
     private List<Link> _links = [];
     private List<Protection> _protections = [];
+    private List<ContainerHost> _hosts = [];
 
     public async Task ApplyAsync(Source source, Snapshot snapshot, DateTimeOffset now, CancellationToken ct)
     {
@@ -107,6 +108,7 @@ public sealed class Reconciler(NexusDbContext db)
         _records = await db.Records.ToListAsync(ct);
         _links = await db.Links.ToListAsync(ct);
         _protections = await db.Protections.ToListAsync(ct);
+        _hosts = await db.ContainerHosts.ToListAsync(ct);
         _kinds = await db.Sources.ToDictionaryAsync(s => s.Id, s => s.Kind, ct);
     }
 
@@ -228,9 +230,10 @@ public sealed class Reconciler(NexusDbContext db)
     {
         var records = _records.ToLookup(r => r.DeviceId);
         var keys = _records.Where(r => r.DeviceId is not null).ToDictionary(r => (r.SourceId, r.Key), r => r.DeviceId);
+        var hosts = _hosts.ToDictionary(h => (h.SourceId, ContainerHost.ParentKey(h.Key)), h => h.DeviceId);
         foreach (var id in devices.Distinct())
             if (id is not null && _devices.Find(d => d.Id == id) is { } device)
-                Projection.Apply(device, records[id].Select(r => new Projection.Origin(r, _kinds[r.SourceId])), (source, key) => keys.GetValueOrDefault((source, key)), now);
+                Projection.Apply(device, records[id].Select(r => new Projection.Origin(r, _kinds[r.SourceId])), (source, key) => keys.GetValueOrDefault((source, key)) ?? hosts.GetValueOrDefault((source, key)), now);
     }
 
     /// <summary>Nobody enters anything about a site, so one that a complete snapshot is without can go. The history keeps it.</summary>

@@ -621,7 +621,8 @@ Each API is work in its own repository, following that repository's rules.
 
 **Status: built, except the template in Port.** Not tried against a real Gate or Port yet. Notes:
 
-- **Containers are not devices.** They are made again with every update, so they would flood the inventory, the history and the alerts. `ContainerHost` and `Site` are tables of their own, filled by `Reconciler`.
+- **Containers are not devices**, except those on a macvlan. They are made again with every update, so they would flood the inventory, the history and the alerts. `ContainerHost` and `Site` are tables of their own, filled by `Reconciler`.
+- **A container on a macvlan is a device**, because others see it on the LAN. Port tells its MAC address, and the key is its host and name, so another MAC address after an update leads to the same device. MAC addresses from before Port told them stay apart: only their IP address would connect them, and that proves nothing. On an ipvlan it has the MAC address of its host, so it is no device.
 - **An address or name proves nothing**, so `Domain/Exposure.cs` works out where a site leads each time a page is shown, and stores nothing. It follows an address to a published port, a container's own address or a device, and a name to a container or service. When more than one fits, it says so and picks none. It never looks up names.
 - **Which device a container host is**, a person says. Until then the page says "by its address". Merging devices moves that along, and an endpoint that disappears keeps it.
 - **An endpoint that Port can't read** keeps the containers known before, and says from when they are.

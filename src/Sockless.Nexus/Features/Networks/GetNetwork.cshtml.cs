@@ -65,7 +65,7 @@ public sealed class GetNetworkModel(NexusDbContext db) : PageModel
                    select row];
     }
 
-    /// <summary>One interface may be known twice, entered and discovered. Only different MAC addresses are a conflict.</summary>
+    /// <summary>One interface may be known twice, entered and discovered. Only different MAC addresses of different devices are a conflict.</summary>
     public static List<IPAddress> FindConflicts(IEnumerable<Row> rows) =>
-        [.. rows.Where(r => r.Interface.Mac is { } mac && !MacAddress.IsShared(mac)).GroupBy(r => r.Address.Ip).Where(g => g.Select(r => r.Interface.Mac).Distinct().Count() > 1).Select(g => g.Key)];
+        [.. rows.Where(r => r.Interface.Mac is { } mac && !MacAddress.IsShared(mac)).GroupBy(r => r.Address.Ip).Where(g => g.Select(r => r.Interface.Mac).Distinct().Count() > 1 && g.Select(r => r.Device.Id).Distinct().Count() > 1).Select(g => g.Key)];
 }

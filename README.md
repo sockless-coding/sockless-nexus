@@ -106,7 +106,7 @@ Together they fill **Exposures**: every site that Gate publishes, who gets in, w
 2. In Port, an administrator makes a token under **Settings > Programs**.
 3. Add the source. Then open each container host under **Exposures** and choose which device it is. Until then, Nexus goes by its address, and for the engine next to Port itself it has none.
 
-Containers don't become devices, because they are made again with every update. They are on the page of the device they run on. Nexus only follows what Gate publishes: ports that your router forwards by itself are not in the list.
+Containers don't become devices, because they are made again with every update. They are on the page of the device they run on. The exception is a container with its own address on your LAN (macvlan): that is a device, and stays the same one when Docker gives it another MAC address. This needs a Port that tells the MAC addresses. Nexus only follows what Gate publishes: ports that your router forwards by itself are not in the list.
 
 ### Other switches, over SNMP
 
