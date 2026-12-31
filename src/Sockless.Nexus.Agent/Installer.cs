@@ -126,6 +126,8 @@ internal static class Installer
         Restart=always
         RestartSec=30
         DynamicUser=yes
+        # Such a user has no home, and without one .NET can't check a certificate.
+        Environment=HOME=/run/{Name}
         {(lldpGroups is null ? "# No lldpd here. Install the agent again after adding it, to see switch ports." : $"SupplementaryGroups={lldpGroups}")}
         RuntimeDirectory={Name}
         RuntimeDirectoryMode=0700

@@ -110,7 +110,7 @@ The security review looked at role checks, secrets, certificates and host keys, 
 - Update rules: only in the tests, not through a night on a machine
 - Releases of systems: the real lists were read. Whether Proxmox VE is recognised was only tried in the tests
 - UPS: Eaton UPS Companion was read on a real machine. NUT only from a fake that follows its documentation, and a power cut only in the tests
-- An agent on linux-arm64 enrolled but never reported. The program itself starts in an emulated container, so look at its service: `journalctl -u sockless-nexus-agent`
+- The service of the agent on a real linux-arm64. Up to release 2026.12.12 the service failed with every TLS connection, because its user has no home. Fixed after that; `dev/try-linux-agent.sh` runs the real service in the CI, on x64
 - Vulnerabilities: the real lists were read, and Debian was compared with a real machine. Ubuntu and Windows only in the tests
 - Scans of images from Port: only from a fake. Port gives them since 2026.12.5
 - What stops without a device: only in the tests, with made-up networks. Compare it with the real lab during the trial

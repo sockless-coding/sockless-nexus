@@ -97,7 +97,7 @@ internal sealed class NexusClient : IDisposable
         {
             throw new AgentException(Interlocked.Exchange(ref _refused, null) is { } fingerprint
                 ? $"The certificate of Nexus is not trusted here. Its fingerprint is {fingerprint}. If that is the right one, install again with --pin {fingerprint}"
-                : $"Nexus can't be reached: {e.InnerException?.Message ?? e.Message}", e);
+                : $"Nexus can't be reached: {Reason(e)}", e);
         }
         catch (OperationCanceledException e) when (!ct.IsCancellationRequested)
         {
@@ -107,6 +107,15 @@ internal sealed class NexusClient : IDisposable
         {
             throw new AgentException("The answer is not from Nexus. Is this the right address?", e);
         }
+    }
+
+    /// <summary>All of it: with TLS, only the innermost one says what is wrong.</summary>
+    internal static string Reason(Exception e)
+    {
+        List<string> said = [];
+        for (var inner = e.InnerException ?? e; inner is not null; inner = inner.InnerException)
+            said.Add(inner.Message);
+        return string.Join(" ", said.Distinct());
     }
 
     public void Dispose() => _http.Dispose();
