@@ -35,6 +35,8 @@ public sealed partial class GetDeviceModel(NexusDbContext db, TopologyReader top
     public (List<BackupReader.Entry> Entries, bool IsWithout, int Days)? Backups { get; private set; }
     public BackupServerFact? BackupServer => Records.Select(r => r.Record.Facts.BackupServer).FirstOrDefault(b => b is not null);
 
+    public (MeterFact Facts, DateTimeOffset At)? Meter => Records.Where(r => r.Record.Facts.Meter is not null).Select(r => ((MeterFact, DateTimeOffset)?)(r.Record.Facts.Meter!, r.Record.LastSeenAt)).FirstOrDefault();
+
     public ZigbeeFact? Zigbee => Records.Select(r => r.Record.Facts.Zigbee).FirstOrDefault(z => z is not null);
 
     /// <summary>The router that it went through when somebody last asked. Null for a router, and when nobody asked.</summary>

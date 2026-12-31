@@ -33,7 +33,7 @@ public sealed class Cabling(IReadOnlyDictionary<Guid, Device> devices, IReadOnly
     public static bool IsPassive(DeviceKind kind) => kind is DeviceKind.PatchPanel or DeviceKind.WallOutlet;
 
     /// <summary>It does its work without a network, so not knowing its place there says nothing.</summary>
-    public static bool NeedsNoNetwork(DeviceKind kind) => IsPassive(kind) || kind is DeviceKind.PowerOutlet or DeviceKind.PowerStrip or DeviceKind.Ups;
+    public static bool NeedsNoNetwork(DeviceKind kind) => IsPassive(kind) || kind is DeviceKind.PowerOutlet or DeviceKind.PowerStrip or DeviceKind.Ups or DeviceKind.EnergyMeter;
 
     /// <summary>How many cables a port can have: a passive one has a front and a back.</summary>
     public static int Room(DeviceKind kind) => IsPassive(kind) ? 2 : 1;

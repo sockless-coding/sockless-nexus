@@ -1,0 +1,42 @@
+@page "/phases"
+@model ShowPhasesModel
+@using Sockless.Nexus.Features.Electricity
+@{ ViewData["Title"] = "Phases"; ViewData["Section"] = "Devices"; var several = Model.Meters.Count > 1; }
+<p class="breadcrumbs"><a href="/devices">Devices</a> / Phases</p>
+<div class="page-header"><div><h1>Phases</h1><p>How much power each phase gives, and what is on it.</p></div></div>
+@if (Model.IsEmpty)
+{
+    <section class="card empty"><svg class="icon" aria-hidden="true"><use href="/icons.svg#bolt"/></svg><p>Nothing is known about phases yet</p><p>Say on which phase an outlet or device is, on a floor map or its own page. A smart meter as a source adds how much power each phase gives.</p></section>
+    return;
+}
+@foreach (var meter in Model.Meters)
+{
+    <p><a href="/devices/@meter.Device.Id">@meter.Device.Name</a>: @Labels.Watts(meter.Facts.Watts) in all, read at <span class="mono">@Labels.Time(meter.At)</span> UTC. @if (meter.IsLate) { <span class="badge warning">Can't be read</span> }</p>
+}
+<div class="table-card">
+    <table>
+        <thead><tr><th>Phase</th>@if (Model.Meters.Count > 0) { <th>Power</th><th>Current</th><th>Voltage</th> }<th>What is on it</th></tr></thead>
+        <tbody>
+        @foreach (var row in Model.Rows)
+        {
+            var measured = Model.Meters.Select(m => (m.Device.Name, Fact: m.Facts.Phases.Find(p => p.Phase == row.Phase))).ToList();
+            <tr>
+                <td>@row.Phase</td>
+                @if (measured.Count > 0)
+                {
+                    <td class="nowrap">@foreach (var (name, fact) in measured) { <div>@(several ? $"{name}: " : "")@(fact?.Watts is { } watts ? Labels.Watts(watts) : "–")</div> }</td>
+                    <td class="nowrap">@foreach (var (_, fact) in measured) { <div class="mono">@(fact?.Amperes is { } amperes ? Labels.Number(amperes) + " A" : "–")</div> }</td>
+                    <td class="nowrap">@foreach (var (_, fact) in measured) { <div class="mono">@(fact?.Volts is { } volts ? Labels.Number(volts) + " V" : "–")</div> }</td>
+                }
+                <td>
+                    @foreach (var (at, device) in row.Devices.Take(ShowPhasesModel.Shown).Index()) { @(at == 0 ? "" : ", ")<a href="/devices/@device.Id">@device.Name</a> }
+                    @if (row.Devices.Count > ShowPhasesModel.Shown) { @($" and {row.Devices.Count - ShowPhasesModel.Shown} more") }
+                    @if (row.Devices.Count + row.Outlets == 0) { @("Nothing that Nexus knows of") }
+                    else { <div class="secondary small"><a href="/devices?phase=@row.Phase">Show all</a>@(row.Outlets > 0 ? $", with {row.Outlets} {(row.Outlets == 1 ? "outlet" : "outlets")}" : "")</div> }
+                </td>
+            </tr>
+        }
+        </tbody>
+    </table>
+</div>
+<p class="secondary">What has several phases is in the list of each. Which device takes how much is not known.</p>

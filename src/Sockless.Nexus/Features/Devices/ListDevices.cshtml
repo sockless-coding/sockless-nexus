@@ -6,6 +6,7 @@
     <div><h1>Devices</h1><p>The physical devices on your network, and what you added yourself. A search also finds what is listed apart.</p></div>
     <div class="actions">
         <a class="btn" href="/ups">UPSs</a>
+        <a class="btn" href="/phases">Phases</a>
         <a class="btn" href="/devices/export" hx-boost="false">Export</a>
         @if (User.Can(Capabilities.ManageTypes)) { <a class="btn" href="/devices/types">Types</a> }
         @if (User.Can(Capabilities.EditInventory))

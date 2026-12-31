@@ -61,6 +61,9 @@ public sealed record DeviceFact(string Key)
     public HomeAssistantFact? HomeAssistant { get; init; }
     public UpsFact? Ups { get; init; }
 
+    /// <summary>For an electricity meter.</summary>
+    public MeterFact? Meter { get; init; }
+
     /// <summary>For a server that is in a cluster of hypervisors.</summary>
     public ClusterFact? Cluster { get; init; }
 
@@ -117,6 +120,13 @@ public sealed record UpsFact(string Id, PowerFrom Power)
 
     public bool IsOnBattery => Power == PowerFrom.Battery && !IsTesting;
 }
+
+/// <summary>What an electricity meter said last. Only that is kept: what was used over time would tell when somebody is at home.</summary>
+/// <param name="Watts">What is taken from the grid now. Below zero when more is given back.</param>
+/// <param name="Phases">Empty for a meter that only knows the total.</param>
+public sealed record MeterFact(int Watts, List<PhaseFact> Phases);
+
+public sealed record PhaseFact(Phases Phase, int? Watts, decimal? Amperes, decimal? Volts);
 
 public enum ZigbeeRole { Unknown, Router, EndDevice, GreenPower }
 

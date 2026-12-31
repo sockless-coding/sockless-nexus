@@ -19,7 +19,7 @@ It is part of the suite with [Sockless Gate](https://github.com/sockless-coding/
 - ASP.NET Core, C# 15, .NET 11, in vertical slices.
 - Deployed as a Docker container, with agents that collect device information.
 - The UI follows `sockless-guidelines`: Sockless theme, **Workshop** variant, **web app** surface.
-- Sources: pfSense, UniFi, Proxmox, Juniper EX switches of the older generation, TP-Link Easy Smart switches, other switches over SNMP, QNAP NAS, servers with a BMC over Redfish, computers with Intel AMT, Home Assistant, Zigbee2MQTT and SMLIGHT SLZB coordinators.
+- Sources: pfSense, UniFi, Proxmox, Juniper EX switches of the older generation, TP-Link Easy Smart switches, other switches over SNMP, QNAP NAS, servers with a BMC over Redfish, computers with Intel AMT, Home Assistant, Zigbee2MQTT, SMLIGHT SLZB coordinators and smart meters with a gateway on their P1 port.
 - Where an agent can run, the agent collects. Everywhere else Nexus signs in to the device with a **dedicated Nexus account**, pfSense included.
 - pfSense is reached over **SSH**. The unofficial REST API package is not installed.
 - Nexus can **configure devices**, not only read them.
@@ -261,6 +261,7 @@ Checked on 2026-12-27 as far as noted. Check endpoint, command and field names a
 | **Home Assistant** | REST and WebSocket API with a token, over HTTPS | Version, waiting updates, problems it found, last automatic backup; Matter devices that use Thread, and whether they are online | Never | No other devices that it controls. Tokens can't be limited to reading, and it says no id of its own |
 | **Zigbee2MQTT** | The WebSocket of its frontend, with its token | Zigbee devices with model, role, battery, signal, whether they are online, waiting updates; channel and version | Never | Often no encryption. The token can do everything, and what devices measure comes along |
 | **SLZB coordinator** | Its pages for Home Assistant, `/ha_info` and `/ha_sensors` | Radios with their use, firmware and temperature; MAC, software | Never | Usually no encryption, and one account. Knows no Zigbee or Thread devices |
+| **Smart meter** | The messages of its P1 port (DSMR), over a plain TCP connection to a gateway | Power now, in all and for each phase, with current and voltage; number of the meter | Never. Nothing is sent | No password and no encryption. Doesn't know the gateway. Encrypted messages, as in some countries, can't be read |
 | **Proxmox VE** | REST API with an API token | Nodes, VMs, containers, their MACs and bridges; IPs through the guest agent | Start, stop, name, tags | IPs need the guest agent in the VM and more than `PVEAuditor` (`VM.GuestAgent.Audit` on PVE 9) |
 | **Proxmox Backup Server** | REST API with an API token | Datastores, jobs, and per machine the newest backup, how many there are and whether they were verified | Never | Leaves out what the token may not see. Knows machines by their number in Proxmox VE only |
 | **Veeam Backup & Replication** | REST API of the backup server, port 9419, with a user | Repositories, jobs, and per object the newest restore point | Never | Knows objects by name only. Its version is only for administrators. The licence decides whether the API may be used |
@@ -995,6 +996,25 @@ Something installable is useful much earlier: the release workflow can be moved 
 - Not being allowed to read the cluster gives a note at the source, and leaves the snapshot complete.
 - The number of devices on the overview is that of the page behind it, so without what is listed apart.
 - **Not built:** an alert when a cluster loses its quorum.
+
+### Phase 27: Electricity
+
+- [x] Power outlets on floor maps, and the phase that each outlet and wired device is on (part of phase 9)
+- [x] A smart meter as a source, through a gateway on its P1 port
+- [x] A page with what each phase gives now, and what is on it
+- [ ] Tried on a real meter
+
+**Done when:** you can see how much each phase gives, next to what is on it.
+
+**Status: built.** Only read from a fake, and tried on a published example message. Notes:
+
+- Nexus reads the messages of the meter itself, and not the JSON page of a gateway. That format is a published standard with a checksum, so it works with every gateway that passes it on, and nothing had to be guessed about one of them.
+- Nexus only listens. It hangs up after one whole message, so it holds no connection that others need. The gateway of Smart Gateways allows five.
+- Only the last reading is kept. Graphs over time are out of scope, and what a house uses tells when somebody is at home. So a reading is as old as the interval of the source.
+- The meter is recognised by its number, or by how it names itself where that is left out. The gateway is another device: the messages don't mention it.
+- The meter doesn't count as something that Nexus manages over the network. Otherwise it would be a gap in the protected paths, and block changes.
+- What a phase gives can't be divided over what is on it. Nexus says so.
+- **Not built:** an alert when a phase gets near its fuse. It needs the size of the main fuses, and a reading more often than every few minutes.
 
 ## Design guideline work
 

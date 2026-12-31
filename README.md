@@ -219,6 +219,18 @@ Which device goes through which router, only the routers know. Under **Zigbee an
 - One that is offline for half an hour gives an alert. Nexus doesn't know the battery of a Thread device.
 - Leave the port of the border router add-on closed. Whoever reaches it can read the key of your Thread network, without a password.
 
+### Smart meter
+
+Shows how much power each phase gives now. It needs a gateway on the P1 port of the meter that passes on its messages over the network, such as the one of Smart Gateways, which calls that telnet.
+
+1. In some countries, ask your grid operator to open the P1 port.
+2. Add the source with the address of the gateway. The port is 23, unless you add another one, such as `192.0.2.30:2001`.
+3. Collect every few minutes, because Nexus only keeps the last reading.
+
+There is no password and no encryption, so keep the gateway in a network that you trust. Nexus only listens.
+
+Say on which phase an outlet is when you add it to a floor map, and for what is wired without a plug under **Edit**. **Devices > Phases** then shows the power of each phase next to what is on it.
+
 ### Proxmox Backup Server
 
 Nexus shows how recent the backups of each machine are, whether they were verified, which jobs fail, and how full the datastores are. It reads the list of backups, never what is in them, and can't start or delete one.
