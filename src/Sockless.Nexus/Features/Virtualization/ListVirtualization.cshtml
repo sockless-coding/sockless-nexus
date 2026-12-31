@@ -1,0 +1,107 @@
+@page "/virtualization"
+@model ListVirtualizationModel
+@using Sockless.Nexus.Features.Virtualization
+@{
+    ViewData["Title"] = "Virtualization"; ViewData["Section"] = "Virtualization";
+    var isContainers = Model.View == VirtualizationView.Containers;
+    static string RunningOf(List<ListVirtualizationModel.Row> rows) => rows.Count == 0 ? "–" : $"{rows.Count(r => r.IsRunning)} of {rows.Count} running";
+}
+<div class="page-header"><div><h1>Virtualization</h1><p>Virtual machines and containers, and what they run on.</p></div></div>
+@if (Model.Late.Count > 0)
+{
+    <p class="callout warning">Not up to date: @string.Join(", ", Model.Late.Select(s => s.Name + (s.Enabled ? " can't be read" : " is turned off"))). What is shown of it is from the last time that it was read.</p>
+}
+<nav class="actions views no-print" aria-label="View">
+    @foreach (var (view, address, words) in new[] { (VirtualizationView.Machines, "/virtualization", $"Virtual machines: {Model.Machines}"), (VirtualizationView.Containers, "/virtualization?view=containers", $"Containers: {Model.Containers}"), (VirtualizationView.Hosts, "/virtualization?view=hosts", $"Hosts and clusters: {Model.Hosts}") })
+    {
+        <a class="btn" href="@address" aria-current="@(view == Model.View ? "true" : null)">@words</a>
+    }
+</nav>
+@if (Model.View == VirtualizationView.Hosts)
+{
+    if (Model.Groups.Count == 0)
+    {
+        <section class="card empty"><svg class="icon" aria-hidden="true"><use href="/icons.svg#server-stack"/></svg><p>No hosts yet</p><p>They come from Proxmox VE and Sockless Port, when those are added as sources.</p></section>
+    }
+    foreach (var group in Model.Groups)
+    {
+        <section class="card">
+            @if (group.Cluster is { } cluster)
+            {
+                <h2>Cluster @cluster.Name @if (cluster.HasQuorum is { } quorum) { <span class="badge @(quorum ? "success" : "danger")">@(quorum ? "Has quorum" : "No quorum")</span> }</h2>
+                @if (cluster.HasQuorum == false) { <p class="callout warning">Too few of its nodes are online, so nothing in it can be started or changed.</p> }
+            }
+            else { <h2>@(Model.Groups.Count > 1 ? "Not in a cluster" : "Hosts")</h2> }
+            <table>
+                <thead><tr><th>Name</th><th>State</th><th>Virtual machines</th><th>Containers</th><th>Software</th></tr></thead>
+                <tbody>
+                @foreach (var host in group.Hosts)
+                {
+                    <tr>
+                        <td>
+                            @if (host.Device is { } device) { <a href="/devices/@device.Id">@device.Name</a><div class="secondary small">@device.KindName</div> }
+                            else { <a href="/exposures/hosts/@host.Engines[0].Id">@host.Name</a><div class="secondary small">Container host. Nobody said which device it is.</div> }
+                        </td>
+                        <td>
+                            @if (host.Cluster?.IsOnline == false) { <span class="badge danger">Offline</span> }
+                            else if (host.Device is not null) { <partial name="/Features/Devices/_Status.cshtml" model="host.Device" /> }
+                            @foreach (var engine in host.Engines)
+                            {
+                                if (engine.MissingSince is not null) { @(" ") <span class="badge warning">Containers no longer listed</span> }
+                                else if (engine.Problem is not null) { @(" ") <span class="badge warning">Containers can't be read</span> }
+                            }
+                        </td>
+                        <td class="mono">@if (host.Machines.Count > 0) { <a href="/virtualization?on=@host.Device!.Id">@RunningOf(host.Machines)</a> } else { @("–") }</td>
+                        <td class="mono">@if (host.Containers.Count > 0 && host.Device is not null) { <a href="/virtualization?view=containers&amp;on=@host.Device.Id">@RunningOf(host.Containers)</a> } else { @RunningOf(host.Containers) }</td>
+                        <td>@host.Device?.Software@foreach (var engine in host.Engines.Where(e => e.Facts.Engine is not null)) { <div class="secondary small"><a href="/exposures/hosts/@engine.Id">@engine.Facts.Engine</a></div> }</td>
+                    </tr>
+                }
+                </tbody>
+            </table>
+        </section>
+    }
+    return;
+}
+@if ((isContainers ? Model.Containers : Model.Machines) == 0)
+{
+    <section class="card empty">
+        <svg class="icon" aria-hidden="true"><use href="/icons.svg#@(isContainers ? "cube-transparent" : "cube")"/></svg>
+        <p>@(isContainers ? "No containers yet" : "No virtual machines yet")</p>
+        <p>@(isContainers ? "They come from Sockless Port and Proxmox VE, when those are added as sources." : "They come from Proxmox VE, when it is added as a source, and from agents in them.")</p>
+    </section>
+    return;
+}
+<form method="get" class="filters" role="search">
+    @if (isContainers) { <input type="hidden" name="view" value="containers"> }
+    <div class="field"><label asp-for="Q">Search</label><input asp-for="Q" type="search" placeholder="@(isContainers ? "Name, image, stack, address…" : "Name, address, tag…")"></div>
+    <div class="field"><label asp-for="On">Runs on</label><select asp-for="On"><option value="">All</option>@foreach (var device in Model.Choices) { <option value="@device.Id">@device.Name</option> }</select></div>
+    <div class="field"><label asp-for="Running">State</label><select asp-for="Running"><option value="">All</option><option value="true">Running</option><option value="false">Not running</option></select></div>
+    <button class="btn" type="submit">Search</button>
+</form>
+@if (Model.Rows.Count == 0)
+{
+    <section class="card empty"><svg class="icon" aria-hidden="true"><use href="/icons.svg#cube"/></svg><p>@(isContainers ? "No container matches" : "No virtual machine matches")</p><p>Try another word or fewer filters.</p></section>
+    return;
+}
+<div class="table-card">
+    <table>
+        <thead><tr><th>Name</th>@if (isContainers) { <th>Image</th> } else { <th>Kind</th> }<th>State</th><th>Runs on</th><th>Addresses</th></tr></thead>
+        <tbody>
+        @foreach (var row in Model.Rows)
+        {
+            <tr>
+                <td>
+                    @if (row.Device is { } device) { <a href="/devices/@device.Id">@row.Name</a> } else { @row.Name }
+                    @if (row.Container?.Stack is { } stack) { <div class="secondary small">@stack</div> }
+                    @if (row.Device?.Tags.Count > 0) { <div class="tags">@foreach (var tag in row.Device.Tags) { <span class="badge">@tag</span> }</div> }
+                </td>
+                @if (isContainers) { <td class="mono">@(row.Container is null ? "–" : row.Container.Image)</td> } else { <td>@row.Device!.KindName</td> }
+                <td>@if (row.Container is { } container) { <partial name="/Features/Exposures/_Container.cshtml" model="container" /> } else { <partial name="/Features/Devices/_Status.cshtml" model="row.Device" /> }</td>
+                <td>@if (row.On is { } on) { <a href="/devices/@on.Id">@on.Name</a> } else if (row.Host is null) { @("–") }@if (row.Host is { } host) { <div class="@(row.On is null ? "" : "secondary small")"><a href="/exposures/hosts/@host.Id">@host.Facts.Name</a></div> }</td>
+                <td class="mono">@string.Join(", ", (row.Device?.Interfaces.SelectMany(i => i.Addresses).Select(a => a.Ip) ?? row.Container!.Networks.Select(n => n.Ip).OfType<System.Net.IPAddress>()).Distinct().OrderBy(Network.SortKey).Take(3))</td>
+            </tr>
+        }
+        </tbody>
+    </table>
+</div>
+<p class="secondary">@(Model.Found > Model.Rows.Count ? $"The first {Model.Rows.Count} of {Model.Found}. Search to see others." : $"{Model.Found} shown.")</p>

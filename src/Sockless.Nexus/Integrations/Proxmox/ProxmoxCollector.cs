@@ -40,8 +40,9 @@ public sealed class ProxmoxCollector : ICollector
         CheckRights(await Get("/access/permissions"), release, snapshot);
 
         var resources = (await Get("/cluster/resources")).Items().ToList();
+        var clusters = await ReadClusterAsync(Get, snapshot);
         foreach (var node in resources.Where(r => r.Text("type") == "node" && r.Text("node") is not null).OrderBy(r => r.Text("node"), StringComparer.Ordinal))
-            snapshot.Devices.Add(await ReadNodeAsync(node.Text("node")!, node.Text("status") == "online", release, Get, snapshot));
+            snapshot.Devices.Add(await ReadNodeAsync(node.Text("node")!, node.Text("status") == "online", release, Get, snapshot) with { Cluster = clusters.GetValueOrDefault(node.Text("node")!) });
         foreach (var guest in resources.Where(r => r.Text("type") is "qemu" or "lxc" && !r.Flag("template")).OrderBy(r => r.Number("vmid")))
             if (await ReadGuestAsync(guest, Get, snapshot) is { } device)
                 snapshot.Devices.Add(device);
@@ -60,6 +61,26 @@ public sealed class ProxmoxCollector : ICollector
         var agent = release.StartsWith("8.", StringComparison.Ordinal) ? "VM.Monitor" : "VM.GuestAgent.Audit";
         if (!Has(agent, "/vms"))
             snapshot.Notes.Add($"The token lacks {agent}, so the addresses inside virtual machines can't be read.");
+    }
+
+    /// <summary>The cluster of each node. Empty for a server that is in none. Extra, so without it the snapshot is still complete.</summary>
+    private static async Task<Dictionary<string, ClusterFact>> ReadClusterAsync(Func<string, Task<JsonElement>> get, Snapshot snapshot)
+    {
+        List<JsonElement> status;
+        try
+        {
+            status = [.. (await get("/cluster/status")).Items()];
+        }
+        catch (HttpStatusException e)
+        {
+            snapshot.Notes.Add($"It isn't known whether the nodes are in a cluster. {e.Message}");
+            return [];
+        }
+        static bool? Is(JsonElement item, string field) => item.Number(field) is { } number ? number == 1 : null;
+        if (status.Where(s => s.Text("type") == "cluster" && s.Text("name") is not null).Take(1).ToList() is not [var cluster])
+            return [];
+        return status.Where(s => s.Text("type") == "node" && s.Text("name") is not null).DistinctBy(s => s.Text("name"))
+            .ToDictionary(s => s.Text("name")!, s => new ClusterFact(cluster.Text("cluster-id"), cluster.Text("name")!, Is(cluster, "quorate"), Is(s, "online")));
     }
 
     private static async Task<DeviceFact> ReadNodeAsync(string name, bool online, string release, Func<string, Task<JsonElement>> get, Snapshot snapshot)

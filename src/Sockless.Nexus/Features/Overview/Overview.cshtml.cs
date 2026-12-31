@@ -22,6 +22,8 @@ public sealed class OverviewModel(NexusDbContext db) : PageModel
     public int Machines { get; private set; }
     public int Running { get; private set; }
     public int Networks { get; private set; }
+    /// <summary>Without virtual machines, containers and the smart home.</summary>
+    public int Physical { get; private set; }
     public int ToReview { get; private set; }
 
     /// <summary>The latest first. New devices have a list of their own.</summary>
@@ -35,10 +37,12 @@ public sealed class OverviewModel(NexusDbContext db) : PageModel
     public async Task OnGetAsync(CancellationToken ct)
     {
         db.ChangeTracker.QueryTrackingBehavior = QueryTrackingBehavior.NoTracking;
-        Devices = await db.Devices.CountAsync(d => d.Status != DeviceStatus.Retired && !d.IsTransient, ct);
-        Missing = await db.Devices.CountAsync(d => d.Status == DeviceStatus.Missing && !d.IsTransient, ct);
-        var machines = db.Devices.Where(d => d.Status == DeviceStatus.Active && d.IsRunning != null);
-        (Machines, Running) = (await machines.CountAsync(ct), await machines.CountAsync(d => d.IsRunning == true, ct));
+        // What the pages behind these numbers show. The kind comes from two places, so the database can't count it.
+        var all = await db.Devices.Where(d => d.Status != DeviceStatus.Retired && !d.IsTransient).ToListAsync(ct);
+        (Devices, Missing) = (all.Count, all.Count(d => d.Status == DeviceStatus.Missing));
+        Physical = all.Count(d => !d.IsVirtual && !d.IsSmartHome);
+        var machines = all.Where(d => d is { IsVirtual: true, Kind: not DeviceKind.Container, Status: DeviceStatus.Active, IsRunning: not null }).ToList();
+        (Machines, Running) = (machines.Count, machines.Count(d => d.IsRunning == true));
         Networks = await db.Networks.CountAsync(ct);
         ToReview = await db.Records.CountAsync(r => r.DeviceId == null && r.MissingSince == null, ct);
 

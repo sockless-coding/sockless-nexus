@@ -13,6 +13,7 @@ A self-hosted inventory of every device in a home lab: what it is, what it is co
 - **Software:** what is installed on Debian, Ubuntu, Proxmox and Windows, which updates are waiting, and what has a known vulnerability. Install, update and remove from Nexus, or let machines update at night. Off until you allow it.
 - **Power:** shut down machines with an agent, and wake devices over the network. See all UPSs side by side, and let machines shut down when a battery runs low. Off until you allow it.
 - **Backups of configurations** of pfSense and Juniper every day, encrypted, with what changed since the last one. Off until you allow it.
+- **Virtualization:** virtual machines, containers, and the hosts and Proxmox clusters that they run on, apart from the physical devices.
 - **Backups of machines:** what Proxmox Backup Server and Veeam have, how recent it is, which jobs fail, and which virtual machines have no backup at all.
 - **History and alerts** by webhook or email, for example for a device that nobody knows.
 - **Roles and audit log:** Viewer, Operator and Admin, and a record of every change.

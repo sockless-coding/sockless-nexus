@@ -61,6 +61,9 @@ public sealed record DeviceFact(string Key)
     public HomeAssistantFact? HomeAssistant { get; init; }
     public UpsFact? Ups { get; init; }
 
+    /// <summary>For a server that is in a cluster of hypervisors.</summary>
+    public ClusterFact? Cluster { get; init; }
+
     /// <summary>For a server that keeps backups.</summary>
     public BackupServerFact? BackupServer { get; init; }
 
@@ -76,6 +79,12 @@ public sealed record DeviceFact(string Key)
     /// <summary>For a box with radios for Zigbee or Thread.</summary>
     public List<RadioFact> Radios { get; init; } = [];
 }
+
+/// <summary>The cluster that a hypervisor is in.</summary>
+/// <param name="Id">Its own id for itself. Null when it is too old to have one.</param>
+/// <param name="HasQuorum">Enough nodes are online to decide something. Without that, no machine can be started or changed. Null when it doesn't say.</param>
+/// <param name="IsOnline">Whether this node of it is. Null when it doesn't say.</param>
+public sealed record ClusterFact(string? Id, string Name, bool? HasQuorum, bool? IsOnline);
 
 public enum PowerFrom { Unknown, Mains, Battery, Bypass, Off }
 

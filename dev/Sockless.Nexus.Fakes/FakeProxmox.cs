@@ -29,6 +29,10 @@ public sealed class FakeProxmox : FakeHttps
     public Dictionary<string, string> Nodes { get; } = new() { ["pve1"] = "192.0.2.5" };
     public HashSet<string> Offline { get; } = [];
     public List<FakeGuest> Guests { get; } = [];
+
+    /// <summary>Null for a server that is in no cluster.</summary>
+    public string? Cluster { get; set; }
+    public string? ClusterId { get; set; } = "00000000000000000000000000000001";
     public HashSet<string> Privileges { get; } = ["Sys.Audit", "VM.Audit", "VM.GuestAgent.Audit"];
 
     /// <summary>From this path on it stops answering, as when it goes down during a run.</summary>
@@ -102,6 +106,14 @@ public sealed class FakeProxmox : FakeHttps
         {
             case ["version"]: return new { version = Release + ".1", release = Release, repoid = "0000000" };
             case ["access", "permissions"]: return new Dictionary<string, object> { ["/"] = Privileges.ToDictionary(p => p, _ => 1) };
+            case ["cluster", "status"]:
+                var nodes = Nodes.Select((n, i) => new Dictionary<string, object> { ["type"] = "node", ["id"] = "node/" + n.Key, ["name"] = n.Key, ["ip"] = n.Value, ["nodeid"] = i + 1, ["local"] = i == 0 ? 1 : 0, ["online"] = Offline.Contains(n.Key) ? 0 : 1, ["level"] = "" });
+                if (Cluster is null)
+                    return nodes;
+                Dictionary<string, object> cluster = new() { ["type"] = "cluster", ["id"] = "cluster", ["name"] = Cluster, ["version"] = 2, ["nodes"] = Nodes.Count, ["quorate"] = (Nodes.Count - Offline.Count) * 2 > Nodes.Count ? 1 : 0 };
+                if (ClusterId is not null)
+                    cluster["cluster-id"] = ClusterId;
+                return nodes.Prepend(cluster);
             case ["cluster", "resources"]:
                 return Nodes.Keys.Select(n => (object)new { id = "node/" + n, type = "node", node = n, status = Offline.Contains(n) ? "offline" : "online" })
                     .Concat(Guests.Select(g => (object)new { id = $"{g.Type}/{g.Id}", type = g.Type, node = g.Node, vmid = g.Id, name = g.Name, status = g.Status, template = 0, tags = g.Tags }));
