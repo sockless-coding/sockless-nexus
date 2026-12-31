@@ -193,7 +193,7 @@ tr:target { background: color-mix(in srgb, var(--sl-accent) 10%, transparent); }
 .topology ul > li::before { content: ''; position: absolute; top: 1rem; left: -0.875rem; width: 0.625rem; border-top: 1px solid var(--sl-border); }
 .topology summary { list-style: none; } .topology summary::before { content: '▾'; width: 0.75rem; color: var(--sl-text-secondary); } .topology details:not([open]) > summary::before { content: '▸'; }
 .topology summary, .topology .leaf { display: flex; flex-wrap: wrap; align-items: center; gap: 0 var(--sl-space-sm); } .topology .leaf { padding-left: 1.25rem; }
-.topology .icon { width: 1rem; height: 1rem; color: var(--sl-text-secondary); }
+.topology .icon, .topology-top .icon { width: 1rem; height: 1rem; color: var(--sl-text-secondary); }
 .content > .wide { max-width: none; }
 .map-drawing { display: block; margin-inline: auto; font: 0.8125rem var(--sl-font-body); } .map-drawing text, .topo-legend { font-size: 0.6875rem; fill: var(--sl-text-secondary); } .map-drawing .topo-name { font-size: 0.8125rem; fill: var(--sl-text); }
 .topo-line { fill: none; stroke: var(--sl-text-secondary); stroke-width: 2; } .topo-line.behind { stroke-dasharray: 8 5; } .topo-line.wireless { stroke-dasharray: 0 6; stroke-width: 3; stroke-linecap: round; } .topo-line.guest { stroke-width: 1; }

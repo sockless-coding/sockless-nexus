@@ -35,13 +35,16 @@ public sealed class TopologyMap
     public List<Panel> Panels { get; } = [];
     public List<Line> Lines { get; } = [];
     public List<(Connection Connection, Line Line)> SecondWays { get; } = [];
+
+    /// <summary>Where the box of the internet goes, above the first root. Null when nobody knows which router leads there.</summary>
+    public (int X, int Y)? Internet { get; private set; }
     public int Width { get; private set; }
     public int Height { get; private set; }
 
     /// <summary>Where the first root is, to start there.</summary>
     public int Middle => Boxes is [var first, ..] ? first.X + first.Width / 2 : 0;
 
-    public TopologyMap(IReadOnlyList<Node> trees, IReadOnlyList<Connection> connections, bool backbone)
+    public TopologyMap(IReadOnlyList<Node> trees, IReadOnlyList<Connection> connections, bool backbone, IReadOnlyList<Routing.WayOut>? internet = null)
     {
         _backbone = backbone;
         var nodes = trees.SelectMany(Flatten).ToDictionary(n => n.Device.Id);
@@ -59,7 +62,8 @@ public sealed class TopologyMap
         }
 
         // Networks that aren't connected are next to each other, as far as they fit.
-        var (x, y) = (Margin, Margin);
+        var above = internet is [_, ..] ? HubHeight + Level : 0;
+        var (x, y) = (Margin, Margin + above);
         foreach (var tree in trees)
         {
             var block = Measure(tree);
@@ -70,6 +74,19 @@ public sealed class TopologyMap
         }
 
         var boxes = Boxes.ToDictionary(b => b.Node.Device.Id);
+        foreach (var way in internet ?? [])
+            if (boxes.TryGetValue(way.Router.Id, out var router))
+            {
+                var (from, to) = (Boxes[0].X + HubWidth / 2, router.X + router.Width / 2);
+                Internet = (Boxes[0].X, Margin);
+                if (router == Boxes[0])
+                {
+                    Boxes[0] = router with { Up = "internet" };
+                    Lines.Add(new(router.Id, "cable", PathTo(Boxes[0].X, Margin, to, router.Y), way.Text, to + 8, router.Y - 12));
+                }
+                else // another router with a way out, somewhere further down
+                    Lines.Add(new(null, "cable", $"M{from} {Margin + HubHeight}C{from} {router.Y} {to} {Margin + HubHeight} {to} {router.Y}"));
+            }
         foreach (var connection in others)
             if (boxes.TryGetValue(connection.Device.DeviceId, out var from) && boxes.TryGetValue(connection.Uplink.DeviceId, out var to))
             {
@@ -86,12 +103,12 @@ public sealed class TopologyMap
     public static string Short(string text, int length) => text.Length <= length ? text : text[..(length - 1)].TrimEnd() + "…";
 
     private static IEnumerable<Node> Flatten(Node node) => node.Children.SelectMany(Flatten).Prepend(node);
-    private static bool IsHub(Node node) => node.Children.Count > 0 || node.Phones > 0 || node.Device.Kind is DeviceKind.Router or DeviceKind.Switch or DeviceKind.AccessPoint;
+    private static bool IsHub(Node node) => node.IsHost || node.Children.Count > 0 || node.Phones > 0 || node.Device.Kind is DeviceKind.Router or DeviceKind.Switch or DeviceKind.AccessPoint;
     private static string StyleOf(Connection? connection) => connection switch { null => "guest", { IsWireless: true } => "wireless", { IsDirect: false } => "behind", _ => "cable" };
 
     private static string TitleOf(string style) => style switch { "guest" => "Runs here", "wireless" => "Wireless", "behind" => "Somewhere behind", _ => "Plugged in" };
 
-    private static int Columns(int leaves) => Math.Max(1, (int)Math.Ceiling(Math.Sqrt(leaves / 3.0)));
+    internal static int Columns(int leaves) => Math.Max(1, (int)Math.Ceiling(Math.Sqrt(leaves / 3.0)));
 
     private Block Measure(Node node)
     {
@@ -118,7 +135,7 @@ public sealed class TopologyMap
             var box = new Box(hub, up?.Id, true, middle - HubWidth / 2, y);
             Boxes.Add(box);
             if (up is not null)
-                Lines.Add(new(box.Id, block.Style, PathTo(up, middle, y), TextOf(hub), middle + 8, y - 12));
+                Lines.Add(new(box.Id, block.Style, PathTo(up.X, up.Y, middle, y), TextOf(hub), middle + 8, y - 12));
             var left = middle - WidthOf(block.Below) / 2;
             foreach (var child in block.Below)
             {
@@ -133,7 +150,7 @@ public sealed class TopologyMap
             var rows = (block.Leaves.Count + columns - 1) / columns;
             var height = TitleHeight + rows * (LeafHeight + Gap);
             Panels.Add(new(id, up.Id, block.Title, x, y, block.Width, height));
-            Lines.Add(new(id, block.Style, PathTo(up, middle, y)));
+            Lines.Add(new(id, block.Style, PathTo(up.X, up.Y, middle, y)));
             foreach (var (at, leaf) in block.Leaves.Index())
                 Boxes.Add(new(leaf, id, false, x + Gap + at % columns * (LeafWidth + Gap), y + TitleHeight + at / columns * (LeafHeight + Gap)));
             bottom = y + height;
@@ -142,5 +159,6 @@ public sealed class TopologyMap
         Height = Math.Max(Height, bottom + Margin);
     }
 
-    private static string PathTo(Box up, int x, int y) => $"M{up.X + HubWidth / 2} {up.Y + HubHeight}V{up.Y + HubHeight + 24}H{x}V{y}";
+    /// <summary>From the box above, by its corner, down to a place.</summary>
+    internal static string PathTo(int upX, int upY, int x, int y) => $"M{upX + HubWidth / 2} {upY + HubHeight}V{upY + HubHeight + 24}H{x}V{y}";
 }

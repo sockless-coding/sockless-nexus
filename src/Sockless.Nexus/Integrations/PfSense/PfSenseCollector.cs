@@ -51,7 +51,7 @@ public static class FirewallFacts
                     if (item.Number(bits) is { } length && length < (ip.GetAddressBytes().Length * 8) - 1 && Network.ParsePrefix($"{ip}/{length}") is { } prefix)
                         snapshot.Networks.Add(new(prefix, item.Text("name") ?? prefix.ToString()) { VlanId = (int?)item.Number("vlan"), Gateway = item.Flag("upstream") ? null : ip, Pools = field == "ip" ? Pools(item, prefix) : null });
                 }
-            own.Add(new($"{item.Text("name")} ({item.Text("device")})") { Mac = MacAddress.Parse(item.Text("mac")), Kind = item.Number("vlan") is null ? InterfaceKind.Physical : InterfaceKind.Virtual, Addresses = addresses });
+            own.Add(new($"{item.Text("name")} ({item.Text("device")})") { Mac = MacAddress.Parse(item.Text("mac")), Kind = item.Number("vlan") is null ? InterfaceKind.Physical : InterfaceKind.Virtual, Addresses = addresses, IsUpstream = item.Flag("upstream") && addresses.Count > 0 && !IsTunnel(item.Text("device")) });
         }
         snapshot.Devices.Add(new("firewall") { IsWhole = true, Name = answer.Text("hostname"), Kind = DeviceKind.Router, Software = $"{answer.Text("product")} {answer.Text("version")}".Trim(), Interfaces = own });
 
@@ -84,6 +84,9 @@ public static class FirewallFacts
             }
         }
     }
+
+    /// <summary>A VPN has a gateway too, or an address that the firewall doesn't choose. The names come from FreeBSD and the packages.</summary>
+    private static bool IsTunnel(string? device) => ((string[])["ovpn", "tun", "ipsec", "gif", "gre"]).Any(t => device?.StartsWith(t, StringComparison.Ordinal) == true);
 
     private static List<PoolFact> Pools(JsonElement item, IPNetwork within) =>
         [.. from pool in item.Items("pools") let first = Network.ParseAddress(pool.Text("from")) let last = Network.ParseAddress(pool.Text("to"))

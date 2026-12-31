@@ -1,0 +1,31 @@
+@model (Routing Routing, NetworkMap Map)
+@using Sockless.Nexus.Features.Topology
+@{ var map = Model.Map; }
+<section class="card wide">
+    <div class="card-header map-bar"><h2>Networks and VLANs</h2><partial name="/Features/Topology/_Zoom.cshtml" /></div>
+    <div class="map" data-map="networks" data-middle="@map.Middle" tabindex="0" role="region" aria-label="Map of networks. The pages of the networks say the same in tables.">
+        <div class="map-sheet">
+            <svg class="map-drawing" width="@map.Width" height="@map.Height" viewBox="0 0 @map.Width @map.Height" role="group" aria-label="Networks and what is in them">
+                <g>@foreach (var line in map.Lines) { <path class="topo-line @line.Style" d="@line.Path" data-line="@line.To" /> }</g>
+                @foreach (var line in map.Lines.Where(l => l.Text is not null)) { <g><text x="@line.X" y="@line.Y">@TopologyMap.Short(line.Text!, 30)</text></g> }
+                @foreach (var panel in map.Panels)
+                {
+                    <g data-node="@panel.Id" data-up="@panel.Up"><rect class="topo-panel" x="@panel.X" y="@panel.Y" width="@panel.Width" height="@panel.Height" rx="4" /><text x="@(panel.X + 10)" y="@(panel.Y + 17)">@panel.Title</text></g>
+                }
+                @foreach (var box in map.Boxes)
+                {
+                    var middle = box.Y + box.Height / 2;
+                    <a class="topo-node@(box.IsHub ? " hub" : "")@(box.IsMissing ? " missing" : "")" href="@box.Href" data-node="@box.Id" data-up="@box.Up" aria-label="@box.Name@(box.Text == "" ? "" : ", " + box.Text)">
+                        <title>@box.Name@(box.Text == "" ? "" : ", " + box.Text)</title>
+                        <rect x="@box.X" y="@box.Y" width="@box.Width" height="@box.Height" rx="@(box.IsHub ? 4 : 3)" />
+                        <svg class="icon" x="@(box.X + 10)" y="@(middle - 9)" width="18" height="18"><use href="/icons.svg#@box.Icon" /></svg>
+                        <text class="topo-name" x="@(box.X + 36)" y="@(box.Text == "" ? middle + 5 : middle - 3)">@TopologyMap.Short(box.Name, box.IsHub ? 20 : 18)</text>
+                        @if (box.Text != "") { <g><text x="@(box.X + 36)" y="@(middle + 13)">@TopologyMap.Short(box.Text, box.IsHub ? 29 : 25)</text></g> }
+                        @if (box.IsMissing) { <g><text class="topo-mark" x="@(box.X + box.Width - 12)" y="@(box.Y + 17)">!</text></g> }
+                    </a>
+                }
+            </svg>
+        </div>
+    </div>
+    <p class="secondary">By address, and without one by the VLAN of the port. A device with several addresses can be in several networks.@(Model.Routing.Elsewhere > 0 ? $" {Model.Routing.Elsewhere} {(Model.Routing.Elsewhere == 1 ? "device is" : "devices are")} in none of these, as far as it is known." : "")</p>
+</section>

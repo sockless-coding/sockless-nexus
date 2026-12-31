@@ -456,6 +456,7 @@ The facts are described for "a firewall", not for pfSense, so OPNsense fits in l
 - [x] Topology page: drawn as a tree, with a table as the equal alternative
 - [x] Added later: the topology as a map, drawn from the root down, next to the tree and the table
 - [x] Added later: one view at a time, with buttons for map, tree, table and devices without a known place. The map zooms out until all of it is in view
+- [x] Added later: the internet above the router, also for a firewall in a virtual machine, and a map of networks and VLANs with what is in them
 - [x] Protected paths: worked out from the topology, shown, and added to by an Admin
 
 **Done when:** a device's page names its switch and port, and says whether that was seen, worked out or entered.
@@ -466,6 +467,11 @@ The facts are described for "a firewall", not for pfSense, so OPNsense fits in l
 - The map is laid out on the server (`Features/Topology/TopologyMap.cs`) and is plain SVG. Devices with nothing behind them share a panel per kind of connection, or a switch with 40 of them would be 40 boxes wide. A connection that the tree leaves out, such as in a ring, is a curve.
 - When a device is seen somewhere other than entered, its page says so. Being seen further up on the same way is no contradiction.
 - A virtual machine counts as its host, because its address shows up on the port of the host.
+- **A virtual router is drawn upside down:** the internet, the router, what it runs on, and then everything else. Otherwise the way to the internet would end in a box below a server. Before, such a router was in no view at all when nobody knew where its host is plugged in.
+- **Which router leads to the internet**, pfSense says: an interface with a gateway, or whose address it doesn't choose itself. Those of a VPN don't count. One whose outer side is in a network of another router is behind that one. When no source says anything, a single router counts, and with several there is no internet on the map.
+- What any source calls a router is one, because Proxmox VE calls the same machine a virtual machine.
+- **The map of networks** (`Domain/Routing.cs`) is about addresses, not cables. The router of a network is who has its gateway address. A device without an address is in the VLAN of its port. The IPv4 and IPv6 ranges of one network share a box, and so does a VLAN that a switch knows. When two IPv4 ranges have the same VLAN number, they stay apart.
+- Protected paths and "What stops without it" still go by cables. They already counted a virtual router as its host.
 - A router among many addresses on a port is not taken for a switch in between. An access point is only taken for what its controller or LLDP puts on it.
 - Protected are: every port between switches and routers, every port on the way from Nexus and the devices of Admins to what is managed, and the VLANs in which these have an address. An Admin says where Nexus runs, because it can't find that out from inside a container.
 - What isn't known about a way is listed as a gap. Phase 6 has to refuse changes to ports and VLANs of a switch as long as there is one.

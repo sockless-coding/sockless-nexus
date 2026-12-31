@@ -26,6 +26,7 @@ public sealed class PfSenseTests(PfSenseFixture fixture)
         var firewall = snapshot.Devices.Single(d => d.IsWhole);
         Assert.Equal(("fw", DeviceKind.Router, software), (firewall.Name, firewall.Kind, firewall.Software));
         Assert.Equal(["WAN (em0)", "LAN (em1)", "IoT (em1.20)"], firewall.Interfaces.Select(i => i.Name));
+        Assert.Equal([true, false, false], firewall.Interfaces.Select(i => i.IsUpstream));
         Assert.Equal(["198.51.100.0/24  ", "192.0.2.0/25  192.0.2.1", "192.0.2.128/25 20 192.0.2.129"], snapshot.Networks.Select(n => $"{n.Prefix} {n.VlanId} {n.Gateway}"));
         Assert.Equal(["", "192.0.2.50-192.0.2.99", "192.0.2.150-192.0.2.199"], snapshot.Networks.Select(n => string.Join(" ", n.Pools!.Select(p => $"{p.First}-{p.Last}"))));
 

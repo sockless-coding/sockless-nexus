@@ -1,27 +1,34 @@
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.RazorPages;
+using Microsoft.EntityFrameworkCore;
 using Sockless.Nexus.Common;
 using Sockless.Nexus.Domain;
 
 namespace Sockless.Nexus.Features.Topology;
 
 /// <summary>The ways to look at the topology. One at a time.</summary>
-public enum TopologyView { Map, Tree, Table, Unplaced }
+public enum TopologyView { Map, Networks, Tree, Table, Unplaced }
 
-/// <summary>How everything hangs together, from the router down: as a map, and the same as a tree and as a table.</summary>
+/// <summary>
+/// How everything hangs together, from the internet and the router down: as a map, and the same as a tree and as a table. Another map
+/// shows the networks, where it is about addresses and not about cables.
+/// </summary>
 [Authorize(Capabilities.View)]
-public sealed class ShowTopologyModel(TopologyReader reader) : PageModel
+public sealed class ShowTopologyModel(NexusDbContext db, TopologyReader reader) : PageModel
 {
-    private const string GuestText = "runs here";
+    private const string GuestText = "runs here", HostText = "what it runs on";
 
     /// <param name="Via">What connects it to its parent. Null for the root, and for what runs on its parent.</param>
     public sealed record Node(Device Device, string How, List<Node> Children, int Phones, Connection? Via = null)
     {
         public bool RunsHere => How == GuestText;
+
+        /// <summary>The machine below a router that is virtual. Upside down, because everything else hangs from the router.</summary>
+        public bool IsHost => How == HostText;
     }
 
-    public sealed record Row(Device Device, string? Port, Device Uplink, string? UplinkPort, Connection Connection);
+    public sealed record Row(Device Device, string? Port, Device Uplink, string? UplinkPort, Connection Connection, string Vlans);
 
     [BindProperty(SupportsGet = true)] public TopologyView View { get; set; }
 
@@ -29,32 +36,59 @@ public sealed class ShowTopologyModel(TopologyReader reader) : PageModel
     [BindProperty(SupportsGet = true)] public bool Backbone { get; set; }
 
     public TopologyMap Map { get; private set; } = null!;
+    public Routing Routing { get; private set; } = null!;
+
+    /// <summary>Null when another view is shown.</summary>
+    public NetworkMap? Networks { get; private set; }
+
+    /// <summary>What runs on a device, by its id.</summary>
+    public ILookup<Guid, Device> Guests { get; private set; } = null!;
     public List<Node> Trees { get; } = [];
     public List<Row> Rows { get; private set; } = [];
     public List<Device> Unplaced { get; private set; } = [];
 
     public async Task OnGetAsync(CancellationToken ct)
     {
-        var (topology, devices, _) = await reader.ReadAsync(ct);
+        var (topology, devices, records) = await reader.ReadAsync(ct);
         string? Port(LinkEnd end) => devices[end.DeviceId].Interfaces.Find(i => i.Id == end.InterfaceId)?.Name;
 
+        var addresses = (from d in devices.Values from i in d.Interfaces from a in i.Addresses select new Networks.GetNetworkModel.Row(a, i, d)).ToList();
+        var earlier = Features.Networks.GetNetworkModel.FindEarlier(addresses, await db.Sources.ToDictionaryAsync(s => s.Id, s => TimeSpan.FromMinutes(s.IntervalMinutes), ct));
+        Routing = new(devices.Values, records, await db.Networks.AsNoTracking().ToListAsync(ct), topology, earlier.Select(r => r.Address.Id).ToHashSet());
+
         var placed = new HashSet<Guid>();
-        var guests = devices.Values.Where(d => d.Status != DeviceStatus.Retired && d.HostId is not null).ToLookup(d => d.HostId!.Value);
+        var guests = Guests = devices.Values.Where(d => d.Status != DeviceStatus.Retired && d.HostId is not null).ToLookup(d => d.HostId!.Value);
+        // The way in is the first router, also when it is a virtual machine. Then what it runs on comes next, and all else hangs from that.
+        var first = Routing.Internet is [var way, ..] && topology.Connections.Count > 0 ? way.Router.Id : (Guid?)null;
+        if (first is { } id && topology.HostOf(id) is var host && host != id)
+        {
+            placed.UnionWith([id, host]);
+            Trees.Add(new(devices[id], "", [Grow(host, HostText)], 0));
+        }
+        else if (first is not null && !topology.Of(first.Value).Any() && placed.Add(first.Value))
+            Trees.Add(Grow(first.Value, ""));
         var roots = topology.Connections.SelectMany(c => new[] { c.Device.DeviceId, c.Uplink.DeviceId }).Distinct()
-            .OrderBy(id => id != topology.Root).ThenBy(id => devices[id].Kind is not (DeviceKind.Router or DeviceKind.Switch or DeviceKind.AccessPoint)).ThenByDescending(id => topology.Of(id).Count()).ThenBy(id => id).ToList();
+            .OrderBy(id => id != (first ?? topology.Root)).ThenBy(id => devices[id].Kind is not (DeviceKind.Router or DeviceKind.Switch or DeviceKind.AccessPoint)).ThenByDescending(id => topology.Of(id).Count()).ThenBy(id => id).ToList();
         foreach (var root in roots)
             if (placed.Add(root))
                 Trees.Add(Grow(root, ""));
 
-        Map = new(Trees, topology.Connections, Backbone);
+        Map = new(Trees, topology.Connections, Backbone, first is null ? [] : Routing.Internet);
         Rows = [.. from c in topology.Connections
-                   let row = new Row(devices[c.Device.DeviceId], Port(c.Device), devices[c.Uplink.DeviceId], Port(c.Uplink), c)
+                   let row = new Row(devices[c.Device.DeviceId], Port(c.Device), devices[c.Uplink.DeviceId], Port(c.Uplink), c, Vlans(c))
                    where !row.Device.IsTransient
                    orderby row.Uplink.Name, Labels.SortKey(row.UplinkPort ?? ""), row.Device.Name
                    select row];
-        Unplaced = [.. devices.Values.Where(d => d is { IsTransient: false, Status: DeviceStatus.Active, HostId: null } && !Cabling.NeedsNoNetwork(d.Kind) && !placed.Contains(d.Id)).OrderBy(d => d.Name, StringComparer.CurrentCultureIgnoreCase)];
+        Unplaced = [.. devices.Values.Where(d => d is { IsTransient: false, Status: DeviceStatus.Active, HostId: null } && !Cabling.NeedsNoNetwork(d.Kind) && !topology.Of(d.Id).Any()).OrderBy(d => d.Name, StringComparer.CurrentCultureIgnoreCase)];
         if (!Enum.IsDefined(View) || (View == TopologyView.Unplaced && Unplaced.Count == 0))
             View = TopologyView.Map;
+        if (View == TopologyView.Networks)
+            Networks = new(Routing);
+
+        // Those of the port on the switch. When nobody knows them, those of the port on the other end.
+        string Vlans(Connection connection) => ((LinkEnd[])[connection.Uplink, connection.Device]).Select(end => devices[end.DeviceId].Interfaces.Find(i => i.Id == end.InterfaceId))
+            .Where(i => i is not null && (i.UntaggedVlan is not null || i.TaggedVlans.Count > 0))
+            .Select(i => string.Join(", ", [.. i!.UntaggedVlan is { } untagged ? [$"{untagged}"] : (string[])[], .. i.TaggedVlans.Count > 0 ? [$"tagged {string.Join(", ", i.TaggedVlans)}"] : (string[])[]])).FirstOrDefault() ?? "";
 
         // Level by level, so that everything hangs at the shortest way from the root, also when there is a ring.
         Node Grow(Guid root, string how)
