@@ -52,6 +52,17 @@ public static class Lab
         await plainAmt.StartAsync(16992);
         Console.WriteLine($"Intel AMT    {amt.Address}   or without HTTPS {plainAmt.Address}   user {FakeAmt.User}, password {FakeAmt.Password}");
 
+        var pbs = new FakeProxmoxBackup();
+        var now = DateTimeOffset.UtcNow;
+        pbs.Stores["main"].AddRange([new("vm", "100", now.AddHours(-8), Verified: "ok", Comment: "web"), new("vm", "101", now.AddDays(-20), Comment: "database"), new("host", "laptop", now.AddDays(-1))]);
+        await pbs.StartAsync(18007);
+        Console.WriteLine($"Backup Serv. {pbs.Address}   token {FakeProxmoxBackup.Token}   secret {FakeProxmoxBackup.Secret}");
+
+        var veeam = new FakeVeeam();
+        veeam.Objects.Add(new("files") { Points = { (now.AddHours(-10), false, false, "Clean") } });
+        await veeam.StartAsync(19419);
+        Console.WriteLine($"Veeam        {veeam.Address}   user {FakeVeeam.User}, password {FakeVeeam.Password}");
+
         await Task.Delay(Timeout.Infinite);
     }
 }

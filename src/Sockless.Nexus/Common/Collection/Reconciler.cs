@@ -33,7 +33,7 @@ public sealed class Reconciler(NexusDbContext db)
                 db.Records.Add(record);
                 _records.Add(record);
             }
-            (record.Facts, record.LastSeenAt, record.MissingSince) = (fact, now, null);
+            (record.Facts, record.LastSeenAt, record.MissingSince) = (fact.BackupServer is { } backups ? fact with { BackupServer = backups.KeepFrom(record.Facts.BackupServer) } : fact, now, null);
         }
         if (snapshot.IsComplete)
             foreach (var record in own.Values.Where(r => !seen.Contains(r.Key)))

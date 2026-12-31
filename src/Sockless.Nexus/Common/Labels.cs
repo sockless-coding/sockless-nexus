@@ -51,6 +51,8 @@ public static partial class Labels
         AlertKind.HomeAssistantUpdate => "Updates that are waiting in Home Assistant",
         AlertKind.ZigbeeOffline => "Zigbee and Thread devices that are offline",
         AlertKind.Ups => "A UPS that runs on its battery, needs a new one, is overloaded or can't be read",
+        AlertKind.BackupServer => "Backup jobs that fail, backups that are damaged, and stores for backups that fail or are nearly full",
+        AlertKind.OldBackup => "Machines whose newest backup is too old",
         AlertKind.ZigbeeBattery => "Zigbee devices with a nearly empty battery",
         _ => "Warranties that end",
     };

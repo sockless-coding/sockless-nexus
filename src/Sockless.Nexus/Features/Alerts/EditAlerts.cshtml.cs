@@ -27,6 +27,7 @@ public sealed class EditAlertsModel(NexusDbContext db, SecretVault vault, Notifi
         [StringLength(200)] public string? MailFrom { get; set; }
         [StringLength(1000)] public string? MailTo { get; set; }
         [Range(1, 365, ErrorMessage = "Enter a number of days from 1 to 365.")] public int WarrantyDays { get; set; } = AlertSettings.DefaultWarrantyDays;
+        [Range(1, 365, ErrorMessage = "Enter a number of days from 1 to 365.")] public int BackupDays { get; set; } = AlertSettings.DefaultBackupDays;
         public List<AlertKind> Kinds { get; set; } = [];
     }
 
@@ -43,7 +44,7 @@ public sealed class EditAlertsModel(NexusDbContext db, SecretVault vault, Notifi
         Input = new()
         {
             WebhookFormat = settings.WebhookFormat, MailServer = settings.MailServer, MailPort = settings.MailPort, MailSecurity = settings.MailSecurity,
-            MailUser = settings.MailUser, MailFrom = settings.MailFrom, MailTo = settings.MailTo, WarrantyDays = settings.WarrantyDays,
+            MailUser = settings.MailUser, MailFrom = settings.MailFrom, MailTo = settings.MailTo, WarrantyDays = settings.WarrantyDays, BackupDays = settings.BackupDays,
             Kinds = [.. Enum.GetValues<AlertKind>().Except(settings.Muted)],
         };
     }
@@ -56,6 +57,7 @@ public sealed class EditAlertsModel(NexusDbContext db, SecretVault vault, Notifi
         ReadWebhook(settings);
         ReadMail(settings);
         settings.WarrantyDays = Input.WarrantyDays;
+        settings.BackupDays = Input.BackupDays;
         settings.Muted = [.. Enum.GetValues<AlertKind>().Except(Input.Kinds)];
         if (!ModelState.IsValid)
             return Page(); // nothing was saved

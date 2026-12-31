@@ -1,7 +1,7 @@
 namespace Sockless.Nexus.Domain;
 
 /// <summary>What messages can be turned on and off by. Stored by name.</summary>
-public enum AlertKind { NewDevice, NewPrivateDevice, MissingDevice, Source, Agent, AddressConflict, Identity, Change, Warranty, Software, Vulnerability, Backup, EndOfSupport, Storage, HomeAssistant, HomeAssistantUpdate, ZigbeeOffline, ZigbeeBattery, Ups }
+public enum AlertKind { NewDevice, NewPrivateDevice, MissingDevice, Source, Agent, AddressConflict, Identity, Change, Warranty, Software, Vulnerability, Backup, EndOfSupport, Storage, HomeAssistant, HomeAssistantUpdate, ZigbeeOffline, ZigbeeBattery, Ups, BackupServer, OldBackup }
 
 /// <summary>A problem that is going on. Kept in the database, so a restart neither forgets nor repeats it.</summary>
 public sealed class Alert
@@ -36,6 +36,8 @@ public sealed class Alert
         AlertKind.Software => user.Can(Capabilities.RunCollections) ? $"/software/jobs/{SubjectId}" : null,
         AlertKind.Vulnerability => user.Can(Capabilities.RunCollections) ? $"/software/vulnerabilities?machine={SubjectId}" : null,
         AlertKind.EndOfSupport => user.Can(Capabilities.RunCollections) ? $"/software/machines/{SubjectId}" : null,
+        AlertKind.BackupServer => Key.Contains("/job/") ? "/backups?view=jobs" : Key.Contains("/store/") ? "/backups?view=stores" : "/backups",
+        AlertKind.OldBackup => "/backups",
         _ => $"/devices/{SubjectId}",
     };
 
@@ -87,11 +89,15 @@ public sealed class AlertSettings
     public int WarrantyDays { get; set; } = DefaultWarrantyDays;
     public const int DefaultWarrantyDays = 30;
 
+    /// <summary>How old the newest backup of a machine may get. By default a bit more than a week, for who makes one every week.</summary>
+    public int BackupDays { get; set; } = DefaultBackupDays;
+    public const int DefaultBackupDays = 8;
+
     public bool HasReceiver => WebhookFormat != WebhookFormat.Off || MailServer != "";
 
     public object Snapshot() => new
     {
         WebhookFormat = WebhookFormat.ToString(), WebhookHost, MailServer, MailPort, MailSecurity = MailSecurity.ToString(), MailUser, MailFrom, MailTo,
-        Muted = Muted.Select(k => k.ToString()).ToArray(), WarrantyDays,
+        Muted = Muted.Select(k => k.ToString()).ToArray(), WarrantyDays, BackupDays,
     };
 }

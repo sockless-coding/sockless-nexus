@@ -11,7 +11,7 @@ namespace Sockless.Nexus.Features.Devices;
 
 /// <summary>One device. Everyone may look; the handlers that change something check for more.</summary>
 [Authorize(Capabilities.View)]
-public sealed partial class GetDeviceModel(NexusDbContext db, TopologyReader topology, ExposureReader exposures, DeviceChanger changer) : PageModel
+public sealed partial class GetDeviceModel(NexusDbContext db, TopologyReader topology, ExposureReader exposures, DeviceChanger changer, BackupReader backups) : PageModel
 {
     [BindProperty(SupportsGet = true)] public Guid Id { get; set; }
 
@@ -30,6 +30,10 @@ public sealed partial class GetDeviceModel(NexusDbContext db, TopologyReader top
     /// <param name="Rule">Which machines shut down with it. Null when nobody said so.</param>
     public sealed record UpsCard(Guid Id, UpsFact Facts, DateTimeOffset At, Device? ReadBy, BatteryRule? Rule);
     public UpsCard? Ups { get; private set; }
+
+    /// <summary>What there is of it on backup servers. Null for a device of which nobody can know that.</summary>
+    public (List<BackupReader.Entry> Entries, bool IsWithout, int Days)? Backups { get; private set; }
+    public BackupServerFact? BackupServer => Records.Select(r => r.Record.Facts.BackupServer).FirstOrDefault(b => b is not null);
 
     public ZigbeeFact? Zigbee => Records.Select(r => r.Record.Facts.Zigbee).FirstOrDefault(z => z is not null);
 
@@ -124,6 +128,8 @@ public sealed partial class GetDeviceModel(NexusDbContext db, TopologyReader top
         if (Records.Find(r => r.Record.Facts.Ups is not null).Record is { } ups)
             Ups = new(Id, ups.Facts.Ups!, ups.LastSeenAt, Topology.Records.Find(r => r.SourceId == ups.SourceId && r.Key == "host")?.DeviceId is { } reader ? Topology.Devices.GetValueOrDefault(reader) : null,
                 await db.BatteryRules.AsNoTracking().FirstOrDefaultAsync(r => r.DeviceId == Id, ct));
+        if (Device.Kind is DeviceKind.VirtualMachine or DeviceKind.Container && await backups.ReadAsync(ct) is { Servers.Count: > 0 } all && (all.Entries.FindAll(e => e.Machine?.Id == Id), all.Without.Exists(d => d.Id == Id)) is var (entries, isWithout) && (entries.Count > 0 || isWithout))
+            Backups = (entries, isWithout, all.Days);
         // A virtual machine is where its host is, and says so under "Runs on".
         Connections = [.. Topology.Topology.Of(Id)];
         Contradiction = Topology.Topology.Contradiction(Id);
