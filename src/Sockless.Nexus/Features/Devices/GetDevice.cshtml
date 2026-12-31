@@ -24,6 +24,7 @@
         <dt>Software</dt><dd>@(device.Software ?? "–") @if (Model.SoftwareOf is { } agent) { <a href="/software/machines/@agent">What is installed</a> }</dd>
         <dt>Location</dt><dd>@(Model.LocationPath ?? "–")</dd>
         @if (Model.Parent is { } parent) { <dt>Runs on</dt><dd><a href="/devices/@parent.Id">@parent.Name</a></dd> }
+        @if (Model.Cabling.PhasesOf(device.Id) is var phases && phases != Phases.None) { <dt>Phase</dt><dd>@Labels.Name(phases)@(device.Phases == Phases.None ? ", through what it is plugged into" : "")</dd> }
         @if (device.Owner is not null) { <dt>Owner</dt><dd>@device.Owner</dd> }
         @if (device.PurchasedOn is not null) { <dt>Purchased</dt><dd>@device.PurchasedOn?.ToString("yyyy-MM-dd")</dd> }
         @if (device.WarrantyEndsOn is not null) { <dt>Warranty ends</dt><dd>@device.WarrantyEndsOn?.ToString("yyyy-MM-dd")</dd> }
@@ -73,7 +74,7 @@
         </dl>
     </section>
 }
-@if (device.HostId is null)
+@if (device.HostId is null && device.Kind != DeviceKind.PowerOutlet)
 {
     <section class="card">
         <div class="card-header"><h2>Connected to</h2>@if (canEdit) { <a class="btn" href="/devices/@device.Id/connection">@(Model.IsConnectedByHand ? "Edit" : "Enter by hand")</a> }</div>

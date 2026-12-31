@@ -33,7 +33,7 @@ public sealed class Cabling(IReadOnlyDictionary<Guid, Device> devices, IReadOnly
     public static bool IsPassive(DeviceKind kind) => kind is DeviceKind.PatchPanel or DeviceKind.WallOutlet;
 
     /// <summary>It does its work without a network, so not knowing its place there says nothing.</summary>
-    public static bool NeedsNoNetwork(DeviceKind kind) => IsPassive(kind) || kind is DeviceKind.PowerStrip or DeviceKind.Ups;
+    public static bool NeedsNoNetwork(DeviceKind kind) => IsPassive(kind) || kind is DeviceKind.PowerOutlet or DeviceKind.PowerStrip or DeviceKind.Ups;
 
     /// <summary>How many cables a port can have: a passive one has a front and a back.</summary>
     public static int Room(DeviceKind kind) => IsPassive(kind) ? 2 : 1;
@@ -74,6 +74,18 @@ public sealed class Cabling(IReadOnlyDictionary<Guid, Device> devices, IReadOnly
                     Add(cable.ToId, depth + 1);
             }
         }
+    }
+
+    /// <summary>What a person said about the device itself. Otherwise those of what it is plugged into.</summary>
+    public Phases PhasesOf(Guid device)
+    {
+        HashSet<Guid> seen = [];
+        return Of(device);
+
+        Phases Of(Guid id) =>
+            !seen.Add(id) || !devices.TryGetValue(id, out var at) ? Phases.None
+            : at.Phases != Phases.None ? at.Phases
+            : _byDevice[id].Where(c => c.Kind == CableKind.Power && c.FromId == id).Aggregate(Phases.None, (all, c) => all | Of(c.ToId));
     }
 
     public IEnumerable<Cable> Supplies(Guid device) => _byDevice[device].Where(c => c.Kind == CableKind.Power && c.ToId == device);

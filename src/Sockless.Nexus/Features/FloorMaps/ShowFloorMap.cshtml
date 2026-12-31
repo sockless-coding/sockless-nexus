@@ -5,7 +5,7 @@
 <p class="breadcrumbs"><a href="/maps">Floor maps</a> / @map.Name</p>
 <div class="page-header">
     <div><h1>@map.Name</h1>@if (Model.LocationPath is { } path) { <p>@path</p> }</div>
-    @if (canEdit) { <div class="actions"><a class="btn" href="/maps/@map.Id/rooms/new">Draw a room</a><a class="btn" href="/maps/@map.Id/edit">Edit</a></div> }
+    @if (canEdit) { <div class="actions"><a class="btn" href="@Model.LinkToAdd">Add outlet</a><a class="btn" href="/maps/@map.Id/rooms/new">Draw a room</a><a class="btn" href="/maps/@map.Id/edit">Edit</a></div> }
 </div>
 <partial name="/Common/Layout/_Errors.cshtml" />
 <nav class="actions views no-print" aria-label="View">
@@ -62,13 +62,14 @@
     <section class="card">
         <div class="card-header map-bar"><partial name="/Features/FloorMaps/_Layers.cshtml" model="Model" /></div>
         <table>
-            <thead><tr><th>On this map</th><th>Kind</th><th>Room</th><th>Cable leads to</th></tr></thead>
+            <thead><tr><th>On this map</th><th>Kind</th><th>Room</th>@if (Model.Layer == MapLayer.Power) { <th>Phase</th> } else { <th>Cable leads to</th> }</tr></thead>
             <tbody>
             @foreach (var shown in Model.Visible)
             {
                 <tr><td><a href="@Model.LinkTo(shown.Pin.Id, Model.Layer)">@shown.Name</a>@if (shown.IsMissing) { <text> </text><span class="badge danger">Missing</span> }</td><td>@shown.Kind</td>
                     <td>@if (shown.Room is { } room) { <a href="@Model.LinkToRoom(room, Model.Layer)">@Model.NameOf(room)</a> } else { @("–") }</td>
-                    <td>@if (shown.Device is { } device) { foreach (var way in Model.CablesOf(device.Id)) { var end = way[^1]; <div>@Model.NameOf(end.DeviceId)@(Model.PortOf(end) is { } port ? $", {port}" : "")</div> } }</td></tr>
+                    @if (Model.Layer == MapLayer.Power) { <td>@(shown.Phases == Phases.None ? "–" : Labels.Name(shown.Phases))</td> }
+                    else { <td>@if (shown.Device is { } device) { foreach (var way in Model.CablesOf(device.Id)) { var end = way[^1]; <div>@Model.NameOf(end.DeviceId)@(Model.PortOf(end) is { } port ? $", {port}" : "")</div> } }</td> }</tr>
             }
             </tbody>
         </table>
@@ -94,6 +95,18 @@
             <button class="btn primary" type="submit">Place</button><a class="btn" href="@Model.LinkTo(FloorMapView.Unplaced)">Cancel</a>
         </form>
     }
+    else if (canEdit && Model.Adding)
+    {
+        <p><strong>Where is the power outlet?</strong> Click on the map@(Model.Rooms.Count > 0 ? ", choose a room" : ""), or enter the position.</p>
+        <form method="post" asp-antiforgery="true" action="@Model.LinkToAdd&amp;handler=Outlet" id="pin-place" class="actions no-print">
+            <div class="field"><label for="outlet-name">Name</label><input id="outlet-name" name="name" type="text" maxlength="200" autocomplete="off" required value="@Model.Outlet.Name"></div>
+            <div class="field"><label for="outlet-phases">Phase</label><select id="outlet-phases" name="phases"><option value="0">Not known</option>@foreach (var option in Labels.PhaseOptions()) { <option value="@option.Value" selected="@(option.Value == ((int)Model.Outlet.Phases).ToString())">@option.Text</option> }</select></div>
+            @if (Model.Rooms.Count > 0) { <div class="field"><label for="place-inside">Somewhere in</label><select id="place-inside" name="inside"><option value="">–</option>@foreach (var room in Model.Rooms) { <option value="@room.Id" selected="@(room.Id == Model.Outlet.Inside)">@Model.NameOf(room)</option> }</select></div> }
+            <div class="field"><label for="place-x">From the left, %</label><input id="place-x" name="x" type="number" min="0" max="100" step="any" value="@Model.Outlet.X"></div>
+            <div class="field"><label for="place-y">From the top, %</label><input id="place-y" name="y" type="number" min="0" max="100" step="any" value="@Model.Outlet.Y"></div>
+            <button class="btn primary" type="submit">Add</button><button class="btn" type="submit" name="another" value="true">Add, then another one</button><a class="btn" href="@Model.LinkTo(null, Model.Layer)">Cancel</a>
+        </form>
+    }
     <div class="map" data-map="@map.Id" tabindex="0" role="region" aria-label="Map of @map.Name">
         <div class="map-sheet">
             @* Browsers may not store it, so htmx keeps it when only the pins change. *@
@@ -104,7 +117,7 @@
                 {
                     var classes = $"pin{(shown.IsMissing ? " missing" : "")}{(shown == Model.Selected ? " selected" : "")}";
                     <svg x="@ShowFloorMapModel.Percent(shown.Pin.X)%" y="@ShowFloorMapModel.Percent(shown.Pin.Y)%">
-                        <a class="@classes" href="@Model.LinkTo(shown.Pin.Id, Model.Layer)" data-pin="@shown.Pin.Id" data-find="@shown.Name @shown.Kind" data-x="@ShowFloorMapModel.Percent(shown.Pin.X)" data-y="@ShowFloorMapModel.Percent(shown.Pin.Y)" aria-label="@shown.Name, @shown.Kind.ToLowerInvariant()@(shown.IsMissing ? ", missing" : "")" aria-current="@(shown == Model.Selected ? "true" : null)">
+                        <a class="@classes" href="@Model.LinkTo(shown.Pin.Id, Model.Layer)" data-pin="@shown.Pin.Id" data-find="@shown.Name @shown.Kind @(shown.Phases == Phases.None ? "" : shown.Phases)" data-x="@ShowFloorMapModel.Percent(shown.Pin.X)" data-y="@ShowFloorMapModel.Percent(shown.Pin.Y)" aria-label="@shown.Name, @shown.Kind.ToLowerInvariant()@(shown.Phases == Phases.None ? "" : $", on {shown.Phases}")@(shown.IsMissing ? ", missing" : "")" aria-current="@(shown == Model.Selected ? "true" : null)">
                             @switch (shown.Shape)
                             {
                                 case "square": <rect x="-14" y="-14" width="28" height="28" rx="3" /> break;
@@ -113,14 +126,14 @@
                             }
                             <svg class="icon" x="-8" y="-8" width="16" height="16"><use href="/icons.svg#@shown.Icon" /></svg>
                             @if (shown.IsMissing) { <g class="mark"><text x="14" y="-9" text-anchor="middle">!</text></g> }
-                            <text y="31" text-anchor="middle">@shown.Name</text>
+                            <text y="31" text-anchor="middle">@Model.TextOf(shown)</text>
                         </a>
                     </svg>
                 }
             </svg>
         </div>
     </div>
-    @if (canEdit && Model.Placing is null)
+    @if (canEdit && Model.Placing is null && !Model.Adding)
     {
         <p class="secondary small no-print">Drag a pin to move it. Or select it with Tab, move it with the arrow keys (Shift for small steps), and press Enter. Or select it and enter its position.</p>
         <form method="post" asp-antiforgery="true" id="pin-move" action="@here&amp;handler=Move" hidden><input type="hidden" name="moved"><input type="hidden" name="x"><input type="hidden" name="y"></form>
@@ -147,6 +160,9 @@
             }
             @if (selected.Device is { } own)
             {
+                @if (selected.Phases != Phases.None) { <dt>Phase</dt><dd>@Labels.Name(selected.Phases)@(own.Phases == Phases.None ? ", through what it is plugged into" : "")</dd> }
+                @foreach (var cable in Model.PowerFrom(own.Id)) { <dt>Power from</dt><dd><a href="/devices/@cable.ToId">@Model.NameOf(cable.ToId)</a>@(cable.Socket is { } socket ? $", {socket}" : "")</dd> }
+                @if (Model.PowerTo(own.Id).ToList() is { Count: > 0 } fed) { <dt>Gives power to</dt><dd>@foreach (var (at, cable) in fed.Index()) { @(at == 0 ? "" : ", ")<a href="/devices/@cable.FromId">@Model.NameOf(cable.FromId)</a> }</dd> }
                 @foreach (var way in Model.CablesOf(own.Id))
                 {
                     <dt>Cable to</dt><dd>@foreach (var (at, end) in way.Index()) { @(at == 0 ? "" : " → ")<a href="/devices/@end.DeviceId@(end.InterfaceId is { } port ? $"#port-{port}" : "")">@Model.NameOf(end.DeviceId)@(Model.PortOf(end) is { } name ? $", {name}" : "")</a> }</dd>

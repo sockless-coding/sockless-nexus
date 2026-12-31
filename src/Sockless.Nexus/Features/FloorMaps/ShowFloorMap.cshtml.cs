@@ -21,12 +21,13 @@ public sealed class ShowFloorMapModel(NexusDbContext db, TopologyReader topology
     public sealed record Shown(MapPin Pin, string Name, Device? Device, Rack? Rack)
     {
         public bool IsMissing { get; init; }
+        public Phases Phases { get; init; }
         public MapRoom? Room { get; init; }
         public Guid? LocationId => Device is null ? Rack!.LocationId : Device.LocationId;
         public string Kind => Device?.KindName ?? "Rack";
         public string Icon => Device?.KindIcon ?? "queue-list";
         public string Url => Device is null ? $"/racks/{Rack!.Id}" : $"/devices/{Device.Id}";
-        public string Shape => Rack is not null ? "square" : Device!.Kind == DeviceKind.WallOutlet ? "diamond" : "circle";
+        public string Shape => Rack is not null ? "square" : Device!.Kind is DeviceKind.WallOutlet or DeviceKind.PowerOutlet ? "diamond" : "circle";
     }
 
     public sealed record Thing(Guid Id, string Name, string Kind, string Url, Guid? LocationId);
@@ -38,6 +39,13 @@ public sealed class ShowFloorMapModel(NexusDbContext db, TopologyReader topology
 
     /// <summary>What is about to get a place: the page asks where.</summary>
     [BindProperty(SupportsGet = true)] public Guid? Place { get; set; }
+
+    /// <summary>The page asks for a power outlet that isn't in Nexus yet.</summary>
+    [BindProperty(SupportsGet = true)] public bool Adding { get; set; }
+
+    /// <summary>What was entered about it, to show again with an error.</summary>
+    public sealed record OutletInput(string? Name, Phases Phases, string? X, string? Y, Guid? Inside);
+    public OutletInput Outlet { get; private set; } = new(null, Phases.None, null, null, null);
 
     /// <summary>The selected room.</summary>
     [BindProperty(SupportsGet = true)] public Guid? Room { get; set; }
@@ -65,6 +73,7 @@ public sealed class ShowFloorMapModel(NexusDbContext db, TopologyReader topology
     private Cabling _cabling = null!;
 
     public string LinkTo(Guid? pin, MapLayer layer) => $"/maps/{Id}?layer={layer}" + (pin is null ? "" : $"&pin={pin}");
+    public string LinkToAdd => LinkTo(null, Layer) + "&adding=true";
     public string LinkToRoom(MapRoom room, MapLayer layer) => $"/maps/{Id}?layer={layer}&room={room.Id}";
     public string LinkTo(MapLayer layer) => View != FloorMapView.Map ? $"/maps/{Id}?layer={layer}&view={View.ToString().ToLowerInvariant()}" : SelectedRoom is { } room ? LinkToRoom(room, layer) : LinkTo(Pin, layer);
     public string LinkTo(FloorMapView view) => $"/maps/{Id}?layer={Layer}" + (view == FloorMapView.Map ? "" : $"&view={view.ToString().ToLowerInvariant()}");
@@ -92,6 +101,11 @@ public sealed class ShowFloorMapModel(NexusDbContext db, TopologyReader topology
     public string? PortOf(LinkEnd end) => _topology.Devices[end.DeviceId].Interfaces.Find(i => i.Id == end.InterfaceId)?.Name;
     public IEnumerable<List<LinkEnd>> CablesOf(Guid device) => _cabling.Network(device).Select(c => _cabling.Follow(device, c));
     public IEnumerable<Connection> ConnectionsOf(Guid device) => _topology.Topology.Of(device).Where(c => c.Device.DeviceId == device);
+    public IEnumerable<Cable> PowerFrom(Guid device) => _cabling.Supply(device).Where(s => s.Depth == 0).Select(s => s.Cable);
+    public IEnumerable<Cable> PowerTo(Guid device) => _cabling.Supplies(device).OrderBy(c => NameOf(c.FromId), StringComparer.CurrentCultureIgnoreCase);
+
+    /// <summary>With its phase, where the map is about power.</summary>
+    public string TextOf(Shown shown) => Layer == MapLayer.Power && shown.Phases != Phases.None ? $"{shown.Name} · {shown.Phases}" : shown.Name;
     public int WirelessOn(Guid device) => _topology.Topology.Of(device).Count(c => c.IsWireless && c.Uplink.DeviceId == device);
     public IEnumerable<Device> DevicesIn(Rack rack) => rack.Items.Where(i => i.DeviceId is not null).Select(i => _topology.Devices[i.DeviceId!.Value]).OrderBy(d => d.Name, StringComparer.CurrentCultureIgnoreCase);
 
@@ -103,10 +117,7 @@ public sealed class ShowFloorMapModel(NexusDbContext db, TopologyReader topology
     public Task<IActionResult> OnPostPlaceAsync(Guid? thing, string? x, string? y, Guid? inside, CancellationToken ct) => ChangeAsync(async () =>
     {
         Place = thing; // an error is shown next to the form
-        // A position is more exact than a room, so that goes first.
-        var chosen = string.IsNullOrWhiteSpace(x) && string.IsNullOrWhiteSpace(y) ? Rooms.Find(r => r.Id == inside) : null;
-        var free = chosen is null ? default : Outline.FreeSpot(chosen.Corners, Ratio, [.. Map.Pins.Select(p => new Corner(p.X, p.Y))]);
-        if ((chosen is null ? Position(x, y) : (free.X, free.Y)) is not { } at)
+        if (Spot(x, y, inside) is not { } at)
             return null;
         if (Unplaced.All(u => u.Id != thing))
         {
@@ -119,6 +130,30 @@ public sealed class ShowFloorMapModel(NexusDbContext db, TopologyReader topology
         db.Record(User, "map.pin-placed", $"{Map.Name}: {Unplaced.Find(u => u.Id == thing)!.Name}", null, pin.Snapshot());
         await FillInRoomAsync(pin, ct);
         return LinkTo(pin.Id, Layer);
+    }, ct);
+
+    /// <summary>A power outlet that isn't in Nexus yet, with its place.</summary>
+    /// <param name="another">Asks for the next one, because a house has many.</param>
+    public Task<IActionResult> OnPostOutletAsync(string? name, Phases phases, string? x, string? y, Guid? inside, bool another, CancellationToken ct) => ChangeAsync(async () =>
+    {
+        (Adding, Outlet) = (true, new(name, phases, x, y, inside));
+        if (name.OrNull() is not { Length: <= 200 } called)
+            ModelState.AddModelError("", "Enter a name of at most 200 characters.");
+        if (Spot(x, y, inside) is not { } at || !ModelState.IsValid)
+            return null;
+        // It was never anywhere else, so its location is that of the map.
+        var outlet = new Device { LocationId = Map.RoomAt(at.X, at.Y)?.LocationId ?? Map.LocationId, Phases = phases };
+        outlet.Entered.Name = name.OrNull();
+        outlet.Choose(DeviceKind.PowerOutlet, null);
+        var pin = new MapPin { MapId = Id, DeviceId = outlet.Id, X = at.X, Y = at.Y };
+        db.Devices.Add(outlet);
+        await db.SaveChangesAsync(ct);
+        db.Pins.Add(pin);
+        db.Record(User, "device.created", outlet.Name, null, outlet.Snapshot());
+        db.Record(User, "map.pin-placed", $"{Map.Name}: {outlet.Name}", null, pin.Snapshot());
+        if (another)
+            this.Notify($"{outlet.Name} was added.");
+        return another ? LinkToAdd : LinkTo(pin.Id, Layer);
     }, ct);
 
     /// <summary>From dragging, the arrow keys or the form.</summary>
@@ -213,6 +248,15 @@ public sealed class ShowFloorMapModel(NexusDbContext db, TopologyReader topology
         return Redirect(next);
     }
 
+    /// <summary>A position is more exact than a room, so that goes first. In a room, it is where nothing is yet.</summary>
+    private (double X, double Y)? Spot(string? x, string? y, Guid? inside)
+    {
+        if (!string.IsNullOrWhiteSpace(x) || !string.IsNullOrWhiteSpace(y) || Rooms.Find(r => r.Id == inside) is not { } chosen)
+            return Position(x, y);
+        var free = Outline.FreeSpot(chosen.Corners, Ratio, [.. Map.Pins.Select(p => new Corner(p.X, p.Y))]);
+        return (free.X, free.Y);
+    }
+
     /// <summary>Read here, and not by the framework, which would expect a comma on a server in some countries.</summary>
     private (double X, double Y)? Position(string? x, string? y)
     {
@@ -228,7 +272,7 @@ public sealed class ShowFloorMapModel(NexusDbContext db, TopologyReader topology
     {
         MapLayer.Network => shown.Rack is not null || shown.Device!.Kind is DeviceKind.Router or DeviceKind.Switch or DeviceKind.AccessPoint or DeviceKind.PatchPanel or DeviceKind.WallOutlet,
         MapLayer.Wireless => shown.Device is { } device && (device.Kind == DeviceKind.AccessPoint || _topology.Topology.Of(device.Id).Any(c => c.IsWireless)),
-        MapLayer.Power => shown.Rack is not null || shown.Device!.Kind is DeviceKind.Ups or DeviceKind.PowerStrip || _cabling.Supply(shown.Device.Id).Count > 0 || _cabling.Supplies(shown.Device.Id).Any(),
+        MapLayer.Power => shown.Rack is not null || shown.Phases != Phases.None || shown.Device!.Kind is DeviceKind.PowerOutlet or DeviceKind.Ups or DeviceKind.PowerStrip || _cabling.Supply(shown.Device.Id).Count > 0 || _cabling.Supplies(shown.Device.Id).Any(),
         MapLayer.SmartHome => shown.Device is { IsSmartHome: true },
         _ => true,
     };
@@ -247,7 +291,7 @@ public sealed class ShowFloorMapModel(NexusDbContext db, TopologyReader topology
         var racks = (await db.Racks.AsNoTracking().Include(r => r.Items).ToListAsync(ct)).ToDictionary(r => r.Id);
         All = [.. map.Pins.Select(p => p.RackId is { } id
             ? new Shown(p, racks[id].Name, null, racks[id]) { IsMissing = DevicesIn(racks[id]).Any(d => d.Status == DeviceStatus.Missing) }
-            : new Shown(p, NameOf(p.DeviceId!.Value), _topology.Devices[p.DeviceId.Value], null) { IsMissing = _topology.Devices[p.DeviceId.Value].Status == DeviceStatus.Missing })
+            : new Shown(p, NameOf(p.DeviceId!.Value), _topology.Devices[p.DeviceId.Value], null) { IsMissing = _topology.Devices[p.DeviceId.Value].Status == DeviceStatus.Missing, Phases = _cabling.PhasesOf(p.DeviceId.Value) })
             .Select(s => s with { Room = map.RoomAt(s.Pin.X, s.Pin.Y) }).OrderBy(s => s.Name, StringComparer.CurrentCultureIgnoreCase)];
 
         // What is in a rack is placed with the rack.

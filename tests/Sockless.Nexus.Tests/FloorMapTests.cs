@@ -244,6 +244,76 @@ public sealed class FloorMapTests(PostgresFixture postgres) : IAsyncDisposable
         Assert.Contains(">Smart home</a>", html);
     }
 
+    // ---- Outlets and phases ----
+
+    [Fact]
+    public void Phases_come_from_the_outlet_unless_a_person_said_otherwise()
+    {
+        Device Make(Phases phases = Phases.None) => new() { Phases = phases };
+        var (one, two, strip, pc, server, charger, lost) = (Make(Phases.L1), Make(Phases.L2), Make(), Make(), Make(), Make(Phases.L1 | Phases.L2 | Phases.L3), Make());
+        Cable Power(Device device, Device from) => new() { Kind = CableKind.Power, FromId = device.Id, ToId = from.Id };
+        var cabling = new Cabling(new[] { one, two, strip, pc, server, charger, lost }.ToDictionary(d => d.Id),
+            [Power(strip, one), Power(pc, strip), Power(server, strip), Power(server, two), Power(charger, one), Power(one, pc), new() { FromId = lost.Id, ToId = one.Id }]);
+        Assert.Equal(Phases.L1, cabling.PhasesOf(pc.Id));
+        Assert.Equal(Phases.L1 | Phases.L2, cabling.PhasesOf(server.Id)); // two power supplies
+        Assert.Equal(Phases.L1 | Phases.L2 | Phases.L3, cabling.PhasesOf(charger.Id));
+        Assert.Equal(Phases.None, cabling.PhasesOf(lost.Id)); // a network cable gives no phase
+
+        one.Phases = Phases.None; // now the cables go round in a circle
+        Assert.Equal(Phases.None, cabling.PhasesOf(pc.Id));
+    }
+
+    [Fact]
+    public async Task An_outlet_is_added_on_the_map_with_its_phase()
+    {
+        await AddAsync(("lamp", DeviceKind.Light), ("heat pump", DeviceKind.Other), ("nas", DeviceKind.Storage));
+        var browser = await _app.SignedInAsync(Role.Operator);
+        var url = await MapAsync(browser, "Ground");
+        await browser.SubmitAsync(url + "/rooms/new", new() { ["Name"] = "Kitchen", ["Corners"] = Left });
+        var room = await QueryAsync(db => db.MapRooms.AsNoTracking().SingleAsync(Ct));
+        var form = url + "?layer=Everything&adding=true";
+        Assert.Contains("Where is the power outlet?", await browser.GetStringAsync(form, Ct));
+        Task<HttpResponseMessage> OutletAsync(string name, string phases, string x, string inside = "", string another = "false") =>
+            browser.SubmitAsync(form, new() { ["name"] = name, ["phases"] = phases, ["x"] = x, ["y"] = x, ["inside"] = inside, ["another"] = another }, "&handler=Outlet");
+
+        Assert.Contains("Enter a name", await (await OutletAsync(" ", "1", "10")).TextAsync());
+        var refused = await (await OutletAsync("By <the> door", "2", "101")).TextAsync();
+        Assert.Contains("from 0 to 100", refused);
+        Assert.Contains("value=\"By <the> door\"", refused);
+        Assert.Contains("value=\"2\" selected", refused);
+        await OutletAsync("Wrong", "8", "10");
+        Assert.Equal(3, await QueryAsync(db => db.Devices.CountAsync(Ct)));
+
+        Assert.EndsWith("adding=true", (await OutletAsync("By the door", "2", "10", another: "true")).Headers.Location!.ToString());
+        Assert.Contains("pin=", (await OutletAsync("Counter", "0", "", $"{room.Id}")).Headers.Location!.ToString());
+        var outlets = await QueryAsync(db => db.Devices.AsNoTracking().Where(d => d.Entered.Kind == DeviceKind.PowerOutlet).ToDictionaryAsync(d => d.Entered.Name!, Ct));
+        Assert.Equal((Phases.L2, room.LocationId), (outlets["By the door"].Phases, outlets["By the door"].LocationId!.Value));
+        Assert.Equal((Phases.None, room.LocationId), (outlets["Counter"].Phases, outlets["Counter"].LocationId!.Value));
+
+        // What is plugged in follows its outlet. What is wired gets its phases on its own page.
+        await QueryAsync(db => { db.Cables.Add(new() { Kind = CableKind.Power, FromId = _devices["lamp"].Id, ToId = outlets["By the door"].Id }); return db.SaveChangesAsync(Ct); });
+        await browser.SubmitAsync($"/devices/{_devices["heat pump"].Id}/edit", new() { ["Input.Name"] = "heat pump", ["Input.Phases"] = "7" });
+        foreach (var name in new[] { "lamp", "heat pump", "nas" })
+            await browser.SubmitAsync($"{url}?place={_devices[name].Id}", At("thing", _devices[name].Id, "80", "80"), "&handler=Place");
+        var html = WebUtility.HtmlDecode(await browser.GetStringAsync(url + "?layer=Power", Ct));
+        Assert.Equal(4, Regex.Count(html, "data-pin="));
+        Assert.Contains(">By the door · L2<", html);
+        Assert.Contains(">lamp · L2<", html);
+        Assert.Contains(">heat pump · L1, L2, L3<", html);
+        Assert.DoesNotContain("door · L2", WebUtility.HtmlDecode(await browser.GetStringAsync(url, Ct))); // only where the map is about power
+        var pin = await QueryAsync(db => db.Pins.AsNoTracking().SingleAsync(p => p.DeviceId == outlets["By the door"].Id, Ct));
+        Assert.Contains($"href=\"/devices/{_devices["lamp"].Id}\"", await browser.GetStringAsync($"{url}?pin={pin.Id}", Ct));
+        Assert.Contains("L1, L2, L3 (three-phase)", await browser.GetStringAsync(url + "?layer=Power&view=list", Ct));
+        Assert.Contains("L2, through what it is plugged into", await browser.GetStringAsync($"/devices/{_devices["lamp"].Id}", Ct));
+
+        // By phase, also what is listed apart otherwise.
+        async Task<int> CountAsync(string query) => Regex.Count(await browser.GetStringAsync("/devices" + query, Ct), "<td><a href=\"/devices/");
+        Assert.Equal((2, 1, 3, 1), (await CountAsync(""), await CountAsync("?phase=L1"), await CountAsync("?phase=L2"), await CountAsync("?phase=L3")));
+        Assert.Contains("2 power outlets are listed apart", await browser.GetStringAsync("/devices", Ct));
+        Assert.Contains("\"L1, L2, L3\"", await browser.GetStringAsync("/devices/export", Ct));
+        Assert.Equal(HttpStatusCode.OK, (await browser.GetAsync($"/devices/{outlets["Counter"].Id}", Ct)).StatusCode);
+    }
+
     // ---- Rooms ----
 
     private static readonly Corner[] LShape = [new(0.1, 0.1), new(0.5, 0.1), new(0.5, 0.2), new(0.2, 0.2), new(0.2, 0.6), new(0.1, 0.6)];
@@ -417,7 +487,8 @@ public sealed class FloorMapTests(PostgresFixture postgres) : IAsyncDisposable
         Assert.DoesNotContain("pin-place", await viewer.GetStringAsync($"{url}?place={_devices["nas"].Id}", Ct));
         Assert.DoesNotContain("?place=", await viewer.GetStringAsync(url + "?view=unplaced", Ct));
         Assert.Equal(HttpStatusCode.OK, (await viewer.GetAsync(url + "?handler=Image", Ct)).StatusCode);
-        foreach (var handler in new[] { "Place", "Move", "Remove" })
+        Assert.DoesNotContain("pin-place", await viewer.GetStringAsync(url + "?adding=true", Ct));
+        foreach (var handler in new[] { "Place", "Move", "Remove", "Outlet" })
         {
             var form = At(handler == "Place" ? "thing" : "moved", _devices["nas"].Id, "1", "1");
             form["__RequestVerificationToken"] = Regex.Match(await viewer.GetStringAsync("/account/password", Ct), "__RequestVerificationToken\" type=\"hidden\" value=\"([^\"]+)").Groups[1].Value;

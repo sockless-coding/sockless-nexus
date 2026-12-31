@@ -20,6 +20,7 @@
         <div class="columns">
             <div class="field"><label asp-for="Input.LocationId">Location</label><select asp-for="Input.LocationId"><option value="">None</option>@foreach (var node in Model.Tree.Nodes) { <option value="@node.Location.Id">@node.Path</option> }</select></div>
             <div class="field"><label asp-for="Input.ParentId">Runs on</label><select asp-for="Input.ParentId"><option value="">Nothing, it is a device of its own</option>@foreach (var other in Model.Others) { <option value="@other.Id">@other.Name</option> }</select><field-error for="Input.ParentId" /></div>
+            <div class="field"><label asp-for="Input.Phases">Wired to phase</label><select asp-for="Input.Phases" asp-items="Labels.PhaseOptions()"><option value="0">Not known</option></select><p class="hint">For an outlet, or what is wired without a plug. The rest gets it from its outlet.</p><field-error for="Input.Phases" /></div>
             <div class="field"><label asp-for="Input.Owner">Owner</label><input asp-for="Input.Owner" type="text"></div>
             <div class="field"><label asp-for="Input.Tags">Tags</label><input asp-for="Input.Tags" type="text"><p class="hint">Separated by commas.</p></div>
             <div class="field"><label asp-for="Input.PurchasedOn">Purchased</label><input asp-for="Input.PurchasedOn" type="date"><field-error for="Input.PurchasedOn" /></div>

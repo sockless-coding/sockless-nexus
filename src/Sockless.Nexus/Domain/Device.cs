@@ -4,8 +4,12 @@ using Sockless.Nexus.Common;
 
 namespace Sockless.Nexus.Domain;
 
-public enum DeviceKind { Other, Router, Switch, AccessPoint, Server, VirtualMachine, Container, Computer, Phone, Printer, Camera, Storage, Ups, PatchPanel, WallOutlet, PowerStrip, SmartHome, SmartHomeHub, SmartPlug, Light, Sensor, RemoteControl, Thermostat, Blind, Lock, Speaker, Appliance }
+public enum DeviceKind { Other, Router, Switch, AccessPoint, Server, VirtualMachine, Container, Computer, Phone, Printer, Camera, Storage, Ups, PatchPanel, WallOutlet, PowerStrip, SmartHome, SmartHomeHub, SmartPlug, Light, Sensor, RemoteControl, Thermostat, Blind, Lock, Speaker, Appliance, PowerOutlet }
 public enum DeviceStatus { Active, Missing, Retired }
+
+/// <summary>The phases of the mains that something is on. One that is wired to all three has all of them, and none means "not known".</summary>
+[Flags]
+public enum Phases { None = 0, L1 = 1, L2 = 2, L3 = 4 }
 
 /// <summary>What can be both entered by a person and discovered by a source. Null means "not known".</summary>
 public sealed class DeviceFacts
@@ -50,6 +54,9 @@ public sealed class Device
     /// <summary>Only seen by a MAC address that a phone made up, and that it may not use again. Listed apart.</summary>
     public bool IsTransient { get; set; }
     public Guid? LocationId { get; set; }
+
+    /// <summary>How it is wired, entered by a person. For what is plugged in, ask <see cref="Cabling.PhasesOf"/>.</summary>
+    public Phases Phases { get; set; }
     public DateTimeOffset CreatedAt { get; init; } = DateTimeOffset.UtcNow;
     public List<NetworkInterface> Interfaces { get; private set; } = [];
 
@@ -67,7 +74,7 @@ public sealed class Device
 
     /// <summary>A person entered something about it.</summary>
     public bool IsTouched => Entered is not { Name: null, Kind: null, Manufacturer: null, Model: null, SerialNumber: null, Software: null }
-        || TypeId is not null || Owner is not null || Notes is not null || Tags.Count > 0 || ParentId is not null || LocationId is not null || PurchasedOn is not null || WarrantyEndsOn is not null || Status == DeviceStatus.Retired;
+        || TypeId is not null || Owner is not null || Notes is not null || Tags.Count > 0 || ParentId is not null || LocationId is not null || PurchasedOn is not null || WarrantyEndsOn is not null || Phases != Phases.None || Status == DeviceStatus.Retired;
 
     /// <summary>One that nobody named goes by its address, or a list of them would only say "Unnamed".</summary>
     public string Name => Entered.Name ?? Discovered.Name ?? (Interfaces.Find(i => i.Mac is not null)?.Mac is { } mac ? MacAddress.Format(mac) : "Unnamed");
@@ -102,7 +109,7 @@ public sealed class Device
 
     public object Snapshot() => new
     {
-        Name, Kind = Type?.Name ?? Kind.ToString(), Status = Status.ToString(), Manufacturer, Model, SerialNumber, Software, Owner, PurchasedOn, WarrantyEndsOn, Notes, Tags, ParentId, LocationId,
+        Name, Kind = Type?.Name ?? Kind.ToString(), Status = Status.ToString(), Manufacturer, Model, SerialNumber, Software, Owner, PurchasedOn, WarrantyEndsOn, Notes, Tags, ParentId, LocationId, Phases = Phases.ToString(),
     };
 }
 

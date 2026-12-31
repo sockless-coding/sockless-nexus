@@ -150,6 +150,7 @@ public sealed class Reconciler(NexusDbContext db)
         (a.Name, a.Manufacturer) = (a.Name ?? b.Name, a.Manufacturer ?? b.Manufacturer);
         (a.Model, a.SerialNumber, a.Software) = (a.Model ?? b.Model, a.SerialNumber ?? b.SerialNumber, a.Software ?? b.Software);
         (to.Owner, to.LocationId, to.PurchasedOn, to.WarrantyEndsOn) = (to.Owner ?? from.Owner, to.LocationId ?? from.LocationId, to.PurchasedOn ?? from.PurchasedOn, to.WarrantyEndsOn ?? from.WarrantyEndsOn);
+        to.Phases = to.Phases == Phases.None ? from.Phases : to.Phases;
         to.ParentId ??= from.ParentId == to.Id ? null : from.ParentId;
         to.Notes = to.Notes is null ? from.Notes : from.Notes is null ? to.Notes : $"{to.Notes}\n\n{from.Notes}";
         to.Tags = [.. to.Tags.Union(from.Tags, StringComparer.OrdinalIgnoreCase)];
