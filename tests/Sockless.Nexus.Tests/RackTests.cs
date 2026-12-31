@@ -161,6 +161,42 @@ public sealed class RackTests(PostgresFixture postgres) : IAsyncDisposable
         await CreatedAsync(browser, url + "/edit", [], "?handler=Delete");
     }
 
+    [Theory]
+    [InlineData("20", 1)]
+    [InlineData("44.45", 1)]
+    [InlineData("95", 2)] // slightly more than two
+    [InlineData("101", 3)]
+    [InlineData("182.7", 4)]
+    public void Units_follow_from_the_real_height(string millimetres, int units) =>
+        Assert.Equal(units, Rack.UnitsFor(decimal.Parse(millimetres, System.Globalization.CultureInfo.InvariantCulture)));
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Something_on_a_shelf_is_as_high_as_it_is(bool fromTop)
+    {
+        await AddAsync(("nas", DeviceKind.Storage, 0), ("sw", DeviceKind.Switch, 0));
+        var browser = await _app.SignedInAsync(Role.Operator);
+        var form = new Dictionary<string, string> { ["Input.Name"] = "Cabinet", ["Input.Height"] = "12" };
+        if (fromTop)
+            form["Input.CountsFromTop"] = "true";
+        var url = await CreatedAsync(browser, "/racks/new", form);
+        // A shelf of half depth in the third and fourth unit from the top, and a switch behind it.
+        var shelfAt = fromTop ? 3 : 9;
+        await CreatedAsync(browser, url + "/items/new", Item("shelf", shelfAt, 2, half: true));
+        await CreatedAsync(browser, url + "/items/new", Item($"{Id("sw")}", shelfAt, 1, "Rear", half: true));
+        var shelf = await QueryAsync(db => db.Racks.AsNoTracking().SelectMany(r => r.Items).SingleAsync(i => i.DeviceId == null, Ct));
+        Dictionary<string, string> Nas(string height) => new(Item($"{Id("nas")}", 0)) { ["Input.StandsOnId"] = $"{shelf.Id}", ["Input.Left"] = "225", ["Input.Width"] = "225", ["Input.HeightMm"] = height };
+
+        Assert.Contains("such as 182.7", await (await browser.SubmitAsync(url + "/items/new", Nas("high"))).TextAsync());
+        Assert.Contains("fit", await (await browser.SubmitAsync(url + "/items/new", Nas("230"))).TextAsync()); // more than up to the top
+        await CreatedAsync(browser, url + "/items/new", Nas("182,7"));
+        var nas = await QueryAsync(db => db.Racks.AsNoTracking().SelectMany(r => r.Items).SingleAsync(i => i.DeviceId == Id("nas"), Ct));
+        Assert.Equal((fromTop ? 1 : 9, 4, 182.7m), (nas.Unit, nas.Height, nas.HeightMm));
+        Assert.Contains("182.7 mm high", await browser.GetStringAsync(url, Ct));
+        Assert.Contains("value=\"182.7\"", await browser.GetStringAsync($"{url}/items/{nas.Id}", Ct));
+    }
+
     [Fact]
     public async Task A_rack_is_filled_moved_around_in_and_deleted()
     {

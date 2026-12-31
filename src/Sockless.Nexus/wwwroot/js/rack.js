@@ -66,7 +66,8 @@
     const item = event.target.closest('a.rack-item[data-item]');
     if (!item || !form() || event.button !== 0 || event.pointerType === 'touch') return;
     const thing = read(item);
-    drag = { ...thing, x: event.clientX, y: event.clientY, grip: Math.floor((event.clientY - item.getBoundingClientRect().top) / unitHeight), place: null };
+    const row = Math.floor((event.clientY - thing.view.getBoundingClientRect().top) / unitHeight);
+    drag = { ...thing, x: event.clientX, y: event.clientY, grip: row - rowOf(thing, thing.view, thing.unit), place: null };
   });
   document.addEventListener('pointermove', event => {
     if (!drag) return;

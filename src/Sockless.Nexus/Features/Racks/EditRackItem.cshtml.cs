@@ -1,4 +1,5 @@
 using System.ComponentModel.DataAnnotations;
+using System.Globalization;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.RazorPages;
@@ -23,7 +24,9 @@ public sealed class EditRackItemModel(NexusDbContext db) : PageModel
         [Range(10, Rack.InnerWidth, ErrorMessage = "Enter a number from 10 to 450.")] public int Width { get; set; } = Rack.InnerWidth;
         [Range(0, Rack.InnerWidth, ErrorMessage = "Enter a number from 0 to 450.")] public int Left { get; set; }
         public Guid? StandsOnId { get; set; }
-        public RackPlace Place => new(Unit, Height, Face, IsHalfDepth, Left, Width, StandsOnId);
+
+        /// <summary>As typed, with a point or a comma.</summary>
+        public string? HeightMm { get; set; }
     }
 
     [BindProperty(SupportsGet = true)] public Guid RackId { get; set; }
@@ -44,7 +47,7 @@ public sealed class EditRackItemModel(NexusDbContext db) : PageModel
         if (await LoadAsync(ct) is not { } item)
             return NotFound();
         if (Id is not null)
-            Input = new() { DeviceId = item.DeviceId, Label = item.Label, Unit = item.Unit, Height = item.Height, Face = item.Face, IsHalfDepth = item.IsHalfDepth, Width = item.Width, Left = item.Left, StandsOnId = item.StandsOnId };
+            Input = new() { DeviceId = item.DeviceId, Label = item.Label, Unit = item.Unit, Height = item.Height, Face = item.Face, IsHalfDepth = item.IsHalfDepth, Width = item.Width, Left = item.Left, StandsOnId = item.StandsOnId, HeightMm = item.HeightMm?.ToString("0.#", CultureInfo.InvariantCulture) };
         return Page();
     }
 
@@ -58,13 +61,25 @@ public sealed class EditRackItemModel(NexusDbContext db) : PageModel
             ModelState.AddModelError("Input.Label", "Choose a device, or say what it is.");
         if (Input.DeviceId is { } device && Devices.TrueForAll(d => d.Id != device))
             ModelState.AddModelError("Input.DeviceId", "This device is in a rack already, or gone.");
+        decimal? millimetres = null;
+        if (Input.HeightMm.OrNull() is { } typed)
+        {
+            if (decimal.TryParse(typed.Replace(',', '.'), NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out var height) && height is >= 1 and <= Rack.MaxHeight * Rack.UnitMm)
+                millimetres = Math.Round(height, 1);
+            else
+                ModelState.AddModelError("Input.HeightMm", "Enter a number of millimetres, such as 182.7.");
+        }
         if (!ModelState.IsValid)
             return Page();
 
+        var units = millimetres is { } real ? Rack.UnitsFor(real) : Input.Height;
+        // On a shelf it is clear where something of a known height starts.
+        var unit = Input.Unit == 0 && millimetres is not null && Rack.Items.Find(i => i.Id == Input.StandsOnId) is { DeviceId: null, Unit: > 0 } shelf ? Rack.UnitOn(shelf, units) : Input.Unit;
+        var place = new RackPlace(unit, units, Input.Face, Input.IsHalfDepth, Input.Left, Input.Width, Input.StandsOnId, millimetres);
         var before = Id is null ? null : item.Snapshot();
         var carried = Rack.CarriedBy(item).ConvertAll(i => (Item: i, Before: i.Snapshot()));
         (item.DeviceId, item.Label) = (Input.DeviceId, Input.DeviceId is null ? Input.Label.OrNull() : null); // only a shelf shares its units
-        if (Rack.Put(item, Input.Place, NameOf) is { } problem)
+        if (Rack.Put(item, place, NameOf) is { } problem)
         {
             ModelState.AddModelError("Input.Unit", problem);
             return Page();

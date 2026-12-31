@@ -19,7 +19,7 @@ partial class NexusDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261231183434_RackShelves";
+    public override string LastMigrationId => "20261231192925_RackItemHeightMm";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -1420,6 +1420,10 @@ partial class NexusDbContextModelSnapshot : ModelSnapshot
 
                 b.Property<int>("Height")
                     .HasColumnType("integer");
+
+                b.Property<decimal?>("HeightMm")
+                    .HasPrecision(6, 1)
+                    .HasColumnType("numeric(6,1)");
 
                 b.Property<bool>("IsHalfDepth")
                     .HasColumnType("boolean");
