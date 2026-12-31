@@ -58,6 +58,7 @@ Last updated: 2026-12-31. Read this first when picking the work up again, and up
 - Fixed in phase 3 after release 2026.12.12: who had an address before is no longer shown as a conflict on the network page
 - Phase 24: a UPS that is connected to a machine with an agent, through NUT or Eaton UPS Companion, with alerts. After release 2026.12.12. Agents need the release after that too
 - Added to phase 24: all UPSs side by side, which machine reads each, how long the battery lasts on the page of what stops, and machines that shut down when it runs low, under a rule that an Admin confirmed
+- Fixed in phase 24: a UPS that NUT repeats under a second name on the same machine is one device. After release 2026.12.12, in the agent
 - An agent that can't read a part of its machine now says so in its report, and no longer stays silent. After release 2026.12.12
 - Phase 13, except for the trial: the first release (2026.12.1), release workflow, backup and restore, README with setup per vendor, and a security review
 
@@ -110,7 +111,7 @@ The security review looked at role checks, secrets, certificates and host keys, 
 - Machines that come and go: only in the tests. Look after a week whether the right ones show as "Away"
 - Update rules: only in the tests, not through a night on a machine
 - Releases of systems: the real lists were read. Whether Proxmox VE is recognised was only tried in the tests
-- UPS: Eaton UPS Companion was read on a real machine. NUT only from a fake that follows its documentation, and a power cut only in the tests
+- UPS: Eaton UPS Companion and NUT were read on real machines. A power cut, and leaving out a UPS that NUT repeats, only in the tests
 - Shutting down with a UPS: only in the tests, where the worker and the UPS are played. No real machine was shut down by it
 - The service of the agent on a real linux-arm64. Up to release 2026.12.12 the service failed with every TLS connection, because its user has no home. Fixed after that; `dev/try-linux-agent.sh` runs the real service in the CI, on x64
 - Vulnerabilities: the real lists were read, and Debian was compared with a real machine. Ubuntu and Windows only in the tests

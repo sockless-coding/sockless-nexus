@@ -909,7 +909,7 @@ Something installable is useful much earlier: the release workflow can be moved 
 - [x] A UPS is a device of its own, with its battery, load and how long it lasts
 - [x] Alerts: on battery, nearly empty, needs a new battery, overloaded, on bypass, another alarm, can't be read
 - [x] A power cut is reported at once, and not with the next report
-- [ ] NUT tried with a real UPS
+- [x] NUT tried with a real UPS
 - [ ] A real power cut
 - [x] How long the battery lasts, on the page of what stops without a device
 - [x] All UPSs side by side, and which machine reads each
@@ -918,13 +918,15 @@ Something installable is useful much earlier: the release workflow can be moved 
 
 **Done when:** pulling the plug of a UPS gives an alert within a minute or two, and plugging it in again solves it.
 
-**Status: built.** Eaton UPS Companion was read on a real machine, NUT only from a fake. Notes:
+**Status: built.** Eaton UPS Companion and NUT were both read on a real machine. A power cut was only tried in the tests. Notes:
 
 - **Only through an agent, and only on its own machine.** So the server of NUT doesn't have to be open to the network, and nobody enters a password: reading needs none. Nexus never turns off a UPS or its outlets.
 - NUT answers on port 3493. The agent looks at the machine itself first, and then at its other addresses, because it can be told to listen on one only.
 - Eaton UPS Companion has no documented API. The agent asks what its own page asks, in the way of the [Python library](https://github.com/sockless-coding/eaton-ups-companion) for it. Its time is in seconds, and what it calls nominal power is in volt-amperes.
 - An agent reports every 15 minutes. With a UPS, it also looks at that every 15 seconds, reports at once when its state changes, and every 2 minutes while on battery. Those early reports leave out the software.
 - **Losing the USB cable is not losing the UPS.** What it said before is kept, and an alert comes after 10 minutes, because some connections drop for a minute now and then.
+- NUT can list one UPS under two names, with its driver `dummy-ups` as a repeater, because some NAS only ask for a fixed name. The agent leaves out such a copy when the original is on the same machine. A copy of a UPS on another machine is kept.
+- A UPS that was never read, or that was gone, is left out while it can't be read. Nothing is known about it, and right after a start a copy can't be told from the original.
 - Software that is installed but doesn't answer makes the report incomplete, so the UPS doesn't count as missing.
 - A UPS is recognised by its serial number, and by its name in NUT when it has none. With neither of them different, a new UPS in the place of an old one looks like the same device.
 - **Shutting down with a UPS** is one rule per UPS: the machines, and at how many minutes or percent. It is off until an Admin confirms it with the password, and any change takes that back. The page shows per machine who is affected, and which ones stay on because Nexus needs them.

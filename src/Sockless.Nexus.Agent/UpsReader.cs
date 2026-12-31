@@ -35,6 +35,9 @@ internal sealed class UpsReader(Func<UpsPlaces> places)
     private const int MaxLines = 2000, MaxUps = 16;
     private static readonly TimeSpan Limit = TimeSpan.FromSeconds(10), Look = TimeSpan.FromSeconds(15), WhileOnBattery = TimeSpan.FromMinutes(2);
 
+    /// <summary>The names in NUT that repeat another one. Only what a driver says tells that, so it is remembered for when it says nothing.</summary>
+    private readonly HashSet<string> _copies = [];
+
     public async Task<AgentReport> AddAsync(AgentReport report, CancellationToken ct)
     {
         var (found, problems) = await ReadAsync(ct);
@@ -89,7 +92,7 @@ internal sealed class UpsReader(Func<UpsPlaces> places)
 
     // ---- NUT, see docs/net-protocol.txt and docs/nut-names.txt there ----
 
-    private static async Task ReadNutAsync(UpsPlaces at, List<UpsReport> found, List<string> problems, CancellationToken ct)
+    private async Task ReadNutAsync(UpsPlaces at, List<UpsReport> found, List<string> problems, CancellationToken ct)
     {
         using var limit = CancellationTokenSource.CreateLinkedTokenSource(ct);
         limit.CancelAfter(Limit);
@@ -106,6 +109,7 @@ internal sealed class UpsReader(Func<UpsPlaces> places)
             var (names, refused) = await ListAsync("UPS");
             if (refused is not null)
                 throw new IOException(refused);
+            var all = names.Where(l => l.Count >= 2).Select(l => l[1]).ToHashSet();
             foreach (var line in names.Where(l => l.Count >= 2).Take(MaxUps))
             {
                 var name = line[1];
@@ -113,6 +117,12 @@ internal sealed class UpsReader(Func<UpsPlaces> places)
                 var values = new Dictionary<string, string>();
                 foreach (var value in lines.Where(l => l.Count >= 4))
                     values[value[2]] = value[3];
+                if (error is null)
+                    _copies.Remove(name);
+                if (error is null && IsCopy(name, values, all))
+                    _copies.Add(name);
+                if (_copies.Contains(name))
+                    continue;
                 if (error is not (null or "DATA-STALE" or "DRIVER-NOT-CONNECTED"))
                     problems.Add($"NUT doesn't tell about {name}: {error}");
                 else if (values.GetValueOrDefault("device.type", "ups") == "ups") // it also knows power strips and such
@@ -123,7 +133,7 @@ internal sealed class UpsReader(Func<UpsPlaces> places)
             async Task<(List<List<string>> Lines, string? Error)> ListAsync(string what)
             {
                 await stream.WriteAsync(Encoding.UTF8.GetBytes($"LIST {what}\n"), limit.Token);
-                List<List<string>> all = [];
+                List<List<string>> answer = [];
                 for (var i = 0; i < MaxLines; i++)
                 {
                     var words = Words(await reader.ReadLineAsync(limit.Token) ?? throw new IOException("it hung up"));
@@ -132,17 +142,30 @@ internal sealed class UpsReader(Func<UpsPlaces> places)
                         case ["ERR", var error, ..]:
                             return ([], error);
                         case ["END", "LIST", ..]:
-                            return (all, null);
+                            return (answer, null);
                         case ["BEGIN", ..]:
                             break;
                         default:
-                            all.Add(words);
+                            answer.Add(words);
                             break;
                     }
                 }
                 throw new IOException("its answer is too long");
             }
         }
+    }
+
+    /// <summary>
+    /// The driver dummy-ups can repeat a UPS under a second name, for example because a NAS only asks for one name. When this machine
+    /// lists the original too, that is the same UPS twice. A copy of a UPS on another machine stays: here it is the only one.
+    /// </summary>
+    internal static bool IsCopy(string name, Dictionary<string, string> values, HashSet<string> all)
+    {
+        if (values.GetValueOrDefault("driver.name") != "dummy-ups" || values.GetValueOrDefault("driver.parameter.port")?.Split('@', 2) is not [var original, var host] || original == name || !all.Contains(original))
+            return false;
+        host = host.StartsWith('[') ? host[1..].Split(']')[0] : host.Split(':')[0]; // the port may follow
+        return host.Equals("localhost", StringComparison.OrdinalIgnoreCase) || host.Equals(Environment.MachineName, StringComparison.OrdinalIgnoreCase)
+            || (IPAddress.TryParse(host, out var address) && (IPAddress.IsLoopback(address) || NetworkInterface.GetAllNetworkInterfaces().SelectMany(i => i.GetIPProperties().UnicastAddresses).Any(a => a.Address.Equals(address))));
     }
 
     /// <summary>It can be told to listen on one address only, so the other ones of this machine are tried too.</summary>
