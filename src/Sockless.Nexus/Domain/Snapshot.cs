@@ -284,6 +284,9 @@ public sealed record InterfaceFact(string? Name)
     public int? SpeedMbps { get; init; }
     public List<AddressFact> Addresses { get; init; } = [];
 
+    /// <summary>For a router: the internet is on this side of it.</summary>
+    public bool IsUpstream { get; init; }
+
     /// <summary>What a person wrote on the port in its switch.</summary>
     public string? Description { get; init; }
     public bool? IsEnabled { get; init; }

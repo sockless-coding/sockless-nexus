@@ -2,7 +2,7 @@
 @model ShowTopologyModel
 @using Sockless.Nexus.Features.Topology
 @{ ViewData["Title"] = "Topology"; ViewData["Section"] = "Topology"; }
-<div class="page-header"><div><h1>Topology</h1><p>What is plugged in where, as far as it is known.</p></div><div class="actions"><a class="btn" href="/topology/weak-points">Weak points</a><a class="btn" href="/protection"><svg class="icon" aria-hidden="true"><use href="/icons.svg#lock-closed"/></svg>Protected paths</a></div></div>
+<div class="page-header"><div><h1>Topology</h1><p>What is plugged in where and which network it is in, as far as it is known.</p></div><div class="actions"><a class="btn" href="/topology/weak-points">Weak points</a><a class="btn" href="/protection"><svg class="icon" aria-hidden="true"><use href="/icons.svg#lock-closed"/></svg>Protected paths</a></div></div>
 @if (Model.Trees.Count == 0)
 {
     <section class="card empty">
@@ -14,9 +14,9 @@
 else
 {
     <nav class="actions views no-print" aria-label="View">
-        @foreach (var (view, address, words) in new[] { (TopologyView.Map, "/topology", "Map"), (TopologyView.Tree, "/topology?view=tree", "Tree"), (TopologyView.Table, "/topology?view=table", "Table"), (TopologyView.Unplaced, "/topology?view=unplaced", $"No known place: {Model.Unplaced.Count}") })
+        @foreach (var (view, address, words) in new[] { (TopologyView.Map, "/topology", "Map"), (TopologyView.Networks, "/topology?view=networks", "Networks and VLANs"), (TopologyView.Tree, "/topology?view=tree", "Tree"), (TopologyView.Table, "/topology?view=table", "Table"), (TopologyView.Unplaced, "/topology?view=unplaced", $"No known place: {Model.Unplaced.Count}") })
         {
-            if (view != TopologyView.Unplaced || Model.Unplaced.Count > 0) { <a class="btn" href="@address" aria-current="@(view == Model.View ? "true" : null)">@words</a> }
+            if (view switch { TopologyView.Unplaced => Model.Unplaced.Count > 0, TopologyView.Networks => Model.Routing.Segments.Count > 0, _ => true }) { <a class="btn" href="@address" aria-current="@(view == Model.View ? "true" : null)">@words</a> }
         }
     </nav>
 }
@@ -24,10 +24,15 @@ else
 {
     <partial name="/Features/Topology/_Map.cshtml" model="Model" />
 }
+else if (Model.Networks is { } networks && Model.Trees.Count > 0)
+{
+    <partial name="/Features/Topology/_Networks.cshtml" model="(Model.Routing, networks)" />
+}
 else if (Model.Trees.Count > 0 && Model.View == TopologyView.Tree)
 {
     <section class="card">
         <h2>Tree</h2>
+        @foreach (var way in Model.Map.Internet is null ? [] : Model.Routing.Internet) { <p class="topology-top"><svg class="icon" aria-hidden="true"><use href="/icons.svg#globe-alt"/></svg> Internet: <a href="/devices/@way.Router.Id">@way.Router.Name</a> <span class="secondary small">@way.Text</span></p> }
         @foreach (var tree in Model.Trees) { <ul class="topology"><partial name="/Features/Topology/_Node.cshtml" model="tree" /></ul> }
     </section>
 }
@@ -36,8 +41,9 @@ else if (Model.Trees.Count > 0 && Model.View == TopologyView.Table)
     <section class="card">
         <h2>Table</h2>
         <table>
-            <thead><tr><th>Device</th><th>Port</th><th>Connected to</th><th>Port</th><th>How it is known</th></tr></thead>
+            <thead><tr><th>Device</th><th>Port</th><th>Connected to</th><th>Port</th><th>VLANs</th><th>How it is known</th></tr></thead>
             <tbody>
+            @foreach (var way in Model.Map.Internet is null ? [] : Model.Routing.Internet) { <tr><td><a href="/devices/@way.Router.Id">@way.Router.Name</a></td><td></td><td>Internet</td><td></td><td></td><td>@way.Text</td></tr> }
             @foreach (var row in Model.Rows)
             {
                 <tr>
@@ -45,6 +51,7 @@ else if (Model.Trees.Count > 0 && Model.View == TopologyView.Table)
                     <td>@row.Port</td>
                     <td><a href="/devices/@row.Uplink.Id">@row.Uplink.Name</a></td>
                     <td>@row.UplinkPort</td>
+                    <td class="mono">@row.Vlans</td>
                     <td>@row.Connection.Origin.Label()@(row.Connection.IsDirect ? "" : ", behind something else")@(row.Connection.IsWireless ? ", wireless" : "")</td>
                 </tr>
             }
@@ -54,5 +61,5 @@ else if (Model.Trees.Count > 0 && Model.View == TopologyView.Table)
 }
 @if (Model.Unplaced.Count > 0 && (Model.Trees.Count == 0 || Model.View == TopologyView.Unplaced))
 {
-    <section class="card"><h2>Devices without a known place</h2><p class="secondary">Enter on the page of a device where it is plugged in, and it joins the others.</p><ul class="notes">@foreach (var device in Model.Unplaced) { <li><a href="/devices/@device.Id">@device.Name</a>, @device.KindName.ToLowerInvariant()</li> }</ul></section>
+    <section class="card"><h2>Devices without a known place</h2><p class="secondary">Enter on the page of a device where it is plugged in, and it joins the others.</p><ul class="notes">@foreach (var device in Model.Unplaced) { <li><a href="/devices/@device.Id">@device.Name</a>, @device.KindName.ToLowerInvariant()@(Model.Guests[device.Id].Select(g => g.Name).Order(StringComparer.CurrentCultureIgnoreCase).ToList() is { Count: > 0 } on ? $". On it: {string.Join(", ", on)}" : "")</li> }</ul></section>
 }

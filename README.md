@@ -5,7 +5,7 @@ A self-hosted inventory of every device in a home lab: what it is, what it is co
 - **Collects by itself** from pfSense, UniFi, Juniper EX switches and Proxmox VE, and from agents on Linux and Windows. Anything else you enter by hand or import as CSV.
 - **One device, not five:** what several sources say about the same device is put together. When that isn't certain, it asks you.
 - **Networks:** VLANs and ranges from your sources, with an address plan: used, reserved, DHCP, free, and conflicts.
-- **Topology:** what is plugged in where, down to the port, with VLANs and power.
+- **Topology:** what is plugged in where, down to the port, with VLANs and power, from the internet down. And a map of networks and VLANs with what is in them.
 - **What stops without it:** for every device, what goes off or loses the network with it, and in which order to shut down. A list of weak points shows which devices take the most with them.
 - **Exposures:** what Sockless Gate publishes on the web, who gets in, and which container and device answers.
 - **Racks and floor maps:** draw where everything is, and print labels with a QR code.
