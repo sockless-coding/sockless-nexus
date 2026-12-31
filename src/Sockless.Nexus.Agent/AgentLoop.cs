@@ -9,12 +9,15 @@ internal static class AgentLoop
     {
         using var client = new NexusClient(config.Server, config.Pin);
         var (settings, failures) = (new ReportResponse(15, []), -1); // -1: nothing was said yet
+        var early = false;
         while (!ct.IsCancellationRequested)
         {
             var wait = TimeSpan.FromMinutes(settings.IntervalMinutes);
+            List<UpsReport> ups = [];
             try
             {
-                var report = SoftwareReader.Add(HostReader.Read(), settings.SoftwareHash);
+                // Looking for updates takes a while, and has nothing to do with the power.
+                var report = await UpsReader.OfThisMachine.AddAsync(early ? HostReader.Read() : SoftwareReader.Add(HostReader.Read(), settings.SoftwareHash), ct);
                 await Scanner.ScanAsync(settings.ScanNetworks, report, ct);
                 var before = settings;
                 var answer = await client.ReportAsync(report, config.Credential, ct);
@@ -22,6 +25,7 @@ internal static class AgentLoop
                 if (failures != 0)
                     Console.WriteLine($"Reported to {config.Server}. Next time in {settings.IntervalMinutes} minutes.");
                 failures = 0;
+                ups = report.Ups;
                 // Networks were chosen since the last time: look at them soon, and not only at the next round.
                 wait = settings.ScanNetworks.Except(before.ScanNetworks).Any() ? TimeSpan.FromMinutes(1) : TimeSpan.FromMinutes(settings.IntervalMinutes);
             }
@@ -33,7 +37,7 @@ internal static class AgentLoop
                 wait = TimeSpan.FromMinutes(Math.Min(Math.Pow(2, Math.Min(failures, 5)) / 2, settings.IntervalMinutes));
             }
             // Not all at the same moment after a power cut.
-            await Task.Delay(wait * (0.9 + Random.Shared.NextDouble() * 0.2), ct);
+            early = await UpsReader.OfThisMachine.WaitAsync(wait * (0.9 + Random.Shared.NextDouble() * 0.2), ups, ct);
         }
     }
 }

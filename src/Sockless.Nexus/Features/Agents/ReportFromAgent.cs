@@ -11,7 +11,7 @@ namespace Sockless.Nexus.Features.Agents;
 /// <summary>Takes what an agent says, and tells it what to look at next. Anonymous for sign-in: the credential of the agent is checked here.</summary>
 public static class ReportFromAgent
 {
-    private const int MaxInterfaces = 256, MaxAddresses = 64, MaxNeighbours = 16, MaxDisks = 128, MaxSeen = 8192, MaxLines = 20;
+    private const int MaxInterfaces = 256, MaxAddresses = 64, MaxNeighbours = 16, MaxDisks = 128, MaxSeen = 8192, MaxLines = 20, MaxUps = 16;
     private static readonly TimeSpan MinWait = TimeSpan.FromSeconds(10);
 
     public static void Map(IEndpointRouteBuilder app) => app.MapPost(AgentProtocol.ReportPath, async (HttpContext context, NexusDbContext db, Reconciler reconciler, DatabaseStartup database, CancellationToken ct) =>
@@ -41,7 +41,9 @@ public static class ReportFromAgent
         }
         (agent.Version, agent.System, agent.LastContactAt, agent.LastReportAt) = (AgentRequest.Clean(report.Version) ?? "", AgentRequest.Clean(report.System) ?? "", started, started);
         agent.Networks = [.. Some(report.Networks).Take(MaxAddresses).Where(IsScannable).Distinct()];
-        await CollectionRunner.SaveAsync(db, reconciler, source, Understand(report, agent.ScanNetworks), null, started, ct);
+        var snapshot = Understand(report, agent.ScanNetworks);
+        await RecogniseUpsAsync(db, source.Id, snapshot, ct);
+        await CollectionRunner.SaveAsync(db, reconciler, source, snapshot, null, started, ct);
         if (report.Software is { } software)
             await SoftwareOfAgent.SaveAsync(db, source.Id, software, report.SoftwareHash, ct);
         var known = await db.Machines.Where(m => m.SourceId == source.Id).Select(m => m.Hash).FirstOrDefaultAsync(ct);
@@ -82,11 +84,46 @@ public static class ReportFromAgent
             own = [.. snapshot.Devices[0].Interfaces.Where(i => i.Mac is not null).Select(i => MacAddress.Format(i.Mac!))];
         }
 
+        snapshot.Devices.AddRange(Some(report.Ups).Take(MaxUps).Select(Understand).OfType<DeviceFact>());
+
         var allowed = scanNetworks.Select(IPNetwork.Parse).ToList();
         foreach (var seen in (from s in Some(report.Seen).Take(MaxSeen) let mac = MacAddress.Parse(s.Mac) let ip = Network.ParseAddress(s.Ip)
                               where mac is not null && !MacAddress.IsShared(mac) && ip is not null && allowed.Exists(n => n.Contains(ip)) select (Mac: mac, Ip: ip)).GroupBy(s => MacAddress.Format(s.Mac)))
             if (!own.Contains(seen.Key))
                 snapshot.Devices.Add(new(seen.Key) { Interfaces = [new((string?)null) { Mac = seen.First().Mac, Addresses = [.. seen.Select(s => s.Ip).Distinct().Take(MaxAddresses).Select(ip => new AddressFact(ip, LastSeenAt: now))] }] });
         return snapshot;
+    }
+
+    private static DeviceFact? Understand(UpsReport ups)
+    {
+        if (AgentRequest.Clean(ups.Id) is not { } id)
+            return null;
+        var (model, serial) = (AgentRequest.Clean(ups.Model), AgentRequest.Clean(ups.SerialNumber));
+        // Another one behind the same name is another device, as far as its serial number tells.
+        return new($"ups/{id}{(Serial.From(null, serial) is { } real ? $"/{real.Number}" : "")}")
+        {
+            IsWhole = true, Kind = DeviceKind.Ups, Name = AgentRequest.Clean(ups.Name) ?? model ?? "UPS", Manufacturer = AgentRequest.Clean(ups.Manufacturer), Model = model, SerialNumber = serial, Software = AgentRequest.Clean(ups.Firmware),
+            Ups = new(id, ups.Power switch { UpsPower.Mains => PowerFrom.Mains, UpsPower.Battery => PowerFrom.Battery, UpsPower.Bypass => PowerFrom.Bypass, UpsPower.Off => PowerFrom.Off, _ => PowerFrom.Unknown })
+            {
+                IsLost = ups.IsLost, IsCharging = ups.IsCharging, IsBatteryLow = ups.IsBatteryLow, NeedsBattery = ups.NeedsBattery, IsOverloaded = ups.IsOverloaded, IsTesting = ups.IsTesting, Alarm = AgentRequest.Clean(ups.Alarm),
+                Charge = ups.ChargePercent is >= 0 and <= 100 ? ups.ChargePercent : null, Load = ups.LoadPercent is >= 0 and <= 1000 ? ups.LoadPercent : null, RuntimeSeconds = ups.RuntimeSeconds is >= 0 ? ups.RuntimeSeconds : null,
+                Watts = ups.Watts is >= 0 ? ups.Watts : null, RatedWatts = ups.RatedWatts is > 0 ? ups.RatedWatts : null, RatedVoltAmperes = ups.RatedVoltAmperes is > 0 ? ups.RatedVoltAmperes : null,
+                InputVolts = ups.InputVolts, OutputVolts = ups.OutputVolts, BatteryVolts = ups.BatteryVolts, Temperature = ups.Temperature is > -50 and < 200 ? ups.Temperature : null,
+            },
+        };
+    }
+
+    /// <summary>
+    /// One that can't be read at the moment, or that leaves out its serial number for once, is still the one that was there before.
+    /// What it said before is kept then.
+    /// </summary>
+    private static async Task RecogniseUpsAsync(NexusDbContext db, Guid source, Snapshot snapshot, CancellationToken ct)
+    {
+        if (!snapshot.Devices.Exists(d => d.Ups is not null))
+            return;
+        var known = (await db.Records.AsNoTracking().Where(r => r.SourceId == source && r.Key.StartsWith("ups/")).ToListAsync(ct)).OrderBy(r => r.MissingSince is not null).ThenByDescending(r => r.LastSeenAt).ToList();
+        foreach (var (at, fact) in snapshot.Devices.Index().Where(d => d.Item.Ups is not null).ToList())
+            if ((fact.Ups!.IsLost || Serial.From(null, fact.SerialNumber) is null) && known.Find(r => r.Facts.Ups?.Id == fact.Ups.Id) is { } before)
+                snapshot.Devices[at] = fact.Ups.IsLost ? before.Facts with { Ups = before.Facts.Ups! with { IsLost = true } } : fact with { Key = before.Key, SerialNumber = before.Facts.SerialNumber };
     }
 }

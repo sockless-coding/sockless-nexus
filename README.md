@@ -75,7 +75,7 @@ One source is enough for a whole cluster.
 
 ### Servers and computers
 
-Under **Agents**, press **Add agent**. It shows one command each for Linux, Windows and a container. The agent reports serial numbers, disks, addresses and, with `lldpd` on Linux, the switch port. It also reports installed software and waiting updates. It takes no commands, except which version of itself to install, and changes to software after you allow them. It can also scan its own network, after you choose that on its page.
+Under **Agents**, press **Add agent**. It shows one command each for Linux, Windows and a container. The agent reports serial numbers, disks, addresses and, with `lldpd` on Linux, the switch port. When a UPS is connected to the machine, it reports that too, through NUT or Eaton UPS Companion, and tells at once when the power fails. It also reports installed software and waiting updates. It takes no commands, except which version of itself to install, and changes to software after you allow them. It can also scan its own network, after you choose that on its page.
 
 A workstation that is off at night gives an alert the first few times. After it was away and came back on three different days, Nexus expects that, and only gives an alert when it stays away much longer than usual. Servers always give one. You can choose something else on the page of the agent.
 

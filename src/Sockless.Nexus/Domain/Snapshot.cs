@@ -59,6 +59,7 @@ public sealed record DeviceFact(string Key)
     public List<InterfaceFact> Interfaces { get; init; } = [];
     public HardwareFact? Hardware { get; init; }
     public HomeAssistantFact? HomeAssistant { get; init; }
+    public UpsFact? Ups { get; init; }
 
     /// <summary>For a device in a Zigbee network.</summary>
     public ZigbeeFact? Zigbee { get; init; }
@@ -71,6 +72,38 @@ public sealed record DeviceFact(string Key)
 
     /// <summary>For a box with radios for Zigbee or Thread.</summary>
     public List<RadioFact> Radios { get; init; } = [];
+}
+
+public enum PowerFrom { Unknown, Mains, Battery, Bypass, Off }
+
+/// <summary>How a UPS is doing.</summary>
+/// <param name="Id">What the agent calls it, without its serial number.</param>
+public sealed record UpsFact(string Id, PowerFrom Power)
+{
+    /// <summary>The machine that it is connected to can't read it at the moment. The rest is what it said before that.</summary>
+    public bool IsLost { get; init; }
+    public bool? IsCharging { get; init; }
+    public bool IsBatteryLow { get; init; }
+    public bool NeedsBattery { get; init; }
+    public bool IsOverloaded { get; init; }
+    public bool IsTesting { get; init; }
+    public string? Alarm { get; init; }
+
+    /// <summary>In percent, like the load.</summary>
+    public int? Charge { get; init; }
+    public int? Load { get; init; }
+
+    /// <summary>How long the battery lasts, by its own estimate.</summary>
+    public int? RuntimeSeconds { get; init; }
+    public int? Watts { get; init; }
+    public int? RatedWatts { get; init; }
+    public int? RatedVoltAmperes { get; init; }
+    public decimal? InputVolts { get; init; }
+    public decimal? OutputVolts { get; init; }
+    public decimal? BatteryVolts { get; init; }
+    public int? Temperature { get; init; }
+
+    public bool IsOnBattery => Power == PowerFrom.Battery && !IsTesting;
 }
 
 public enum ZigbeeRole { Unknown, Router, EndDevice, GreenPower }

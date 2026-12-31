@@ -50,6 +50,7 @@ public static partial class Labels
         AlertKind.HomeAssistant => "Problems that Home Assistant found in itself",
         AlertKind.HomeAssistantUpdate => "Updates that are waiting in Home Assistant",
         AlertKind.ZigbeeOffline => "Zigbee and Thread devices that are offline",
+        AlertKind.Ups => "A UPS that runs on its battery, needs a new one, is overloaded or can't be read",
         AlertKind.ZigbeeBattery => "Zigbee devices with a nearly empty battery",
         _ => "Warranties that end",
     };
@@ -95,6 +96,9 @@ public static partial class Labels
             (size, unit) = (size / step, unit + 1);
         return $"{size.ToString(size < 10 ? "0.#" : "0", System.Globalization.CultureInfo.InvariantCulture)} {(unit < 0 ? "" : units[unit])}B";
     }
+
+    /// <summary>Such as "27 minutes" or "1 h 5 min". Rounded down, because it is about a battery.</summary>
+    public static string Lasts(int seconds) => seconds < 60 ? "less than a minute" : seconds < 120 ? "1 minute" : seconds < 3600 ? $"{seconds / 60} minutes" : $"{seconds / 3600} h {seconds % 3600 / 60} min";
 
     /// <summary>For sorting names the way people read them: port 2 comes before port 10.</summary>
     public static string SortKey(string name) => Digits().Replace(name, m => m.Value.PadLeft(10, '0')).ToUpperInvariant();

@@ -1,6 +1,6 @@
 # Where the project stands
 
-Last updated: 2026-12-30. Read this first when picking the work up again, and update it at the end of a session.
+Last updated: 2026-12-31. Read this first when picking the work up again, and update it at the end of a session.
 
 ## Done
 
@@ -56,6 +56,8 @@ Last updated: 2026-12-30. Read this first when picking the work up again, and up
 - Added to phase 23: servers turned on or off, or reset, through their BMC. After release 2026.12.12
 - Added to phase 12 after release 2026.12.12: a container on a macvlan is a device, and stays the same one with another MAC address. It needs a Port that tells the MAC addresses
 - Fixed in phase 3 after release 2026.12.12: who had an address before is no longer shown as a conflict on the network page
+- Phase 24: a UPS that is connected to a machine with an agent, through NUT or Eaton UPS Companion, with alerts. After release 2026.12.12. Agents need the release after that too
+- An agent that can't read a part of its machine now says so in its report, and no longer stays silent. After release 2026.12.12
 - Phase 13, except for the trial: the first release (2026.12.1), release workflow, backup and restore, README with setup per vendor, and a security review
 
 The security review looked at role checks, secrets, certificates and host keys, commands and scripts, what agents and devices send, uploads, CSV, logs, the containers and known problems in packages. It found one thing: on Windows, any local user could prepare the folder for the agent's credential and read it later. It is in Program Files now.
@@ -107,6 +109,8 @@ The security review looked at role checks, secrets, certificates and host keys, 
 - Machines that come and go: only in the tests. Look after a week whether the right ones show as "Away"
 - Update rules: only in the tests, not through a night on a machine
 - Releases of systems: the real lists were read. Whether Proxmox VE is recognised was only tried in the tests
+- UPS: Eaton UPS Companion was read on a real machine. NUT only from a fake that follows its documentation, and a power cut only in the tests
+- An agent on linux-arm64 enrolled but never reported. The program itself starts in an emulated container, so look at its service: `journalctl -u sockless-nexus-agent`
 - Vulnerabilities: the real lists were read, and Debian was compared with a real machine. Ubuntu and Windows only in the tests
 - Scans of images from Port: only from a fake. Port gives them since 2026.12.5
 - What stops without a device: only in the tests, with made-up networks. Compare it with the real lab during the trial
@@ -131,6 +135,8 @@ The security review looked at role checks, secrets, certificates and host keys, 
 - A new `WorkAction` can't be read by an older worker, which then fails at every start. Have the worker say that it knows it, as with `WorkRequest.KnowsPower`, and check that before an order is made.
 - Whether an agent is silent is one question, and whether that means anything another. Ask `AgentPresence.At`, and not `Agent.IsSilent`.
 - `SoftwareJob.Machine` is who does it. For waking, that is not the device it is about: use `Subject`.
+- An agent watches its UPS between two reports, and only reports early when `UpsReader.Condition` changes. Never put the charge or the load in there: those change all the time.
+- A UPS that `IsLost` arrives without anything else. `RecogniseUpsAsync` puts back what was known.
 - `VulnerabilityLists` may only fetch whole lists. An address with a CVE or package in it would tell somebody what is here.
 - A collector has to put everything it could not read in `Snapshot.Problems`. Otherwise the run counts as complete, and what was not read looks deleted.
 - What an agent reports is input from a stranger. Clean it in `ReportFromAgent.Understand`, and keep it out of anything that decides about protected paths.
