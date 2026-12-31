@@ -61,6 +61,9 @@ public sealed record DeviceFact(string Key)
     public HomeAssistantFact? HomeAssistant { get; init; }
     public UpsFact? Ups { get; init; }
 
+    /// <summary>For a server that keeps backups.</summary>
+    public BackupServerFact? BackupServer { get; init; }
+
     /// <summary>For a device in a Zigbee network.</summary>
     public ZigbeeFact? Zigbee { get; init; }
 

@@ -26,12 +26,14 @@ using Sockless.Nexus.Integrations.Notifications;
 using Sockless.Nexus.Integrations.PfSense;
 using Sockless.Nexus.Integrations.Port;
 using Sockless.Nexus.Integrations.Proxmox;
+using Sockless.Nexus.Integrations.ProxmoxBackup;
 using Sockless.Nexus.Integrations.Qnap;
 using Sockless.Nexus.Integrations.Redfish;
 using Sockless.Nexus.Integrations.Slzb;
 using Sockless.Nexus.Integrations.Snmp;
 using Sockless.Nexus.Integrations.TpLink;
 using Sockless.Nexus.Integrations.UniFi;
+using Sockless.Nexus.Integrations.Veeam;
 using Sockless.Nexus.Integrations.Vulnerabilities;
 using Sockless.Nexus.Integrations.Zigbee2Mqtt;
 
@@ -65,6 +67,8 @@ services.AddSingleton<ICollector, Zigbee2MqttCollector>();
 services.AddSingleton<ICollector, SlzbCollector>();
 services.AddSingleton<ICollector, RedfishCollector>();
 services.AddSingleton<ICollector, AmtCollector>();
+services.AddSingleton<ICollector, ProxmoxBackupCollector>();
+services.AddSingleton<ICollector, VeeamCollector>();
 services.AddSingleton<ICollector, GateCollector>();
 services.AddSingleton<ICollector, PortCollector>();
 services.AddSingleton<IConfigReader, PfSenseConfig>();
@@ -89,6 +93,7 @@ services.AddHttpClient<VulnerabilityLists>(http => http.Timeout = Timeout.Infini
     .ConfigurePrimaryHttpMessageHandler(() => new SocketsHttpHandler { AutomaticDecompression = System.Net.DecompressionMethods.All, ConnectTimeout = TimeSpan.FromSeconds(15), UseCookies = false }).RemoveAllLoggers();
 services.AddSingleton<RefreshVulnerabilities>().AddHostedService(provider => provider.GetRequiredService<RefreshVulnerabilities>());
 
+services.AddScoped<BackupReader>();
 services.AddScoped<FindProblems>();
 services.AddHttpClient<Notifier>(http => http.Timeout = TimeSpan.FromSeconds(10)).ConfigurePrimaryHttpMessageHandler(() => new SocketsHttpHandler { AllowAutoRedirect = false }).RemoveAllLoggers();
 services.AddHttpClient<AgentDownloads>(http => http.Timeout = TimeSpan.FromSeconds(30)).RemoveAllLoggers();

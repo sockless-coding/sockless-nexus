@@ -13,6 +13,7 @@ A self-hosted inventory of every device in a home lab: what it is, what it is co
 - **Software:** what is installed on Debian, Ubuntu, Proxmox and Windows, which updates are waiting, and what has a known vulnerability. Install, update and remove from Nexus, or let machines update at night. Off until you allow it.
 - **Power:** shut down machines with an agent, and wake devices over the network. See all UPSs side by side, and let machines shut down when a battery runs low. Off until you allow it.
 - **Backups of configurations** of pfSense and Juniper every day, encrypted, with what changed since the last one. Off until you allow it.
+- **Backups of machines:** what Proxmox Backup Server and Veeam have, how recent it is, which jobs fail, and which virtual machines have no backup at all.
 - **History and alerts** by webhook or email, for example for a device that nobody knows.
 - **Roles and audit log:** Viewer, Operator and Admin, and a record of every change.
 
@@ -216,6 +217,29 @@ Which device goes through which router, only the routers know. Under **Zigbee an
 - To learn which devices use Thread, Home Assistant sends each Matter device one question over the radio. Nexus has that done once for each, and again after Nexus restarted.
 - One that is offline for half an hour gives an alert. Nexus doesn't know the battery of a Thread device.
 - Leave the port of the border router add-on closed. Whoever reaches it can read the key of your Thread network, without a password.
+
+### Proxmox Backup Server
+
+Nexus shows how recent the backups of each machine are, whether they were verified, which jobs fail, and how full the datastores are. It reads the list of backups, never what is in them, and can't start or delete one.
+
+1. Create a user for Nexus, such as `nexus@pbs`, and an API token for it.
+2. Under **Permissions**, give **both the user and the token** the role `Audit` on the path `/`, with propagate.
+3. Add the source with the token ID and its secret. Without a port, 8007 is used.
+4. Add Proxmox VE as a source too. Then Nexus knows which machine a backup is of, by its number, and lists the machines without one under **Backups**.
+
+A large datastore on hard disks can take a while to list. Then let Nexus collect every hour or so instead of every 15 minutes.
+
+### Veeam Backup & Replication
+
+For version 12 or newer, through the REST API of the backup server itself, not of Enterprise Manager. Whether you may use that API depends on your licence.
+
+1. On the backup server, create a user for Nexus, and give it only the role **Veeam Backup Viewer** under **Users and Roles**.
+2. With multi-factor authentication, make it a service account, because Nexus can't enter a code.
+3. Add the source with that user and password. Without a port, 9419 is used.
+
+Veeam only tells the name of what is in a backup, and a name is not enough to say which device it is. So Nexus lists its backups without a link to a device.
+
+**Alerts** come for a job that fails, a backup that is damaged, a store that is offline or nearly full, and a machine whose newest backup is more than 8 days old. Under **Alerts** you can change that number, and turn off each kind.
 
 ### Everything else
 

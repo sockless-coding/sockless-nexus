@@ -59,6 +59,7 @@ Last updated: 2026-12-31. Read this first when picking the work up again, and up
 - Phase 24: a UPS that is connected to a machine with an agent, through NUT or Eaton UPS Companion, with alerts. After release 2026.12.12. Agents need the release after that too
 - Added to phase 24: all UPSs side by side, which machine reads each, how long the battery lasts on the page of what stops, and machines that shut down when it runs low, under a rule that an Admin confirmed
 - Fixed in phase 24: a UPS that NUT repeats under a second name on the same machine is one device. After release 2026.12.12, in the agent
+- Phase 25: backups of machines, from Proxmox Backup Server and Veeam, with a page of their own and alerts. After release 2026.12.12
 - An agent that can't read a part of its machine now says so in its report, and no longer stays silent. After release 2026.12.12
 - Phase 13, except for the trial: the first release (2026.12.1), release workflow, backup and restore, README with setup per vendor, and a security review
 
@@ -77,6 +78,7 @@ The security review looked at role checks, secrets, certificates and host keys, 
 9. Allow changes on the test instance of Home Assistant, choose one lamp, and switch it
 10. The rest of phase 22: reading smart devices on Wi-Fi. Open question 5 in the plan comes first
 11. Turn a server and a computer that nobody needs on and off, through the BMC and through Intel AMT
+12. Add Proxmox Backup Server as a source, compare its list with what is really there, and merge it with its machine
 
 ## Not proven yet
 
@@ -102,6 +104,8 @@ The security review looked at role checks, secrets, certificates and host keys, 
 - Switching through Home Assistant: only against a fake. Open: how long real Zigbee and cloud devices take to say that they switched. After 8 seconds without that, Nexus switches them back
 - Thread devices: only read from a fake, written from the source of Home Assistant and of its Matter client
 - Zigbee2MQTT and SLZB: only read from fakes, written from the source of Zigbee2MQTT and of pysmlight. Open: what a box with two radios says about the one for Thread, and how long questioning a real network takes
+- Proxmox Backup Server: only read from a fake. Open: how long a large datastore takes to list, because a request may take 30 seconds
+- Veeam: only read from a fake. Open: what version 12 answers to a revision that it doesn't know, which licences allow the API, and how long thousands of objects take, because each is asked for its restore points
 - Gate and Port: read from fakes, and once from answers that the real code of both wrote in its tests. Not from a running one
 - Agent: it never ran on a physical server. The Windows service is only installed in the CI, against a stand-in for Nexus
 - Updates of agents: tried on systemd in a container with made-up releases, not yet with a real one. On Windows only the CI does it. Agents of 2026.12.3 and older need one last update by hand
@@ -154,6 +158,8 @@ The security review looked at role checks, secrets, certificates and host keys, 
 - `DeviceFact.IsRunning` is for virtual machines, and the overview counts them by it. Whether a server is on is `HardwareFact.IsOn`.
 - A Zigbee device is no `managed` device in `TopologyReader`: without that, each would be a gap in the protected paths and block changes.
 - The text of a configuration may never get into a log, an exception or a page. Only `ConfigLine.Shown` may be shown, never `Raw`.
+- `Features/Backups` and `ConfigBackup` are copies of configurations that Nexus keeps. `Features/MachineBackups` and `BackupServerFact` are about what Proxmox Backup Server and Veeam keep.
+- A backup server is one record. A store in it that can't be read has to be `IsUnread`, or its backups look deleted. `BackupServerFact.KeepFrom` then keeps them.
 - `FakeGate` and `FakePort` have to follow `ListHostsForPrograms` in Gate and `InventoryApi` in Port. Nothing checks that by itself.
 - `FakeHomeAssistant` follows the source of Home Assistant 2026.12. Its lists of entities and problems are not a documented API, so look there first when reading fails after an update.
 - `DeviceFact.Key` has to mean the same device forever. Ids that are given out again, such as VM numbers, need something added.

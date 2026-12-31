@@ -1,0 +1,2 @@
+@model (BackupReader.Entry Entry, int Days)
+<span class="mono nowrap">@(Model.Entry.Item.LastAt is { } at ? Labels.Time(at) : "None complete")</span> @if (Model.Entry.IsUnread) { <span class="badge">From before</span> } else if (Model.Entry.IsOld(Model.Days)) { <span class="badge warning">Too old</span> }

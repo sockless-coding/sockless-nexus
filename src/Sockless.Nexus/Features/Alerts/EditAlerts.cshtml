@@ -53,6 +53,11 @@ else
             <input asp-for="Input.WarrantyDays" type="number" min="1" max="365">
             <field-error for="Input.WarrantyDays" />
         </div>
+        <div class="field">
+            <label asp-for="Input.BackupDays">Days after which a backup of a machine is too old</label>
+            <input asp-for="Input.BackupDays" type="number" min="1" max="365">
+            <field-error for="Input.BackupDays" />
+        </div>
         <p class="secondary small">Messages name your devices, with their addresses. What is turned off here is still shown on the overview. When Sockless Nexus itself is down, nobody tells you. Use an outside check for that.</p>
     </section>
     <section class="card">

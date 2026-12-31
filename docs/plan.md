@@ -262,6 +262,8 @@ Checked on 2026-12-27 as far as noted. Check endpoint, command and field names a
 | **Zigbee2MQTT** | The WebSocket of its frontend, with its token | Zigbee devices with model, role, battery, signal, whether they are online, waiting updates; channel and version | Never | Often no encryption. The token can do everything, and what devices measure comes along |
 | **SLZB coordinator** | Its pages for Home Assistant, `/ha_info` and `/ha_sensors` | Radios with their use, firmware and temperature; MAC, software | Never | Usually no encryption, and one account. Knows no Zigbee or Thread devices |
 | **Proxmox VE** | REST API with an API token | Nodes, VMs, containers, their MACs and bridges; IPs through the guest agent | Start, stop, name, tags | IPs need the guest agent in the VM and more than `PVEAuditor` (`VM.GuestAgent.Audit` on PVE 9) |
+| **Proxmox Backup Server** | REST API with an API token | Datastores, jobs, and per machine the newest backup, how many there are and whether they were verified | Never | Leaves out what the token may not see. Knows machines by their number in Proxmox VE only |
+| **Veeam Backup & Replication** | REST API of the backup server, port 9419, with a user | Repositories, jobs, and per object the newest restore point | Never | Knows objects by name only. Its version is only for administrators. The licence decides whether the API may be used |
 | **UniFi switches** | SNMPv3, as a part of the UniFi source | LLDP neighbours, forwarding table, VLANs of ports | Never | Optional. Small models have fewer tables, or no SNMP at all |
 | **Agent** | HTTPS to Nexus | Hardware, serial numbers, disks, OS, interfaces; a UPS through NUT or Eaton UPS Companion; scan of its own network | Never. It takes no commands | See the agent phase |
 | **Sockless Gate** | Its API, `/api/v1/hosts`, with a token | Sites, who gets in, and the backend of each | No | No devices. Only what Gate publishes, not what the router forwards |
@@ -936,6 +938,32 @@ Something installable is useful much earlier: the release workflow can be moved 
 - Once in each power cut. An order that never arrived is given again, three times at most. Somebody who turns a machine on again keeps it on, until the power was back in between.
 - **It is no replacement for NUT or the Eaton software on the machine itself.** It needs Nexus and the network to have power, and it never shuts down the machine of Nexus.
 - Nobody hears about a power cut when Nexus or the network goes off with it. The switch and the server of Nexus belong behind a UPS too.
+
+### Phase 25: Backups of machines
+
+- [x] Proxmox Backup Server: datastores, jobs, and the backups of each machine
+- [x] Veeam Backup & Replication 12 and 13: repositories, jobs, and the backups of each object
+- [x] A page with what is backed up, what isn't, the jobs or the stores, one at a time
+- [x] The backups of a machine on its own page
+- [x] Alerts: a job that fails, a damaged backup, a store that can't be used or is nearly full, and a newest backup that is too old
+- [ ] Both tried on real ones
+- [ ] A person says which device a backup is of, for Veeam and for the files of a host
+
+**Done when:** a virtual machine without a recent backup gives an alert.
+
+**Status: built.** Both were only read from fakes, written from the API description of Proxmox Backup Server and the specification of Veeam's REST API. Notes:
+
+- This is something else than phase 17, where Nexus itself keeps the configuration of a firewall or switch. Here it only looks at what others keep.
+- Both are read with rights that can't change anything. Nexus never starts, deletes or puts back a backup.
+- **A backup belongs to a machine by its number in Proxmox VE**, together with whether it is a virtual machine or a container. When two clusters use the same number, nobody can tell, and it is left open. A name or note never decides it.
+- So backups by Veeam, and files of a host, are not linked to a device. The list of machines without a backup says that it doesn't look at those.
+- Proxmox VE plans its own backups, and Proxmox Backup Server doesn't hear of one that never came. That is why the age counts. The limit is 8 days at first, for who makes one every week.
+- The age is counted until the server was last read. When the server is out of reach, there is an alert for that, and not one for every machine.
+- When Nexus doesn't know the machine, the alert for an old backup ends after 14 days. Otherwise what was thrown away would give one forever.
+- A backup that is being made has no size yet, and doesn't count as the newest.
+- A datastore that is not mounted or in maintenance gives no alert, and what was known of its backups stays.
+- Veeam is asked with the oldest revision of version 13 first, and with those of version 12 when it refuses that. What an old server answers to a revision it doesn't know is not in the documentation, so that is a guess.
+- When one of Veeam's lists can't be read, the whole run fails and what was known stays.
 
 ## Design guideline work
 

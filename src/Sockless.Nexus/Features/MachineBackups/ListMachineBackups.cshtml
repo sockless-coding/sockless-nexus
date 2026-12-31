@@ -1,0 +1,118 @@
+@page "/backups"
+@model ListMachineBackupsModel
+@using Sockless.Nexus.Features.MachineBackups
+@{ ViewData["Title"] = "Backups"; ViewData["Section"] = "Backups"; var result = Model.Result; }
+<div class="page-header"><div><h1>Backups</h1><p>What Proxmox Backup Server and Veeam have, and whether it is recent.</p></div></div>
+@if (result.Servers.Count == 0)
+{
+    <section class="card empty"><svg class="icon" aria-hidden="true"><use href="/icons.svg#circle-stack"/></svg><p>No backup server yet</p><p>@if (User.Can(Capabilities.ManageSources)) { <text>Add one under <a href="/sources">Sources</a>.</text> } else { <text>An Admin can add one as a source.</text> }</p></section>
+    return;
+}
+@if (Model.Late.Count > 0)
+{
+    <p class="callout warning">Not up to date: @string.Join(", ", Model.Late.Select(s => s.Name + (s.Enabled ? " can't be read" : " is turned off"))). What is shown of it is from the last time that it was read.</p>
+}
+<nav class="actions views no-print" aria-label="View">
+    @foreach (var (view, address, words) in new[] { (BackupView.Machines, "/backups", $"Backed up: {Model.Entries.Count}"), (BackupView.Without, "/backups?view=without", $"Without a backup: {result.Without.Count}"), (BackupView.Jobs, "/backups?view=jobs", $"Jobs: {Model.Jobs.Count}"), (BackupView.Stores, "/backups?view=stores", $"Stores: {Model.Stores.Count}") })
+    {
+        <a class="btn" href="@address" aria-current="@(view == Model.View ? "true" : null)">@words</a>
+    }
+</nav>
+@if (Model.View == BackupView.Without)
+{
+    @if (result.Without.Count == 0) { <section class="card empty"><svg class="icon" aria-hidden="true"><use href="/icons.svg#circle-stack"/></svg><p>No machines without a backup</p><p>Nexus knows the machines of the Proxmox VE sources that you added.</p></section> }
+    else
+    {
+        <div class="table-card">
+            <table>
+                <thead><tr><th>Machine</th><th>What it is</th><th>State</th></tr></thead>
+                <tbody>
+                @foreach (var device in result.Without)
+                {
+                    <tr><td><a href="/devices/@device.Id">@device.Name</a></td><td>@device.KindName</td><td>@if (device.IsRunning is { } running) { <span class="badge @(running ? "success" : "")">@(running ? "Running" : "Shut down")</span> }</td></tr>
+                }
+                </tbody>
+            </table>
+        </div>
+    }
+    <p class="secondary">Machines in Proxmox VE of which Proxmox Backup Server has nothing. A backup made in another way, such as by Veeam, is not taken into account.@(result.Unclear > 0 ? $" {result.Unclear} machines are left out, because their number occurs in more than one Proxmox VE." : "")</p>
+    return;
+}
+@if (Model.View == BackupView.Jobs)
+{
+    @if (Model.Jobs.Count == 0) { <section class="card empty"><svg class="icon" aria-hidden="true"><use href="/icons.svg#circle-stack"/></svg><p>No jobs yet</p><p>Plan them on the backup server.</p></section> }
+    else
+    {
+        <div class="table-card">
+            <table>
+                <thead><tr><th>Job</th><th>What it does</th><th>Last result</th><th>Last run</th><th>Next run</th><th>Store</th><th>Server</th></tr></thead>
+                <tbody>
+                @foreach (var (server, job) in Model.Jobs)
+                {
+                    <tr>
+                        <td>@job.Name</td>
+                        <td>@job.What</td>
+                        <td><partial name="/Features/Devices/_Health.cshtml" model="job.Result" /> @if (job.IsRunning) { <span class="badge info">Running</span> } @if (job.IsDisabled) { <span class="badge">Turned off</span> }</td>
+                        <td class="mono nowrap">@(job.LastRunAt is { } last ? Labels.Time(last) : "–")</td>
+                        <td class="mono nowrap">@(job.NextRunAt is { } next ? Labels.Time(next) : "–")</td>
+                        <td>@job.Store</td>
+                        <td>@server.Source.Name</td>
+                    </tr>
+                }
+                </tbody>
+            </table>
+        </div>
+    }
+    <p class="secondary">Backups that Proxmox VE makes are planned there, so their jobs are not in this list. Whether they work shows from how recent the backups are.</p>
+    return;
+}
+@if (Model.View == BackupView.Stores)
+{
+    @if (Model.Stores.Count == 0) { <section class="card empty"><svg class="icon" aria-hidden="true"><use href="/icons.svg#circle-stack"/></svg><p>No stores yet</p><p>Add one on the backup server.</p></section> }
+    else
+    {
+        <div class="table-card">
+            <table>
+                <thead><tr><th>Store</th><th>State</th><th>Size</th><th>Free</th><th>Used</th><th>Server</th></tr></thead>
+                <tbody>
+                @foreach (var (server, store) in Model.Stores)
+                {
+                    var space = store.Space;
+                    <tr>
+                        <td>@space.Name<div class="secondary">@space.Detail</div></td>
+                        <td><partial name="/Features/Devices/_Health.cshtml" model="space.State" /></td>
+                        <td class="nowrap">@(space.SizeBytes is { } size ? Labels.Size(size, isDisk: true) : "–")</td>
+                        <td class="nowrap">@(space.FreeBytes is { } free ? Labels.Size(free, isDisk: true) : "–")</td>
+                        <td class="nowrap">@(space.UsedPercent is { } used ? $"{used}%" : "–") @if (space.UsedPercent >= StorageFact.NearlyFull) { <span class="badge warning">Nearly full</span> }</td>
+                        <td>@if (server.Device is { } device) { <a href="/devices/@device.Id">@server.Source.Name</a> } else { @server.Source.Name }</td>
+                    </tr>
+                }
+                </tbody>
+            </table>
+        </div>
+    }
+    return;
+}
+@if (Model.Entries.Count == 0) { <section class="card empty"><svg class="icon" aria-hidden="true"><use href="/icons.svg#circle-stack"/></svg><p>No backups yet</p><p>They appear here after the first one was made and the server was read.</p></section> }
+else
+{
+    <div class="table-card">
+        <table>
+            <thead><tr><th>Machine</th><th>In the backup as</th><th>Newest</th><th>How many</th><th>Checked</th><th>Where</th></tr></thead>
+            <tbody>
+            @foreach (var entry in Model.Entries)
+            {
+                <tr>
+                    <td>@if (entry.Machine is { } machine) { <a href="/devices/@machine.Id">@machine.Name</a> } else { <span class="secondary">Not known</span> }</td>
+                    <td>@entry.Item.Name<div class="secondary small">@entry.Item.What</div></td>
+                    <td><partial name="/Features/MachineBackups/_Newest.cshtml" model="(entry, result.Days)" /></td>
+                    <td class="mono">@entry.Item.Count</td>
+                    <td><partial name="/Features/Devices/_Health.cshtml" model="entry.Item.State" /></td>
+                    <td>@entry.Server.Source.Name<div class="secondary small">@entry.Item.Place</div></td>
+                </tr>
+            }
+            </tbody>
+        </table>
+    </div>
+    <p class="secondary">A machine is recognised by its number in Proxmox VE. For files of a host and for Veeam there is only a name, and that is not enough to be certain. "Too old" means more than @result.Days days.</p>
+}

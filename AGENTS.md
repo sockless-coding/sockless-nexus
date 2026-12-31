@@ -1,6 +1,6 @@
 # Agent instructions
 
-Sockless Nexus is a self-hosted inventory of every device in a home lab, written in C# 15 on .NET 11 and ASP.NET Core. It collects from pfSense (over SSH), UniFi, Juniper, Proxmox and its own agents, can change settings on those devices, and adds racks and floor maps. Licence: MIT.
+Sockless Nexus is a self-hosted inventory of every device in a home lab, written in C# 15 on .NET 11 and ASP.NET Core. It collects from pfSense (over SSH), UniFi, Juniper, Proxmox, backup servers and its own agents, can change settings on those devices, and adds racks and floor maps. Licence: MIT.
 
 ## Every session
 

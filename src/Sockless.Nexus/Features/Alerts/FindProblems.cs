@@ -15,7 +15,7 @@ public sealed record Problem(AlertKind Kind, object Subject, Guid SubjectId, str
 }
 
 /// <summary>Looks at everything that can give an alert. It only reads what is stored, and contacts nothing.</summary>
-public sealed class FindProblems(NexusDbContext db)
+public sealed class FindProblems(NexusDbContext db, BackupReader backups)
 {
     /// <summary>One failure is often only a restart.</summary>
     public const int MinFailures = 2;
@@ -32,6 +32,9 @@ public sealed class FindProblems(NexusDbContext db)
     /// <summary>Some lose the connection for a minute now and then. A short peak in the load is nothing either.</summary>
     public static readonly TimeSpan UpsConnectionPatience = TimeSpan.FromMinutes(10), OverloadPatience = TimeSpan.FromMinutes(2);
 
+    /// <summary>For how many days a backup that got too old is worth a message, when Nexus doesn't know the machine.</summary>
+    private const int UnknownShown = 14;
+
     private static readonly TimeSpan ChangeShown = TimeSpan.FromDays(7), Fresh = TimeSpan.FromMinutes(30), GoingOff = TimeSpan.FromMinutes(3);
 
     public async Task<List<Problem>> LookAsync(DateTimeOffset now, CancellationToken ct)
@@ -42,7 +45,7 @@ public sealed class FindProblems(NexusDbContext db)
         [
             .. await NewDevicesAsync(now, ct), .. await MissingDevicesAsync(ct), .. await SourcesAsync(sources, ct), .. Backups(sources), .. await AgentsAsync(now, ct),
             .. await ConflictsAsync(sources, now, ct), .. await ChangesAsync(now, ct), .. await WarrantiesAsync(now, ct), .. await SoftwareAsync(now, ct), .. await VulnerabilitiesAsync(ct), .. await EndOfSupportAsync(now, ct), .. await StorageAsync(ct),
-            .. await HomeAssistantAsync(ct), .. await ZigbeeAsync(ct), .. await UpsAsync(ct),
+            .. await HomeAssistantAsync(ct), .. await ZigbeeAsync(ct), .. await UpsAsync(ct), .. (await BackupServersAsync(ct)).Select(p => p.Problem).OfType<Problem>(),
         ];
     }
 
@@ -73,8 +76,60 @@ public sealed class FindProblems(NexusDbContext db)
         AlertKind.ZigbeeBattery => (await ZigbeeDevicesAsync(ct)).Exists(x => alert.Key == Alert.KeyFor(alert.Kind, x.Record) && x.Facts is { IsDisabled: false } facts && (facts.Battery is not null || facts.IsBatteryLow is not null)),
         // Only when the agent still sees it. One that was unplugged isn't solved.
         AlertKind.Ups => (await UpsesAsync(ct)).Exists(x => alert.Key.StartsWith(Alert.KeyFor(alert.Kind, $"{x.Record}/"), StringComparison.Ordinal)),
+        // Only when that very part is fine again. A job, store or backup that was deleted isn't solved.
+        AlertKind.BackupServer or AlertKind.OldBackup => (await BackupServersAsync(ct)).Exists(p => p.Key == alert.Key && p.IsGood),
         _ => false,
     };
+
+    /// <summary>Everything about backups that can go wrong.</summary>
+    private async Task<List<(string Key, bool IsGood, Problem? Problem)>> BackupServersAsync(CancellationToken ct)
+    {
+        var read = await backups.ReadAsync(ct);
+        var known = await db.Alerts.Where(a => a.Kind == AlertKind.BackupServer).Select(a => a.Key).ToListAsync(ct);
+        List<(string, bool, Problem?)> found = [];
+        foreach (var server in read.Servers.Where(s => s is { Source.Enabled: true, Device: not null }))
+        {
+            var name = Name(server.Source.Name);
+            foreach (var job in server.Facts.Jobs.Where(j => !j.IsDisabled))
+                Add(AlertKind.BackupServer, $"{server.Record.Id}/job/{job.Key}", server.Device!, job.Result?.Health == Health.Good, job.Result?.IsProblem == true, $"The job {Name(job.Name)} on {name} {(job.Result?.Health == Health.Failed ? "failed" : "gave a warning")}",
+                    $"{Name(job.What)}. It says: {Name(job.Result?.Text ?? "")}.{(job.LastRunAt is { } at ? $" It ran {Labels.Time(at)} UTC." : "")}", job.Result?.Health == Health.Failed ? 1 : 0);
+            foreach (var store in server.Facts.Stores)
+            {
+                var (subject, space) = ($"{server.Record.Id}/store/{store.Key}", store.Space);
+                Add(AlertKind.BackupServer, subject, server.Device!, space.State?.Health == Health.Good, space.State?.IsProblem == true, $"The store {Name(space.Name)} on {name} can't be used", $"It says: {Name(space.State?.Text ?? "")}. No backups can be made there, or put back.", 1);
+                if (space.UsedPercent is not { } used)
+                    continue;
+                // Once there is an alert, it takes a bit more space to end it. Otherwise it would come and go around the limit.
+                var isFull = used >= (known.Contains(Alert.KeyFor(AlertKind.BackupServer, subject + "/full")) ? StorageFact.NearlyFull - 2 : StorageFact.NearlyFull);
+                Add(AlertKind.BackupServer, subject + "/full", server.Device!, !isFull, isFull, $"The store {Name(space.Name)} on {name} is nearly full", $"{used}% is used, and {Labels.Size(space.FreeBytes!.Value, isDisk: true)} is free. When it is full, no backups can be made.");
+            }
+        }
+
+        var entries = read.Entries.Where(e => e is { IsUnread: false, Server: { Source.Enabled: true, Device: not null } }).ToList();
+        foreach (var entry in entries)
+            Add(AlertKind.BackupServer, $"{entry.Server.Record.Id}/item/{entry.Item.Key}", entry.Server.Device!, entry.Item.State?.IsProblem != true, entry.Item.State?.IsProblem == true, $"A backup of {Name(entry.Machine?.Name ?? entry.Item.Name)} on {Name(entry.Server.Source.Name)} is not good",
+                $"{Name(entry.Item.State?.Text ?? "")}.", entry.Item.State?.Health == Health.Failed ? 1 : 0);
+
+        // A machine can have backups in several places, and one of them may no longer be in use. So the newest of all counts.
+        foreach (var machine in entries.Where(e => e.Machine?.Status == DeviceStatus.Active).GroupBy(e => e.Machine!.Id))
+        {
+            var newest = machine.OrderBy(e => e.IsOld(read.Days)).ThenByDescending(e => e.Item.LastAt).First();
+            AddOld(newest, $"{machine.Key}", newest.Machine!, newest.IsOld(read.Days));
+        }
+        // Of the others nobody knows whether they still exist. One that was thrown away would give an alert forever, so that ends by itself.
+        foreach (var entry in entries.Where(e => e.Machine is null))
+            AddOld(entry, $"{entry.Server.Record.Id}/{entry.Item.Key}", entry.Server.Device!, entry.IsOld(read.Days) && !entry.IsOld(read.Days + UnknownShown));
+        return found;
+
+        void AddOld(BackupReader.Entry entry, string subject, Device about, bool isProblem) =>
+            Add(AlertKind.OldBackup, subject, about, !entry.IsOld(read.Days), isProblem, $"There is no recent backup of {Name(entry.Machine?.Name ?? entry.Item.Name)}", $"{(entry.Item.LastAt is { } at ? $"The newest one on {Name(entry.Server.Source.Name)} is from {Labels.Time(at)} UTC." : $"{Name(entry.Server.Source.Name)} has none that is complete.")}");
+
+        void Add(AlertKind kind, string subject, Device about, bool isGood, bool isProblem, string title, string message, int stage = 0)
+        {
+            var problem = new Problem(kind, subject, about.Id, title, message, Stage: stage);
+            found.Add((problem.Key, isGood, isProblem ? problem : null));
+        }
+    }
 
     private async Task<List<(Guid Record, Device Device, UpsFact Facts)>> UpsesAsync(CancellationToken ct) =>
         [.. (await db.Records.AsNoTracking().Where(r => r.MissingSince == null && db.Sources.Any(s => s.Id == r.SourceId && s.Enabled && s.Kind == SourceKind.Agent))

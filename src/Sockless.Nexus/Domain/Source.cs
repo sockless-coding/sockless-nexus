@@ -1,6 +1,6 @@
 namespace Sockless.Nexus.Domain;
 
-public enum SourceKind { Proxmox, PfSense, UniFi, Juniper, Agent, Snmp, TpLink, Gate, Port, Qnap, HomeAssistant, Zigbee2Mqtt, Slzb, Redfish, IntelAmt }
+public enum SourceKind { Proxmox, PfSense, UniFi, Juniper, Agent, Snmp, TpLink, Gate, Port, Qnap, HomeAssistant, Zigbee2Mqtt, Slzb, Redfish, IntelAmt, ProxmoxBackup, Veeam }
 
 /// <summary>A system that Nexus reads, or an agent that reports by itself.</summary>
 public sealed class Source

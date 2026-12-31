@@ -186,6 +186,33 @@
         <partial name="/Features/Zigbee/_Radios.cshtml" model="Model.Radios" />
     </section>
 }
+@if (Model.Backups is { } backups)
+{
+    <section class="card">
+        <div class="card-header"><h2>Backups</h2><a href="/backups">All backups</a></div>
+        @if (backups.IsWithout) { <p class="callout warning">Proxmox Backup Server has no backup of it.</p> }
+        else
+        {
+            <table>
+                <thead><tr><th>Where</th><th>Newest</th><th>How many</th><th>Checked</th></tr></thead>
+                <tbody>@foreach (var entry in backups.Entries) { <tr><td>@entry.Server.Source.Name<div class="secondary small">@entry.Item.Place</div></td><td><partial name="/Features/MachineBackups/_Newest.cshtml" model="(entry, backups.Days)" /></td><td class="mono">@entry.Item.Count</td><td><partial name="/Features/Devices/_Health.cshtml" model="entry.Item.State" /></td></tr> }</tbody>
+            </table>
+            <p class="secondary">Recognised by its number in Proxmox VE.</p>
+        }
+    </section>
+}
+@if (Model.BackupServer is { } server)
+{
+    var failing = server.Jobs.Count(j => !j.IsDisabled && j.Result?.IsProblem == true);
+    <section class="card">
+        <h2>@server.Product</h2>
+        <dl>
+            <dt>Backed up</dt><dd><a href="/backups">@server.Items.Count</a></dd>
+            <dt>Jobs</dt><dd><a href="/backups?view=jobs">@server.Jobs.Count</a> @if (failing > 0) { <span class="badge danger">@failing with a problem</span> }</dd>
+            <dt>Stores</dt><dd><a href="/backups?view=stores">@server.Stores.Count</a> @if (server.Stores.Exists(s => s.Space.State?.IsProblem == true || s.Space.UsedPercent >= StorageFact.NearlyFull)) { <span class="badge warning">Needs attention</span> }</dd>
+        </dl>
+    </section>
+}
 @if (Model.HomeAssistant is { } home)
 {
     <section class="card">
