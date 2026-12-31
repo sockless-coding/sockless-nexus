@@ -84,12 +84,14 @@ public sealed class FindProblems(NexusDbContext db)
     private async Task<List<Problem>> UpsAsync(CancellationToken ct)
     {
         List<Problem> found = [];
+        var started = await db.BatteryRules.Where(r => r.ConfirmedAt != null && r.StartedAt != null).Select(r => r.DeviceId).ToListAsync(ct);
         foreach (var (record, device, ups) in await UpsesAsync(ct))
         {
+            var isShuttingDown = started.Contains(device.Id);
             var name = Name(device.Name);
             if (ups.IsOnBattery)
-                found.Add(Of("power", ups.IsBatteryLow ? $"The battery of {name} is nearly empty" : $"{name} runs on its battery",
-                    $"It gets no power from the mains.{(ups.Charge is { } charge ? $" The battery is at {charge}%." : "")}{(ups.RuntimeSeconds is { } left ? $" By its own estimate it lasts {Labels.Lasts(left)}." : "")}", stage: ups.IsBatteryLow ? 1 : 0));
+                found.Add(Of("power", isShuttingDown ? $"The battery of {name} runs low, so machines shut down" : ups.IsBatteryLow ? $"The battery of {name} is nearly empty" : $"{name} runs on its battery",
+                    $"It gets no power from the mains.{(ups.Charge is { } charge ? $" The battery is at {charge}%." : "")}{(ups.RuntimeSeconds is { } left ? $" By its own estimate it lasts {Labels.Lasts(left)}." : "")}", stage: isShuttingDown ? 2 : ups.IsBatteryLow ? 1 : 0));
             if (ups.NeedsBattery)
                 found.Add(Of("battery", $"{name} needs a new battery", "It says so itself. Until then it may go off at once when the power fails.", SensorPatience));
             if (ups.IsOverloaded)
@@ -292,8 +294,8 @@ public sealed class FindProblems(NexusDbContext db)
     {
         var since = now - ChangeShown;
         var jobs = await db.SoftwareJobs.Where(j => j.EndedAt > since && j.State != JobState.Cancelled && j.SourceId != null).ToListAsync(ct);
-        return [.. jobs.GroupBy(j => j.SourceId).Select(g => g.MaxBy(j => j.EndedAt)!).Where(j => j.State == JobState.Unknown || (j.RuleId is not null && j.State is JobState.Failed or JobState.Partial))
-            .Select(j => new Problem(AlertKind.Software, j.Id, j.Id, $"Updating {Name(j.Machine)} went wrong", $"{j.Summary}. {j.Message}"))];
+        return [.. jobs.GroupBy(j => j.SourceId).Select(g => g.MaxBy(j => j.EndedAt)!).Where(j => j.State == JobState.Unknown || ((j.RuleId ?? j.BatteryRuleId) is not null && j.State is JobState.Failed or JobState.Partial))
+            .Select(j => new Problem(AlertKind.Software, j.Id, j.Id, $"{(SoftwareJob.IsPowerOff(j.Action) ? "Shutting down" : "Updating")} {Name(j.Machine)} went wrong", $"{j.Summary}. {j.Message}"))];
     }
 
     private async Task<List<Problem>> VulnerabilitiesAsync(CancellationToken ct)

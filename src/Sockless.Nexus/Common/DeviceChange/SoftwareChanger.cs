@@ -41,6 +41,13 @@ public sealed partial class SoftwareChanger(NexusDbContext db, TopologyReader to
     /// <summary>It asks every minute or two.</summary>
     public static readonly TimeSpan Reachable = TimeSpan.FromMinutes(10);
 
+    /// <summary>
+    /// For a UPS that runs on its battery. What it said longer ago doesn't count, a machine gets some time to go off before the one that
+    /// it depends on follows, and nobody waits for the others forever.
+    /// </summary>
+    private static readonly TimeSpan BatteryFresh = TimeSpan.FromMinutes(5), GoingOff = TimeSpan.FromMinutes(1), WaitForOthers = TimeSpan.FromMinutes(5);
+    private const int BatteryTries = 3;
+
     private static readonly TimeSpan MaxClockError = TimeSpan.FromMinutes(10), LookingAt = TimeSpan.FromMinutes(10), Kept = TimeSpan.FromDays(365);
 
     /// <summary>Has the machine work out a preview. Nothing is changed.</summary>
@@ -210,17 +217,17 @@ public sealed partial class SoftwareChanger(NexusDbContext db, TopologyReader to
     {
         if (device is null)
             return;
-        var inside = chosen.Where(d => d.Id != device.Id && IsInside(d)).Select(d => d.Name).Order(StringComparer.CurrentCultureIgnoreCase).ToList();
+        var inside = chosen.Where(d => d.Id != device.Id && IsInside(d, device, all)).Select(d => d.Name).Order(StringComparer.CurrentCultureIgnoreCase).ToList();
         if (inside.Count > 0)
             throw new ChangeRefusedException($"{string.Join(", ", inside)} {(inside.Count == 1 ? "runs" : "run")} in {device.Name} and {(inside.Count == 1 ? "was" : "were")} chosen too. {(action == WorkAction.ShutDown ? "Shut down" : "Restart")} {device.Name} by itself, when the others are done.");
+    }
 
-        bool IsInside(Device at)
-        {
-            for (var i = 0; i < 10 && at.HostId is { } host && all.Devices.GetValueOrDefault(host) is { } next; i++)
-                if ((at = next).Id == device.Id)
-                    return true;
-            return false;
-        }
+    private static bool IsInside(Device at, Device host, TopologyReader.Result all)
+    {
+        for (var i = 0; i < 10 && at.HostId is { } id && all.Devices.GetValueOrDefault(id) is { } next; i++)
+            if ((at = next).Id == host.Id)
+                return true;
+        return false;
     }
 
     private async Task CheckTargetsAsync(Guid sourceId, WorkAction action, IReadOnlyCollection<WorkTarget> targets, CancellationToken ct)
@@ -328,6 +335,10 @@ public sealed partial class SoftwareChanger(NexusDbContext db, TopologyReader to
             return new(null, null);
         if (await db.Sources.AsNoTracking().FirstOrDefaultAsync(s => s.Id == agent.SourceId, ct) is not { Enabled: true, ChangesEnabled: true } source)
             return new(null, null);
+        // Before anything else: an update must not start on a machine that is about to lose its power.
+        var (off, waits) = await ByBatteryAsync(source, agent, open, now, ct);
+        if (off is not null || waits)
+            return new(off is null ? null : Order(off, WorkStep.Apply), waits ? 10 : null);
         if (open.Find(j => j.State == JobState.Confirmed) is { } confirmed)
         {
             (confirmed.State, confirmed.StartedAt) = (JobState.Running, now);
@@ -374,7 +385,115 @@ public sealed partial class SoftwareChanger(NexusDbContext db, TopologyReader to
         Targets = job.Targets, SecurityOnly = job.SecurityOnly, MayRestart = job.MayRestart, Expected = step == WorkStep.Apply && job.RuleId is null ? job.Changes : null, Until = job.Until, Wake = job.Wake,
     };
 
-    /// <summary>The one change without a person at that moment. One confirmed the rule before, and it only brings updates.</summary>
+    /// <summary>
+    /// Shuts a machine down because the battery of its UPS runs low. Nobody confirms that at the moment itself: an Admin did when they
+    /// turned the rule on. Everything else that can stop a shutdown still does. Expects <see cref="NexusLock.Changes"/>.
+    /// </summary>
+    /// <returns>Waits: others have to go first.</returns>
+    private async Task<(SoftwareJob? Started, bool Waits)> ByBatteryAsync(Source source, Agent agent, List<SoftwareJob> open, DateTimeOffset now, CancellationToken ct)
+    {
+        var since = now - BatteryFresh;
+        foreach (var rule in await db.BatteryRules.Where(r => r.ConfirmedAt != null && r.Machines.Contains(source.Id) && db.Sources.Any(s => s.Id == r.SourceId && s.Enabled)).OrderBy(r => r.Id).ToListAsync(ct))
+        {
+            var said = (await db.Records.AsNoTracking().Where(r => r.SourceId == rule.SourceId && r.DeviceId == rule.DeviceId && r.MissingSince == null && r.LastSeenAt > since).ToListAsync(ct)).Find(r => r.Facts.Ups is not null)?.Facts.Ups;
+            if (said is null or { IsLost: true })
+                continue; // nobody knows how it is now
+            if (!said.IsOnBattery)
+            {
+                if (said.Power is PowerFrom.Mains or PowerFrom.Bypass)
+                    rule.StartedAt = null;
+                continue;
+            }
+            // Once it started it goes on: with less to feed, the battery seems to last longer again.
+            if (rule.StartedAt is null && !rule.IsReached(said))
+                continue;
+            rule.StartedAt ??= now.AddTicks(-(now.Ticks % TimeSpan.TicksPerMicrosecond)); // as precise as the database keeps it
+            var jobs = await db.SoftwareJobs.AsNoTracking().Where(j => j.BatteryRuleId == rule.Id && j.WindowStart == rule.StartedAt).ToListAsync(ct);
+            // Once in each power cut. Somebody who turns it on again wants it on. Failed means that it certainly did nothing.
+            var own = jobs.Where(j => j.SourceId == source.Id).ToList();
+            if (!agent.KnowsPower || own.Count >= BatteryTries || own.Exists(j => j.State != JobState.Failed))
+                continue;
+
+            var ways = await WaysAsync(ct);
+            var ups = ways.All.Devices.GetValueOrDefault(rule.DeviceId)?.Name ?? "UPS";
+            var by = $"{rule.ConfirmedBy}, with the rule for the battery of {ups}";
+            Device? device;
+            List<string> notes;
+            try
+            {
+                (device, notes) = About(source.Id, stops: true, ways, isShort: false);
+            }
+            catch (ChangeRefusedException e)
+            {
+                device = DeviceOf(source.Id, ways.All);
+                var refused = new SoftwareJob { SourceId = source.Id, DeviceId = device?.Id, Machine = device?.Name ?? source.Name, By = by, Action = WorkAction.ShutDown, BatteryRuleId = rule.Id, WindowStart = rule.StartedAt };
+                db.SoftwareJobs.Add(refused);
+                Finish(refused, JobState.Cancelled, $"It stays on. {e.Message}");
+                continue;
+            }
+            if (!said.IsBatteryLow && now - rule.StartedAt < WaitForOthers && await HasToWaitAsync(rule, source.Id, device!, jobs, ways.All, now, ct))
+            {
+                await db.SaveChangesAsync(ct);
+                return (null, true);
+            }
+            foreach (var other in open.Where(j => j.IsOpen))
+                End(other, JobState.Cancelled, $"The battery of {ups} ran low, so the machine shuts down.");
+            var job = new SoftwareJob
+            {
+                SourceId = source.Id, DeviceId = device!.Id, Machine = device.Name, By = by, Action = WorkAction.ShutDown, BatteryRuleId = rule.Id, WindowStart = rule.StartedAt, State = JobState.Running, StartedAt = now, Notes = notes,
+            };
+            db.SoftwareJobs.Add(job);
+            await db.SaveChangesAsync(ct);
+            return (job, false);
+        }
+        await db.SaveChangesAsync(ct);
+        return (null, false);
+    }
+
+    /// <summary>
+    /// What runs in a machine goes before it. The machine that reads the UPS goes last, because without it nobody knows how the battery
+    /// is, unless it runs in one of the others.
+    /// </summary>
+    private async Task<bool> HasToWaitAsync(BatteryRule rule, Guid sourceId, Device device, List<SoftwareJob> jobs, TopologyReader.Result all, DateTimeOffset now, CancellationToken ct)
+    {
+        var since = now - Reachable;
+        var others = await db.Agents.AsNoTracking().Where(a => a.SourceId != sourceId && rule.Machines.Contains(a.SourceId) && a.KnowsPower && a.WorkAskedAt > since && db.Sources.Any(s => s.Id == a.SourceId && s.Enabled && s.ChangesEnabled)).Select(a => a.SourceId).ToListAsync(ct);
+        return others.Exists(id => DeviceOf(id, all) is { } other && (IsInside(other, device, all) || (sourceId == rule.SourceId && !IsInside(device, other, all)))
+            && !jobs.Exists(j => j.SourceId == id && (j.State == JobState.Cancelled || (j.State == JobState.Applied && now - j.EndedAt > GoingOff))));
+    }
+
+    /// <summary>A machine with an agent that could shut down with a UPS.</summary>
+    /// <param name="Why">Why it wouldn't, as things are now. Null when it would.</param>
+    /// <param name="Notes">Who is affected.</param>
+    /// <param name="IsBehind">It gets its power from the UPS, as far as the cables were entered.</param>
+    public sealed record BatteryMachine(Source Source, Device? Device, string? Why, List<string> Notes, bool IsBehind);
+
+    /// <summary>The preview for the rule of a UPS.</summary>
+    public async Task<List<BatteryMachine>> ForBatteryAsync(Device ups, CancellationToken ct)
+    {
+        var ways = await WaysAsync(ct);
+        var behind = ways.Needs.Without(ups).Off.Select(l => l.Device.Id).ToHashSet();
+        var agents = await db.Agents.AsNoTracking().Where(a => a.WorkAskedAt != null).Join(db.Sources.AsNoTracking(), a => a.SourceId, s => s.Id, (a, s) => new { Agent = a, Source = s }).ToListAsync(ct);
+        return [.. agents.Select(x =>
+        {
+            var device = DeviceOf(x.Source.Id, ways.All);
+            var isBehind = device is not null && behind.Contains(device.Id);
+            try
+            {
+                if (x.Source is not { Enabled: true, ChangesEnabled: true })
+                    throw new ChangeRefusedException("Changes are not allowed for this machine. An Admin can allow them on its page under Software.");
+                if (!x.Agent.KnowsPower)
+                    throw new ChangeRefusedException("Its agent is too old for this. Update it first.");
+                return new BatteryMachine(x.Source, device, null, About(x.Source.Id, stops: true, ways, isShort: false).Notes, isBehind);
+            }
+            catch (ChangeRefusedException e)
+            {
+                return new BatteryMachine(x.Source, device, e.Message, [], isBehind);
+            }
+        }).OrderBy(m => m.Source.Name, StringComparer.CurrentCultureIgnoreCase)];
+    }
+
+    /// <summary>The other change without a person at that moment. One confirmed the rule before, and it only brings updates.</summary>
     private async Task<SoftwareJob?> ByRuleAsync(Source source, DateTimeOffset localTime, DateTimeOffset now, CancellationToken ct)
     {
         if ((localTime - now).Duration() > MaxClockError) // it can't say what time it is

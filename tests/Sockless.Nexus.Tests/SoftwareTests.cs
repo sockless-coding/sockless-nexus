@@ -912,6 +912,199 @@ public sealed class SoftwareTests(PostgresFixture postgres) : IAsyncDisposable
         Assert.True(await IsSilentAsync(DateTimeOffset.UtcNow.AddHours(1)));
     }
 
+    /// <summary>A UPS that the agent of server-1 reads, and that feeds that machine.</summary>
+    private async Task<Device> AddUpsAsync()
+    {
+        var ups = new Device();
+        (ups.Entered.Name, ups.Entered.Kind) = ("ups-1", DeviceKind.Ups);
+        await QueryAsync(db =>
+        {
+            db.AddRange(ups, new Cable { Kind = CableKind.Power, FromId = _device.Id, ToId = ups.Id });
+            db.Records.Add(new() { SourceId = _source.Id, Key = "ups/nut:rack", DeviceId = ups.Id, Facts = new("ups/nut:rack") { Ups = new("nut:rack", PowerFrom.Mains) } });
+            return db.SaveChangesAsync(Ct);
+        });
+        return ups;
+    }
+
+    private Task<int> SayAsync(Device ups, UpsFact facts, TimeSpan ago = default) => QueryAsync(async db =>
+    {
+        var record = await db.Records.SingleAsync(r => r.DeviceId == ups.Id && r.SourceId == _source.Id, Ct);
+        (record.Facts, record.LastSeenAt) = (record.Facts with { Ups = facts }, DateTimeOffset.UtcNow - ago);
+        return await db.SaveChangesAsync(Ct);
+    });
+
+    private static UpsFact OnBattery(int minutes, int charge = 90) => new("nut:rack", PowerFrom.Battery) { Charge = charge, RuntimeSeconds = minutes * 60 };
+
+    private Task RuleAsync(Device ups, params Guid[] machines) => QueryAsync(db =>
+    {
+        db.BatteryRules.Add(new() { DeviceId = ups.Id, SourceId = _source.Id, Machines = [.. machines], Minutes = 10, Charge = 30, ConfirmedBy = "me", ConfirmedAt = DateTimeOffset.UtcNow });
+        return db.SaveChangesAsync(Ct);
+    });
+
+    private static WorkResult Off(WorkOrder order) => new(order.Id, WorkOutcome.Applied) { ShuttingDown = true, Changes = [new("shutdown", "This machine", SoftwareForm.SystemUpdate, "running", "off")] };
+
+    [Fact]
+    public async Task An_admin_confirms_what_shuts_down_with_a_ups()
+    {
+        await SetUpAsync();
+        await AddMachineAsync("server-2", allowed: false);
+        var ups = await AddUpsAsync();
+        var page = $"/ups/{ups.Id}/shutdown";
+        await _app.ReadyAsync();
+        Assert.Equal("/sign-in", (await _app.Browser().GetAsync(page, Ct)).Headers.Location?.AbsolutePath);
+        var viewer = await _app.SignedInAsync(Role.Viewer);
+        Assert.Equal("/access-denied", (await viewer.GetAsync(page, Ct)).Headers.Location?.AbsolutePath);
+        var @operator = await _app.SignedInAsync(Role.Operator);
+        Assert.Contains("Not set up", await @operator.GetStringAsync(page, Ct));
+        Assert.Equal("/access-denied", (await @operator.GetAsync($"{page}/edit", Ct)).Headers.Location?.AbsolutePath);
+
+        var admin = await AdminAsync();
+        var edit = await admin.GetStringAsync($"{page}/edit", Ct);
+        Assert.Contains($"value=\"{_source.Id}\" checked", edit); // the cables say that it is behind this UPS
+        Assert.Contains("Gets its power from here", edit);
+        Assert.Contains("Changes are not allowed for this machine", edit);
+        foreach (var (minutes, charge) in new[] { ("4", ""), ("", "99") })
+            Assert.Contains("Choose from", await (await admin.SubmitAsync($"{page}/edit", new() { ["Input.Minutes"] = minutes, ["Input.Charge"] = charge, ["Input.Machines"] = $"{_source.Id}" })).TextAsync());
+        Assert.Contains("at least one machine", await (await admin.SubmitAsync($"{page}/edit", new() { ["Input.Minutes"] = "10" })).TextAsync());
+        Assert.Contains("is gone", await (await admin.SubmitAsync($"{page}/edit", new() { ["Input.Minutes"] = "10", ["Input.Machines"] = $"{Guid.NewGuid()}" })).TextAsync());
+        Assert.Equal(page, (await admin.SubmitAsync($"{page}/edit", new() { ["Input.Minutes"] = "10", ["Input.Machines"] = $"{_source.Id}" })).Headers.Location?.ToString());
+
+        // Off until it is confirmed, by an Admin with two-factor sign-in and the password.
+        await SayAsync(ups, OnBattery(5));
+        Assert.Null((await AskAsync()).Order);
+        foreach (var handler in new[] { "TurnOn", "TurnOff", "Delete" })
+            Assert.Equal("/access-denied", (await PostAsync(@operator, handler)).Headers.Location?.AbsolutePath);
+        Assert.Contains("two-factor", await (await (await _app.SignedInAsync(Role.Admin)).SubmitAsync(page, [], "?handler=TurnOn")).TextAsync());
+        Assert.Contains("password is wrong", await (await admin.SubmitAsync(page, new() { ["password"] = "guess" }, "?handler=TurnOn")).TextAsync());
+        Assert.Null((await AskAsync()).Order);
+        Assert.Equal(page, (await admin.SubmitAsync(page, new() { ["password"] = NexusApp.Password }, "?handler=TurnOn")).Headers.Location?.ToString());
+        Assert.Contains("Confirmed by", await admin.GetStringAsync(page, Ct));
+
+        // Any change takes the confirmation back.
+        await admin.SubmitAsync($"{page}/edit", new() { ["Input.Charge"] = "50", ["Input.Machines"] = $"{_source.Id}" });
+        Assert.Null((await QueryAsync(db => db.BatteryRules.AsNoTracking().SingleAsync(Ct))).ConfirmedAt);
+        Assert.Null((await AskAsync()).Order);
+        Assert.Equal("/ups", (await admin.SubmitAsync(page, [], "?handler=Delete")).Headers.Location?.ToString());
+        Assert.Equal(0, await QueryAsync(db => db.BatteryRules.CountAsync(Ct)));
+
+        async Task<HttpResponseMessage> PostAsync(HttpClient browser, string handler)
+        {
+            var token = System.Text.RegularExpressions.Regex.Match(await browser.GetStringAsync("/account/password", Ct), "name=\"__RequestVerificationToken\" type=\"hidden\" value=\"([^\"]+)").Groups[1].Value;
+            return await browser.PostAsync($"{page}?handler={handler}", new FormUrlEncodedContent(new Dictionary<string, string> { ["__RequestVerificationToken"] = token }), Ct);
+        }
+    }
+
+    [Fact]
+    public async Task A_machine_shuts_down_once_when_the_battery_runs_low()
+    {
+        await SetUpAsync();
+        var ups = await AddUpsAsync();
+        await RuleAsync(ups, _source.Id);
+        async Task<bool> GoesOffAsync(UpsFact facts, TimeSpan ago = default)
+        {
+            await SayAsync(ups, facts, ago);
+            return (await AskAsync()).Order is not null;
+        }
+        Assert.False(await GoesOffAsync(new("nut:rack", PowerFrom.Mains) { Charge = 5, RuntimeSeconds = 60 })); // it charges again
+        Assert.False(await GoesOffAsync(OnBattery(11)));
+        Assert.False(await GoesOffAsync(OnBattery(5) with { IsTesting = true }));
+        Assert.False(await GoesOffAsync(OnBattery(5) with { IsLost = true }));
+        Assert.False(await GoesOffAsync(OnBattery(5), TimeSpan.FromMinutes(6))); // too long ago
+        await SayAsync(ups, OnBattery(5));
+        Assert.Null((await AskAsync(knowsPower: false)).Order);
+        await QueryAsync(db => db.BatteryRules.ExecuteUpdateAsync(r => r.SetProperty(x => x.StartedAt, (DateTimeOffset?)null), Ct));
+
+        // A preview that somebody looks at gives way.
+        var preview = Guid.Parse((await StartAsync(await AdminAsync(), Page, "UpdateAll")).Split('/')[^1]);
+        await SayAsync(ups, OnBattery(60, charge: 30));
+        var order = (await AskAsync()).Order!;
+        Assert.Equal((WorkStep.Apply, WorkAction.ShutDown), (order.Step, order.Action));
+        Assert.Equal(JobState.Cancelled, await QueryAsync(db => db.SoftwareJobs.Where(j => j.Id == preview).Select(j => j.State).SingleAsync(Ct)));
+
+        // An order that never arrived did nothing, so it is given again. One that arrived is not.
+        order = (await AskAsync()).Order!;
+        Assert.Equal(WorkAction.ShutDown, order.Action);
+        Assert.Null((await AskAsync(Off(order))).Order);
+        var job = await LastAsync();
+        Assert.Equal((JobState.Applied, "me, with the rule for the battery of ups-1"), (job.State, job.By));
+        Assert.Null((await AskAsync()).Order); // somebody turned it on again
+
+        await using (var scope = _app.Services.CreateAsyncScope())
+            Assert.Contains((await scope.ServiceProvider.GetRequiredService<FindProblems>().LookAsync(DateTimeOffset.UtcNow, Ct)), p => p is { Kind: AlertKind.Ups, Stage: 2 });
+
+        // With the power back, the next cut counts again.
+        Assert.False(await GoesOffAsync(new("nut:rack", PowerFrom.Mains)));
+        Assert.True(await GoesOffAsync(OnBattery(60) with { IsBatteryLow = true }));
+    }
+
+    [Fact]
+    public async Task Another_agent_can_not_say_that_a_battery_runs_low()
+    {
+        await SetUpAsync();
+        var other = await AddMachineAsync("server-2");
+        var ups = await AddUpsAsync();
+        await RuleAsync(ups, _source.Id);
+        await QueryAsync(db => { db.Records.Add(new() { SourceId = other.Id, Key = "ups/nut:rack", DeviceId = ups.Id, Facts = new("ups/nut:rack") { Ups = OnBattery(1) } }); return db.SaveChangesAsync(Ct); });
+        Assert.Null((await AskAsync()).Order);
+    }
+
+    [Fact]
+    public async Task What_nexus_needs_stays_on_when_a_battery_runs_low()
+    {
+        await SetUpAsync(runsNexus: true);
+        var ups = await AddUpsAsync();
+        await RuleAsync(ups, _source.Id);
+        await SayAsync(ups, OnBattery(5));
+        Assert.Null((await AskAsync()).Order);
+        Assert.Null((await AskAsync()).Order);
+        var job = await QueryAsync(db => db.SoftwareJobs.AsNoTracking().SingleAsync(Ct)); // said once
+        Assert.Equal(JobState.Cancelled, job.State);
+        Assert.Contains("is protected", job.Message);
+    }
+
+    [Fact]
+    public async Task Machines_go_off_in_an_order_when_a_battery_runs_low()
+    {
+        await SetUpAsync();
+        var host = await AddMachineAsync("server-2");
+        var hostDevice = await QueryAsync(db => db.Records.Where(r => r.SourceId == host.Id).Select(r => r.DeviceId!.Value).SingleAsync(Ct));
+        var guest = await AddMachineAsync("guest", inside: hostDevice);
+        var ups = await AddUpsAsync();
+        await RuleAsync(ups, _source.Id, host.Id, guest.Id);
+        await SayAsync(ups, OnBattery(5));
+        Task<int> LaterAsync() => QueryAsync(db => db.SoftwareJobs.ExecuteUpdateAsync(j => j.SetProperty(x => x.EndedAt, DateTimeOffset.UtcNow.AddMinutes(-2)), Ct));
+
+        // The one that reads the UPS waits for all, and the host for its guest.
+        Assert.Equal((null, 10), await AskedAsync(_credential));
+        Assert.Equal((null, 10), await AskedAsync(host.Credential));
+        await AskAsync(Off((await AskAsync(credential: guest.Credential)).Order!), credential: guest.Credential);
+        Assert.Equal((null, 10), await AskedAsync(host.Credential)); // it is still busy with going off
+        await LaterAsync();
+        await AskAsync(Off((await AskAsync(credential: host.Credential)).Order!), credential: host.Credential);
+        Assert.Equal((null, 10), await AskedAsync(_credential));
+        await LaterAsync();
+        Assert.Equal(WorkAction.ShutDown, (await AskAsync()).Order!.Action);
+
+        async Task<(WorkOrder?, int?)> AskedAsync(string credential) => await AskAsync(credential: credential) is var answer ? (answer.Order, answer.WaitSeconds) : default;
+    }
+
+    [Fact]
+    public async Task Nobody_waits_when_the_battery_is_nearly_empty_or_the_others_take_too_long()
+    {
+        await SetUpAsync();
+        var other = await AddMachineAsync("server-2");
+        var ups = await AddUpsAsync();
+        await RuleAsync(ups, _source.Id, other.Id);
+        await SayAsync(ups, OnBattery(5));
+        Assert.Equal(10, (await AskAsync()).WaitSeconds);
+        await QueryAsync(db => db.BatteryRules.ExecuteUpdateAsync(r => r.SetProperty(x => x.StartedAt, DateTimeOffset.UtcNow.AddMinutes(-6)), Ct));
+        Assert.NotNull((await AskAsync()).Order);
+
+        await QueryAsync(async db => { await db.SoftwareJobs.ExecuteDeleteAsync(Ct); return await db.BatteryRules.ExecuteUpdateAsync(r => r.SetProperty(x => x.StartedAt, (DateTimeOffset?)null), Ct); });
+        await SayAsync(ups, OnBattery(5) with { IsBatteryLow = true });
+        Assert.NotNull((await AskAsync()).Order);
+    }
+
     [Fact]
     public async Task A_device_is_woken_by_a_machine_in_its_network()
     {

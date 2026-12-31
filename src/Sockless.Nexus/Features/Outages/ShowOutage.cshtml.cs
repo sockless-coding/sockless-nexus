@@ -27,6 +27,9 @@ public sealed class ShowOutageModel(OutageReader reader) : PageModel
     public bool KnowsPower { get; private set; }
     public bool TakesNexus { get; private set; }
 
+    /// <summary>How many seconds each UPS lasts, by its own estimate.</summary>
+    private Dictionary<Guid, int> _runtimes = [];
+
     public async Task<IActionResult> OnGetAsync(CancellationToken ct)
     {
         var read = await reader.ReadAsync(ct);
@@ -37,6 +40,7 @@ public sealed class ShowOutageModel(OutageReader reader) : PageModel
         Outage = read.Without(device);
         Sites = [.. read.SitesOf(Outage)];
         TakesNexus = read.TakesNexus(Outage);
+        _runtimes = read.Network.Records.Where(r => r is { MissingSince: null, DeviceId: not null, Facts.Ups.RuntimeSeconds: not null }).GroupBy(r => r.DeviceId!.Value).ToDictionary(g => g.Key, g => g.MaxBy(r => r.LastSeenAt)!.Facts.Ups!.RuntimeSeconds!.Value);
 
         var off = Outage.Off.Select(l => l.Device.Id).Append(Id).ToHashSet();
         Containers = [.. from host in read.Published.Hosts
@@ -54,6 +58,15 @@ public sealed class ShowOutageModel(OutageReader reader) : PageModel
 
     /// <summary>Something that a person shuts down, and that doesn't like to lose its power.</summary>
     private static bool IsShutDown(DeviceKind kind) => kind is DeviceKind.VirtualMachine or DeviceKind.Container or DeviceKind.Server or DeviceKind.Computer or DeviceKind.Storage or DeviceKind.Router;
+
+    /// <summary>With how long that takes, when every UPS behind it says so. The one that lasts longest decides.</summary>
+    public string AfterBattery(Loss loss)
+    {
+        if (!loss.AfterBattery)
+            return "";
+        var left = loss.Batteries.Select(id => _runtimes.TryGetValue(id, out var seconds) ? seconds : (int?)null).ToList();
+        return $", when the battery of the UPS is empty{(left.Contains(null) ? "" : $", which takes about {Labels.Lasts(left.Max()!.Value)} at its present load")}";
+    }
 
     public static string Why(Loss loss) => loss.Kind switch
     {

@@ -1,21 +1,13 @@
-@model (UpsFact Facts, DateTimeOffset At)
+@model Sockless.Nexus.Features.Devices.GetDeviceModel.UpsCard
 @using System.Globalization
 @{
     var ups = Model.Facts;
-    var (tone, power) = ups.Power switch
-    {
-        PowerFrom.Battery when ups.IsTesting => ("info", "Tries its battery"),
-        PowerFrom.Battery => ("danger", "On battery"),
-        PowerFrom.Mains => ("success", "On mains"),
-        PowerFrom.Bypass => ("warning", "On bypass, without protection"),
-        PowerFrom.Off => ("warning", "Gives no power"),
-        _ => ("", "Not known"),
-    };
+    var (tone, power) = Labels.Power(ups);
     string Volts(decimal volts) => volts.ToString("0.#", CultureInfo.InvariantCulture) + " V";
     string?[] rated = [ups.RatedVoltAmperes is { } va ? $"{va} VA" : null, ups.RatedWatts is { } most ? $"{most} W" : null];
 }
 <section class="card">
-    <h2>Power</h2>
+    <div class="card-header"><h2>Power</h2><a href="/ups">All UPSs</a></div>
     @if (ups.IsLost) { <p class="callout warning">The machine that it is connected to can't read it at the moment. This is what it said before that.</p> }
     <dl>
         <dt>State</dt><dd><span class="badge @tone">@power</span> @if (ups.IsOverloaded) { <span class="badge danger">Overloaded</span> }</dd>
@@ -28,6 +20,8 @@
         @if (ups.BatteryVolts is { } battery) { <dt>Battery voltage</dt><dd>@Volts(battery)</dd> }
         @if (ups.Temperature is { } degrees) { <dt>Temperature</dt><dd>@degrees °C</dd> }
         @if (ups.Alarm is { } alarm) { <dt>Alarm</dt><dd>@alarm</dd> }
+        @if (Model.ReadBy is { } reader) { <dt>Read by</dt><dd><a href="/devices/@reader.Id">@reader.Name</a></dd> }
+        <dt>When it runs low</dt><dd>@(Model.Rule is null ? "Nothing shuts down by itself" : $"{Model.Rule.Machines.Count} {(Model.Rule.Machines.Count == 1 ? "machine shuts" : "machines shut")} down") @if (Model.Rule is { ConfirmedAt: null }) { <span class="badge">Off</span> } @if (User.Can(Capabilities.RunCollections)) { <a href="/ups/@Model.Id/shutdown">@(Model.Rule is null && User.Can(Capabilities.ChangeDevices) ? "Set up" : "Show")</a> }</dd>
         <dt>Last reported</dt><dd class="mono">@Labels.Time(Model.At)</dd>
     </dl>
 </section>

@@ -169,6 +169,9 @@ public sealed class Reconciler(NexusDbContext db)
             change.DeviceId = to.Id;
         foreach (var link in db.SwitchLinks.Where(l => l.DeviceId == from.Id))
             link.DeviceId = to.Id;
+        if (!db.BatteryRules.Any(r => r.DeviceId == to.Id))
+            foreach (var rule in db.BatteryRules.Where(r => r.DeviceId == from.Id))
+                rule.DeviceId = to.Id;
         foreach (var past in db.Events.Where(e => e.DeviceId == from.Id))
             past.DeviceId = to.Id;
         foreach (var host in db.ContainerHosts.Where(h => h.DeviceId == from.Id))

@@ -1,0 +1,47 @@
+@page "/ups/{deviceId:guid}/shutdown"
+@model ShowBatteryRuleModel
+@using Sockless.Nexus.Features.Ups
+@{ var (ups, rule) = (Model.Ups, Model.Rule); var isOn = rule?.ConfirmedAt is not null; ViewData["Title"] = $"When the battery of {ups.Name} runs low"; ViewData["Section"] = "Devices"; var canEdit = User.Can(Capabilities.ChangeDevices); }
+<p class="breadcrumbs"><a href="/ups">UPSs</a> / <a href="/devices/@ups.Id">@ups.Name</a> / When it runs low</p>
+<div class="page-header"><div><h1>@ViewData["Title"]</h1><p>@if (rule is null) { <text>Nothing shuts down by itself.</text> } else { <span class="badge @(isOn ? "success" : "")">@(isOn ? "On" : "Off")</span> } @if (isOn) { <text>Confirmed by @rule!.ConfirmedBy, <span class="mono">@Labels.Time(rule.ConfirmedAt!.Value)</span></text> }</p></div>
+    @if (canEdit) { <div class="actions"><a class="btn" href="/ups/@ups.Id/shutdown/edit">@(rule is null ? "Set up" : "Edit")</a></div> }
+</div>
+<partial name="/Common/Layout/_Errors.cshtml" />
+@if (rule is null) { <section class="card empty"><svg class="icon" aria-hidden="true"><use href="/icons.svg#bolt"/></svg><p>Not set up</p><p>Nexus can shut down machines with an agent before the battery is empty.</p></section> }
+else
+{
+    @if (!Model.IsReadByTheSame) { <p class="callout warning">Another machine reads this UPS now, or none does. What was set up only listens to the one from before, so nothing shuts down. Edit it and save to use the one that reads it now.</p> }
+    @if (rule.StartedAt is { } started) { <p class="callout danger" role="status">The battery ran low at <span class="mono">@Labels.Time(started)</span>. The machines shut down.</p> }
+    <section class="card">
+        <h2>What it does</h2>
+        <dl>
+            <dt>When</dt><dd>It runs on its battery, and @rule.When</dd>
+            <dt>Order</dt><dd>What runs in another machine goes before that one. The machine that reads the UPS goes last. Nobody waits longer than 5 minutes, and not at all once the UPS says that it is nearly empty.</dd>
+            <dt>After that</dt><dd>They stay off until somebody turns them on. In the same power cut, Nexus doesn't shut a machine down a second time.</dd>
+        </dl>
+        <table>
+            <thead><tr><th>Machine</th><th>What happens</th><th>Last time</th></tr></thead>
+            <tbody>
+            @foreach (var row in Model.Rows)
+            {
+                <tr><td>@if (row.Machine.Device is { } device) { <a href="/devices/@device.Id">@device.Name</a> } else { @row.Machine.Source.Name }</td>
+                    <td>@if (row.Machine.Why is { } why) { <span class="badge warning">Stays on</span> @(" ") @why } else { <ul class="notes">@foreach (var note in row.Machine.Notes) { <li>@note</li> }</ul> }</td>
+                    <td>@if (row.Last is { } last) { <a class="mono" href="/software/jobs/@last.Id">@Labels.Time(last.AskedAt)</a> @(" ") <partial name="/Features/Software/_State.cshtml" model="last.State" /> } else { @("–") }</td></tr>
+            }
+            </tbody>
+        </table>
+    </section>
+    <p class="callout">This needs Nexus itself, the machines and the network between them to have power until then. Nexus can't shut down the machine that it runs on. Keep the shutdown of NUT or the Eaton software for that one, and as a second line for the others.</p>
+    @if (canEdit)
+    {
+        <form method="post" class="card">
+            @if (isOn) { <p>Turning it off stops nothing that has started.</p><button class="btn" type="submit" asp-page-handler="TurnOff">Turn off</button> }
+            else
+            {
+                <p class="callout warning">From then on, these machines shut down without anyone looking, on the word of @Model.Reader. Programs are asked to stop, but what is open and not saved there can be lost. After any change, it has to be confirmed again.</p>
+                <button class="btn danger" type="submit" asp-page-handler="TurnOn">Turn on for @ups.Name</button>
+            }
+        </form>
+        <partial name="/Common/Layout/_Delete.cshtml" model="@($"what happens when {ups.Name} runs low")" />
+    }
+}

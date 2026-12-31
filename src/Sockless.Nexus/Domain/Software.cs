@@ -68,6 +68,9 @@ public sealed class SoftwareJob
 
     /// <summary>The rule that started it. Null when a person did.</summary>
     public Guid? RuleId { get; set; }
+
+    /// <summary>The rule of a UPS that started it. Then <see cref="WindowStart"/> is when the battery ran low.</summary>
+    public Guid? BatteryRuleId { get; set; }
     public DateTimeOffset? WindowStart { get; init; }
     public DateTimeOffset? Until { get; set; }
 
