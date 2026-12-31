@@ -78,6 +78,12 @@ public sealed class ImportDevicesModel(NexusDbContext db) : PageModel
                 else
                     Wrong($"there is no location \"{path}\".");
 
+            foreach (var text in Words("phases"))
+                if (text.ToUpperInvariant() is "L1" or "L2" or "L3")
+                    device.Phases |= Enum.Parse<Phases>(text, ignoreCase: true);
+                else
+                    Wrong($"\"{text}\" is not a phase. Write L1, L2 or L3, or several of them.");
+
             foreach (var text in Words("mac"))
                 if (MacAddress.Parse(text) is not { } mac)
                     Wrong($"\"{text}\" is not a MAC address.");

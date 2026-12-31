@@ -40,7 +40,7 @@ public sealed class OverviewModel(NexusDbContext db) : PageModel
         // What the pages behind these numbers show. The kind comes from two places, so the database can't count it.
         var all = await db.Devices.Where(d => d.Status != DeviceStatus.Retired && !d.IsTransient).ToListAsync(ct);
         (Devices, Missing) = (all.Count, all.Count(d => d.Status == DeviceStatus.Missing));
-        Physical = all.Count(d => !d.IsVirtual && !d.IsSmartHome);
+        Physical = all.Count(d => !d.IsVirtual && !d.IsSmartHome && d.Kind != DeviceKind.PowerOutlet);
         var machines = all.Where(d => d is { IsVirtual: true, Kind: not DeviceKind.Container, Status: DeviceStatus.Active, IsRunning: not null }).ToList();
         (Machines, Running) = (machines.Count, machines.Count(d => d.IsRunning == true));
         Networks = await db.Networks.CountAsync(ct);

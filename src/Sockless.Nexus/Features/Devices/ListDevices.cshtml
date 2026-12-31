@@ -23,12 +23,14 @@
         <label asp-for="Location">Location</label>
         <select asp-for="Location"><option value="">All</option>@foreach (var node in Model.Tree.Nodes) { <option value="@node.Location.Id">@node.Path</option> }</select>
     </div>
+    @if (Model.KnowsPhases) { <div class="field"><label asp-for="Phase">Phase</label><select asp-for="Phase"><option value="">All</option>@foreach (var phase in new[] { Phases.L1, Phases.L2, Phases.L3 }) { <option value="@phase">@phase</option> }</select></div> }
     <button class="btn" type="submit">Search</button>
 </form>
 @if (Model.Transient) { <p class="callout">These use an address that they made up, as phones do. It can change, so one phone may be here more than once. <a href="/devices">Show the other devices</a></p> }
 else if (Model.Transients > 0 && !Model.IsFiltered) { <p class="secondary">@Model.Transients @(Model.Transients == 1 ? "device uses" : "devices use") a made-up address, as phones do. <a href="/devices?transient=true">Show them</a></p> }
 @if (Model is { Virtual: > 0, IsFiltered: false, Transient: false }) { <p class="secondary">@Model.Virtual virtual @(Model.Virtual == 1 ? "machine or container is" : "machines and containers are") listed apart. <a href="/virtualization">Show them</a></p> }
 @if (Model is { SmartHome: > 0, IsFiltered: false, Transient: false }) { <p class="secondary">@Model.SmartHome smart home @(Model.SmartHome == 1 ? "device, such as a sensor or lamp, is" : "devices, such as sensors and lamps, are") listed apart. <a href="/smart-home">Show them</a></p> }
+@if (Model is { Outlets: > 0, IsFiltered: false, Transient: false }) { <p class="secondary">@Model.Outlets power @(Model.Outlets == 1 ? "outlet is" : "outlets are") listed apart. <a href="/devices?kind=PowerOutlet">Show them</a></p> }
 @if (Model.Rows.Count == 0)
 {
     <section class="card empty">

@@ -50,6 +50,7 @@ Last updated: 2026-12-31. Read this first when picking the work up again, and up
 - Phase 22, except reading devices on Wi-Fi: kinds for smart plugs, lights, sensors and more, types of your own, a page for the smart home, and lights and plugs switched through Home Assistant. After release 2026.12.10
 - Added to phase 9 after release 2026.12.11: floor maps with many pins stay readable, with groups, a layer for the smart home, searching, and buttons to switch between map, list and what isn't placed
 - Added to phase 9 as well: rooms drawn on a floor map, which fill in the location of what is placed in them
+- Added to phase 9 after release 2026.12.12: power outlets added on the map itself, with the phase that they are on. What is plugged in follows its outlet, what is wired gets its own, and devices can be filtered by phase
 - Phase 23, reading only: servers with IPMI over Redfish, with fans, power supplies, sensors, disks and alerts. After release 2026.12.11
 - Added to phase 23: computers with Intel AMT, over HTTPS or, when an Admin allows it for that source, HTTP. An Admin can turn them on or off, or reset them, with a preview
 - Release 2026.12.12, with readable floor maps, rooms, and phase 23: servers over Redfish and computers with Intel AMT
@@ -139,6 +140,7 @@ The security review looked at role checks, secrets, certificates and host keys, 
 - The worker of the agent runs from the installed program. On Windows that file can then be renamed, but not written to.
 - Nexus gives an order to apply once. Anything that asks for work with the credential of an agent, such as a second worker, makes it look lost.
 - `Device.Kind` decides what Nexus does with a device, `KindName` and `KindIcon` are what a person sees. Set it with `Device.Choose`, never through `Entered.Kind`, or a type of your own stays in front of it.
+- `Device.Phases` is only what a person entered. Which phase something is on is `Cabling.PhasesOf`.
 - `DeviceChanger.SwitchAsync` is the only way without a preview. Anything new that it should do needs a decision first.
 - The buttons to switch belong to a form of their own, with `form="switch"`. Inside the form around a table, Enter would press the first one.
 - A new `DeviceKind` goes at the end, needs an icon in `Labels.Icon`, and a place in `IsSmartHome` when it belongs there.

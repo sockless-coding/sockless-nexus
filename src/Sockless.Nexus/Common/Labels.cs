@@ -16,10 +16,22 @@ public static partial class Labels
         "SmartHome" => "Smart home device",
         "SmartPlug" => "Smart plug or switch",
         "WiFi" => "Wi-Fi",
+        "WallOutlet" => "Network outlet",
         var text => string.Concat(text[..1], WordStart().Replace(text[1..], " $0").ToLowerInvariant()),
     };
 
     public static List<SelectListItem> Options<T>() where T : struct, Enum => [.. Enum.GetValues<T>().Select(v => new SelectListItem(v.Label(), v.ToString()))];
+
+    /// <summary>One or two phases, or all three. By number, because the names of several have a comma in them.</summary>
+    public static List<SelectListItem> PhaseOptions() =>
+        [.. ((Phases[])[Phases.L1, Phases.L2, Phases.L3, Phases.L1 | Phases.L2, Phases.L1 | Phases.L3, Phases.L2 | Phases.L3, Phases.L1 | Phases.L2 | Phases.L3]).Select(p => new SelectListItem(Name(p), $"{(int)p}"))];
+
+    public static string Name(Phases phases) => phases switch
+    {
+        Phases.None => "Not known",
+        Phases.L1 | Phases.L2 | Phases.L3 => "L1, L2, L3 (three-phase)",
+        _ => phases.ToString(),
+    };
 
     public static string Time(DateTimeOffset at) => at.UtcDateTime.ToString("yyyy-MM-dd HH:mm");
 
@@ -74,6 +86,7 @@ public static partial class Labels
         DeviceKind.Ups => "battery-100",
         DeviceKind.PatchPanel or DeviceKind.WallOutlet => "squares-2x2",
         DeviceKind.PowerStrip => "battery-100",
+        DeviceKind.PowerOutlet => "bolt",
         DeviceKind.SmartHome => "light-bulb",
         DeviceKind.SmartHomeHub => "signal",
         DeviceKind.SmartPlug => "power",

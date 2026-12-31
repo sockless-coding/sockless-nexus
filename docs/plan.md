@@ -147,7 +147,7 @@ This is the hardest part of the project, so it is built and tested before the se
 
 | Entity | Holds |
 |---|---|
-| `Device` | Name, kind (router, switch, access point, server, VM, container host, client, UPS, patch panel, other), status, entered fields (owner, purchase, warranty, notes, tags), optional parent (a VM on its host) |
+| `Device` | Name, kind (router, switch, access point, server, VM, container host, client, UPS, patch panel, other), status, entered fields (owner, purchase, warranty, notes, tags), optional parent (a VM on its host), and the phases of the mains that it is wired to |
 | `DeviceType` | A kind that an Admin added: name, icon, and whether it belongs to the smart home |
 | `SwitchLink` | Which light or switch of a Home Assistant is which device, and whether something depends on it |
 | `Interface` | On a device: name, MAC, speed, type (physical, virtual, radio, management) |
@@ -544,6 +544,7 @@ Juniper has the best undo, but a mistake there is felt by everyone. So the machi
 - [x] Layers (network, wireless, power) and "show on map" from a device; a list of everything placed and not placed
 - [x] Added later: names only where they fit, pins that overlap as one group, a layer for the smart home, searching, and one view at a time
 - [x] Added later: rooms drawn on the map, placing something in a room, and what is in a room
+- [x] Added later: power outlets added on the map itself, and phases (L1, L2, L3) of outlets and of what is wired
 
 **Done when:** you can go from a device to its spot on the map, and from an outlet to its switch port.
 
@@ -556,6 +557,8 @@ Juniper has the best undo, but a mistake there is felt by everyone. So the machi
 - Browsers don't store the pictures, like everything else in Nexus.
 - Which names fit and which pins are a group is worked out in the browser (`wwwroot/js/pins.js`), because it depends on the size of the window and the zoom. Without a script, everything shows.
 - A room on a map is only an outline. The room itself is a location, and is drawn on one map at most. Deleting the outline keeps the location; deleting the location takes its outline with it.
+- **Phases** are entered for an outlet, or for something without a plug, such as a charger for a car. What is plugged in gets those of its outlet, through the power cables. What was entered for a device itself goes first, for one phase of an outlet that has three. Nothing measures or checks this.
+- A power outlet is something else than a network outlet, which was called "Wall outlet" before. In files with devices it still is `WallOutlet`, and the old name is still read. Power outlets are listed apart from the other devices.
 - Placing or moving a pin into a room fills in the location of the device or rack only when it has none, or one that the room is in, such as the floor. Any other location was chosen by a person: it stays, and the page shows the difference with a button. Drawing a room changes no device; the room has a button for everything in it that doesn't say which room it is in.
 
 ### Phase 10: Agent
