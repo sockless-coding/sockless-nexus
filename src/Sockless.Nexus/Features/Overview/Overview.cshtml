@@ -13,9 +13,9 @@
     return;
 }
 <div class="stats">
-    <a class="stat" href="/devices"><span>Devices</span><strong>@Model.Devices</strong></a>
+    <a class="stat" href="/devices"><span>Devices</span><strong>@Model.Physical</strong></a>
     <a class="stat" href="/devices?status=Missing"><span>Missing</span><strong>@Model.Missing</strong></a>
-    @if (Model.Machines > 0) { <a class="stat" href="/devices?running=true"><span>Virtual machines running</span><strong>@Model.Running of @Model.Machines</strong></a> }
+    @if (Model.Machines > 0) { <a class="stat" href="/virtualization?running=true"><span>Virtual machines running</span><strong>@Model.Running of @Model.Machines</strong></a> }
     <a class="stat" href="/networks"><span>Networks</span><strong>@Model.Networks</strong></a>
     @if (User.Can(Capabilities.EditInventory) && Model.ToReview > 0) { <a class="stat" href="/review"><span>To review</span><strong>@Model.ToReview</strong></a> }
 </div>

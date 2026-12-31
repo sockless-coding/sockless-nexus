@@ -970,6 +970,23 @@ Something installable is useful much earlier: the release workflow can be moved 
 - The script has no input. Veeam doesn't describe the objects for jobs, repositories and restore points, so the fields were compared with published scripts that were tried on 12.3 and 13.
 - When it can't be read, the backups from before stay, with their time, and after 6 hours there is an alert.
 
+### Phase 26: Virtualization
+
+- [x] Virtual machines, containers, and hosts with their clusters, on a page of their own, one at a time
+- [x] Only what somebody can touch under Devices. A search or filter there still finds everything
+- [x] Proxmox VE: which cluster a node is in, whether that has quorum, and which nodes are online
+- [ ] Tried on a real cluster
+- [ ] Kubernetes: clusters and pods. Open question 6 comes first
+
+**Status: built, except Kubernetes.** Clusters were only read from a fake, written from the API description of Proxmox VE. Notes:
+
+- **Virtual is what runs in another device**, or what is a virtual machine or container by its kind. So a firewall in a virtual machine is under Virtualization, also when its kind is router. A smart home device stays under Smart home.
+- Nothing changed in what is stored: a virtual machine is still a `Device`, and the containers of Sockless Port still aren't, except those with an address of their own on the LAN. Those are in both lists, and shown once.
+- A cluster is no device and has no table. Each node says which one it is in. The id of the cluster tells whether two sources read the same one. Older versions of Proxmox VE have no such id, and then each source counts as a cluster of its own.
+- Not being allowed to read the cluster gives a note at the source, and leaves the snapshot complete.
+- The number of devices on the overview is that of the page behind it, so without what is listed apart.
+- **Not built:** an alert when a cluster loses its quorum.
+
 ## Design guideline work
 
 The guidelines cover the shell, tables, forms, badges and charts. They say nothing about **rack elevations, port layouts, topology drawings, floor map pins or change previews**. As the guideline asks, these are added there first instead of being invented here: a minor release of the theme, under `components.md` or as a sub-document. To settle:
@@ -1010,6 +1027,7 @@ The guidelines cover the shell, tables, forms, badges and charts. They say nothi
 3. Which versions of pfSense, UniFi Network and Proxmox are supported first, and with ISC or Kea for DHCP?
 4. Are Windows agents needed from the start, or is Linux enough?
 5. Which brands of smart devices on Wi-Fi should Nexus read by itself? Needed for the rest of phase 22.
+6. Is Kubernetes wanted as a source, and which kind (k3s, Talos, or through Sockless Port)? Pods come and go like containers, so they wouldn't be devices either. Needed for the rest of phase 26.
 
 This repository is public. Answers that describe a real installation, such as models, versions and addresses, don't go in here.
 

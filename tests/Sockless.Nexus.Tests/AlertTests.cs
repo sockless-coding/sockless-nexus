@@ -272,10 +272,10 @@ public sealed class AlertTests : IAsyncDisposable
         var lab = await SourceAsync();
         await ReadAsync(lab, new DeviceFact("host") { IsWhole = true, Name = "pve" }, Machine("web", 1) with { Kind = DeviceKind.VirtualMachine, IsRunning = true, ParentKey = "host" }, Machine("old-test", 2) with { Kind = DeviceKind.VirtualMachine, IsRunning = false, ParentKey = "host" });
         var viewer = await _app.SignedInAsync(Role.Viewer);
-        var (running, off) = (await viewer.GetStringAsync("/devices?running=true", Ct), await viewer.GetStringAsync("/devices?running=false", Ct));
+        var (running, off) = (await viewer.GetStringAsync("/virtualization?running=true", Ct), await viewer.GetStringAsync("/virtualization?running=false", Ct));
         Assert.Contains(">web</a>", running);
         Assert.DoesNotContain(">old-test</a>", running);
-        Assert.DoesNotContain(">pve</a>", running);
+        Assert.Contains("Virtual machines: 2</a>", running); // the host is not one of them
         Assert.Contains(">old-test</a>", off);
         Assert.Contains("""<span class="badge ">Shut down</span>""", off);
         Assert.DoesNotContain(">web</a>", off);
@@ -286,7 +286,7 @@ public sealed class AlertTests : IAsyncDisposable
         Assert.Contains(">Shut down</span>", html);
 
         await ReadAsync(lab, new DeviceFact("host") { IsWhole = true, Name = "pve" }, Machine("web", 1) with { IsRunning = false });
-        Assert.DoesNotContain(">web</a>", await viewer.GetStringAsync("/devices?running=true", Ct));
+        Assert.DoesNotContain(">web</a>", await viewer.GetStringAsync("/virtualization?running=true", Ct));
         Assert.Contains("0 of 1", await viewer.GetStringAsync("/overview", Ct)); // the other one is missing now
     }
 

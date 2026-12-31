@@ -75,6 +75,12 @@ public sealed class Device
     public string KindName => Type?.Name ?? Kind.Label();
     public string KindIcon => Type?.Icon ?? Kind.Icon();
     public bool IsSmartHome => Kind.IsSmartHome();
+
+    /// <summary>
+    /// It exists in another device and not by itself. Also when it is a router or a server to the network, such as a firewall in a
+    /// virtual machine. Listed apart from what somebody can touch.
+    /// </summary>
+    public bool IsVirtual => !IsSmartHome && (HostId is not null || IsRunning is not null || Kind is DeviceKind.VirtualMachine or DeviceKind.Container);
     public string? Manufacturer => Entered.Manufacturer ?? Discovered.Manufacturer;
     public string? Model => Entered.Model ?? Discovered.Model;
     public string? SerialNumber => Entered.SerialNumber ?? Discovered.SerialNumber;

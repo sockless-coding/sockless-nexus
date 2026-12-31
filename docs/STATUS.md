@@ -61,6 +61,7 @@ Last updated: 2026-12-31. Read this first when picking the work up again, and up
 - Fixed in phase 24: a UPS that NUT repeats under a second name on the same machine is one device. After release 2026.12.12, in the agent
 - Phase 25: backups of machines, from Proxmox Backup Server and Veeam, with a page of their own and alerts. Veeam also through an agent on the backup server, for licences without its REST API. After release 2026.12.12
 - An agent that can't read a part of its machine now says so in its report, and no longer stays silent. After release 2026.12.12
+- Phase 26, except Kubernetes: virtual machines, containers, hosts and clusters under Virtualization, and only physical devices under Devices. After release 2026.12.12
 - Phase 13, except for the trial: the first release (2026.12.1), release workflow, backup and restore, README with setup per vendor, and a security review
 
 The security review looked at role checks, secrets, certificates and host keys, commands and scripts, what agents and devices send, uploads, CSV, logs, the containers and known problems in packages. It found one thing: on Windows, any local user could prepare the folder for the agent's credential and read it later. It is in Program Files now.
