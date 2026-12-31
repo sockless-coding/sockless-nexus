@@ -106,6 +106,10 @@ public sealed class AgentTests(PostgresFixture postgres) : IAsyncDisposable
             new[] { "https://nexus.example.com/agents", "http://localhost:5090", "http://nexus.example.com", "https://user@nexus.example.com", "nexus" }.Select(AgentConfig.ParseServer));
     }
 
+    [Fact]
+    public void The_real_reason_of_a_failed_connection_is_told() =>
+        Assert.Equal("Authentication failed, see inner exception. No home.", NexusClient.Reason(new HttpRequestException("Failed.", new IOException("Authentication failed, see inner exception.", new InvalidOperationException("No home.")))));
+
     // ---- Updates ----
 
     private const string NewVersion = "2026.12.10", System = "linux-x64", Program = "sockless-nexus-agent-linux-x64";
