@@ -1,0 +1,33 @@
+@model (UpsFact Facts, DateTimeOffset At)
+@using System.Globalization
+@{
+    var ups = Model.Facts;
+    var (tone, power) = ups.Power switch
+    {
+        PowerFrom.Battery when ups.IsTesting => ("info", "Tries its battery"),
+        PowerFrom.Battery => ("danger", "On battery"),
+        PowerFrom.Mains => ("success", "On mains"),
+        PowerFrom.Bypass => ("warning", "On bypass, without protection"),
+        PowerFrom.Off => ("warning", "Gives no power"),
+        _ => ("", "Not known"),
+    };
+    string Volts(decimal volts) => volts.ToString("0.#", CultureInfo.InvariantCulture) + " V";
+    string?[] rated = [ups.RatedVoltAmperes is { } va ? $"{va} VA" : null, ups.RatedWatts is { } most ? $"{most} W" : null];
+}
+<section class="card">
+    <h2>Power</h2>
+    @if (ups.IsLost) { <p class="callout warning">The machine that it is connected to can't read it at the moment. This is what it said before that.</p> }
+    <dl>
+        <dt>State</dt><dd><span class="badge @tone">@power</span> @if (ups.IsOverloaded) { <span class="badge danger">Overloaded</span> }</dd>
+        <dt>Battery</dt><dd>@(ups.Charge is { } charge ? $"{charge}%" : "–")@(ups.IsCharging == true && ups.Charge < 100 ? ", charging" : "") @if (ups.IsBatteryLow) { <span class="badge danger">Nearly empty</span> } @if (ups.NeedsBattery) { <span class="badge warning">Needs a new one</span> }</dd>
+        @if (ups.RuntimeSeconds is { } left) { <dt>Lasts</dt><dd>@Labels.Lasts(left), by its own estimate</dd> }
+        <dt>Load</dt><dd>@(ups.Load is { } load ? $"{load}%" : "–")@(ups.Watts is { } watts ? $", {watts} W" : "")</dd>
+        @if (rated.OfType<string>().Any()) { <dt>Made for</dt><dd>@string.Join(", ", rated.OfType<string>())</dd> }
+        @if (ups.InputVolts is { } input) { <dt>Mains</dt><dd>@Volts(input)</dd> }
+        @if (ups.OutputVolts is { } output) { <dt>Gives</dt><dd>@Volts(output)</dd> }
+        @if (ups.BatteryVolts is { } battery) { <dt>Battery voltage</dt><dd>@Volts(battery)</dd> }
+        @if (ups.Temperature is { } degrees) { <dt>Temperature</dt><dd>@degrees °C</dd> }
+        @if (ups.Alarm is { } alarm) { <dt>Alarm</dt><dd>@alarm</dd> }
+        <dt>Last reported</dt><dd class="mono">@Labels.Time(Model.At)</dd>
+    </dl>
+</section>

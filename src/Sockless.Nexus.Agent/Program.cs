@@ -50,7 +50,7 @@ internal static class Program
                     Console.WriteLine("Removed. Remove the agent in Nexus too.");
                     return 0;
                 case ["show"]:
-                    Console.WriteLine(JsonSerializer.Serialize(SoftwareReader.Add(HostReader.Read(), null), new ProtocolJson(new(ProtocolJson.Default.Options) { WriteIndented = true }).AgentReport));
+                    Console.WriteLine(JsonSerializer.Serialize(await UpsReader.OfThisMachine.AddAsync(SoftwareReader.Add(HostReader.Read(), null), stop.Token), new ProtocolJson(new(ProtocolJson.Default.Options) { WriteIndented = true }).AgentReport));
                     return 0;
                 case ["hand-over"] when AgentConfig.RuntimeFolder is { } folder:
                     AgentConfig.HandOver(folder);

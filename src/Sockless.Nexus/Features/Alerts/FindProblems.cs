@@ -29,6 +29,9 @@ public sealed class FindProblems(NexusDbContext db)
     /// <summary>Long enough to read the server a second time.</summary>
     public static readonly TimeSpan SensorPatience = TimeSpan.FromMinutes(20);
 
+    /// <summary>Some lose the connection for a minute now and then. A short peak in the load is nothing either.</summary>
+    public static readonly TimeSpan UpsConnectionPatience = TimeSpan.FromMinutes(10), OverloadPatience = TimeSpan.FromMinutes(2);
+
     private static readonly TimeSpan ChangeShown = TimeSpan.FromDays(7), Fresh = TimeSpan.FromMinutes(30), GoingOff = TimeSpan.FromMinutes(3);
 
     public async Task<List<Problem>> LookAsync(DateTimeOffset now, CancellationToken ct)
@@ -39,7 +42,7 @@ public sealed class FindProblems(NexusDbContext db)
         [
             .. await NewDevicesAsync(now, ct), .. await MissingDevicesAsync(ct), .. await SourcesAsync(sources, ct), .. Backups(sources), .. await AgentsAsync(now, ct),
             .. await ConflictsAsync(sources, now, ct), .. await ChangesAsync(now, ct), .. await WarrantiesAsync(now, ct), .. await SoftwareAsync(now, ct), .. await VulnerabilitiesAsync(ct), .. await EndOfSupportAsync(now, ct), .. await StorageAsync(ct),
-            .. await HomeAssistantAsync(ct), .. await ZigbeeAsync(ct),
+            .. await HomeAssistantAsync(ct), .. await ZigbeeAsync(ct), .. await UpsAsync(ct),
         ];
     }
 
@@ -68,8 +71,40 @@ public sealed class FindProblems(NexusDbContext db)
         AlertKind.ZigbeeOffline => (await ZigbeeDevicesAsync(ct)).Exists(x => alert.Key == Alert.KeyFor(alert.Kind, x.Record) && x.Facts is { IsDisabled: false, IsOnline: true })
             || (await ThreadDevicesAsync(ct)).Exists(x => alert.Key == Alert.KeyFor(alert.Kind, x.Record) && x.Facts.IsOnline == true),
         AlertKind.ZigbeeBattery => (await ZigbeeDevicesAsync(ct)).Exists(x => alert.Key == Alert.KeyFor(alert.Kind, x.Record) && x.Facts is { IsDisabled: false } facts && (facts.Battery is not null || facts.IsBatteryLow is not null)),
+        // Only when the agent still sees it. One that was unplugged isn't solved.
+        AlertKind.Ups => (await UpsesAsync(ct)).Exists(x => alert.Key.StartsWith(Alert.KeyFor(alert.Kind, $"{x.Record}/"), StringComparison.Ordinal)),
         _ => false,
     };
+
+    private async Task<List<(Guid Record, Device Device, UpsFact Facts)>> UpsesAsync(CancellationToken ct) =>
+        [.. (await db.Records.AsNoTracking().Where(r => r.MissingSince == null && db.Sources.Any(s => s.Id == r.SourceId && s.Enabled && s.Kind == SourceKind.Agent))
+            .Join(db.Devices.AsNoTracking().Where(d => d.Status != DeviceStatus.Retired), r => r.DeviceId, d => d.Id, (r, d) => new { Record = r, Device = d }).ToListAsync(ct))
+            .Where(x => x.Record.Facts.Ups is not null).Select(x => (x.Record.Id, x.Device, x.Record.Facts.Ups!))];
+
+    private async Task<List<Problem>> UpsAsync(CancellationToken ct)
+    {
+        List<Problem> found = [];
+        foreach (var (record, device, ups) in await UpsesAsync(ct))
+        {
+            var name = Name(device.Name);
+            if (ups.IsOnBattery)
+                found.Add(Of("power", ups.IsBatteryLow ? $"The battery of {name} is nearly empty" : $"{name} runs on its battery",
+                    $"It gets no power from the mains.{(ups.Charge is { } charge ? $" The battery is at {charge}%." : "")}{(ups.RuntimeSeconds is { } left ? $" By its own estimate it lasts {Labels.Lasts(left)}." : "")}", stage: ups.IsBatteryLow ? 1 : 0));
+            if (ups.NeedsBattery)
+                found.Add(Of("battery", $"{name} needs a new battery", "It says so itself. Until then it may go off at once when the power fails.", SensorPatience));
+            if (ups.IsOverloaded)
+                found.Add(Of("load", $"{name} is overloaded", $"{(ups.Load is { } load ? $"Its load is {load}%. " : "")}Plug something into another outlet.", OverloadPatience));
+            if (ups.Power == PowerFrom.Bypass)
+                found.Add(Of("bypass", $"{name} is on bypass", "It passes the mains on, and its battery protects nothing.", SensorPatience));
+            if (ups.Alarm is { } alarm && !ups.NeedsBattery && !ups.IsOverloaded && !ups.IsOnBattery)
+                found.Add(Of("alarm", $"{name} gives an alarm", $"It says: {Name(alarm)}", OverloadPatience));
+            if (ups.IsLost)
+                found.Add(Of("connection", $"{name} can't be read", "The machine that it is connected to doesn't hear it any more. Look at its USB cable. What it said before is kept.", UpsConnectionPatience));
+
+            Problem Of(string part, string title, string message, TimeSpan patience = default, int stage = 0) => new(AlertKind.Ups, $"{record}/{part}", device.Id, title, message, patience, stage);
+        }
+        return found;
+    }
 
     private async Task<List<(Guid Record, Device Device, ZigbeeFact Facts)>> ZigbeeDevicesAsync(CancellationToken ct) =>
         [.. (await db.Records.AsNoTracking().Where(r => r.MissingSince == null && db.Sources.Any(s => s.Id == r.SourceId && s.Enabled && s.Kind == SourceKind.Zigbee2Mqtt))

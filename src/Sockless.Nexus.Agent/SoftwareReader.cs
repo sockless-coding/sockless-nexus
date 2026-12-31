@@ -52,7 +52,7 @@ internal static class SoftwareReader
             var hash = Hash(software);
             return report with { Software = hash == known ? null : software, SoftwareHash = hash };
         }
-        catch (Exception e) when (e is AgentException or IOException or UnauthorizedAccessException or JsonException)
+        catch (Exception e) // whatever it is: an agent that doesn't report at all can't say what is wrong
         {
             report.Notes.Add($"The installed software could not be read: {e.Message}");
             return report;

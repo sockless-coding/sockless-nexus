@@ -263,7 +263,7 @@ Checked on 2026-12-27 as far as noted. Check endpoint, command and field names a
 | **SLZB coordinator** | Its pages for Home Assistant, `/ha_info` and `/ha_sensors` | Radios with their use, firmware and temperature; MAC, software | Never | Usually no encryption, and one account. Knows no Zigbee or Thread devices |
 | **Proxmox VE** | REST API with an API token | Nodes, VMs, containers, their MACs and bridges; IPs through the guest agent | Start, stop, name, tags | IPs need the guest agent in the VM and more than `PVEAuditor` (`VM.GuestAgent.Audit` on PVE 9) |
 | **UniFi switches** | SNMPv3, as a part of the UniFi source | LLDP neighbours, forwarding table, VLANs of ports | Never | Optional. Small models have fewer tables, or no SNMP at all |
-| **Agent** | HTTPS to Nexus | Hardware, serial numbers, disks, OS, interfaces; scan of its own network | Never. It takes no commands | See the agent phase |
+| **Agent** | HTTPS to Nexus | Hardware, serial numbers, disks, OS, interfaces; a UPS through NUT or Eaton UPS Companion; scan of its own network | Never. It takes no commands | See the agent phase |
 | **Sockless Gate** | Its API, `/api/v1/hosts`, with a token | Sites, who gets in, and the backend of each | No | No devices. Only what Gate publishes, not what the router forwards |
 | **Sockless Port** | Its API, `/api/inventory`, with a token | Container hosts and their containers, with ports and networks | No | No devices. Only over HTTPS. An endpoint that is offline makes the run partial |
 
@@ -902,6 +902,29 @@ Something installable is useful much earlier: the release workflow can be moved 
 - Redfish has no version to go by, so Nexus only does what the BMC itself lists as possible for its reset, and refuses when it lists nothing.
 - Both cut the power, and never ask the system to shut down. The preview says so, and lists what stops.
 - An action is asked once. When the answer gets lost, the outcome is unknown and Nexus doesn't try again.
+
+### Phase 24: UPS
+
+- [x] The agent reads the UPS on its machine, from NUT or from Eaton UPS Companion
+- [x] A UPS is a device of its own, with its battery, load and how long it lasts
+- [x] Alerts: on battery, nearly empty, needs a new battery, overloaded, on bypass, another alarm, can't be read
+- [x] A power cut is reported at once, and not with the next report
+- [ ] NUT tried with a real UPS
+- [ ] A real power cut
+- [ ] How long the battery lasts, on the page of what stops without a device
+
+**Done when:** pulling the plug of a UPS gives an alert within a minute or two, and plugging it in again solves it.
+
+**Status: built.** Eaton UPS Companion was read on a real machine, NUT only from a fake. Notes:
+
+- **Only through an agent, and only on its own machine.** So the server of NUT doesn't have to be open to the network, and nobody enters a password: reading needs none. Nexus never turns off a UPS or its outlets.
+- NUT answers on port 3493. The agent looks at the machine itself first, and then at its other addresses, because it can be told to listen on one only.
+- Eaton UPS Companion has no documented API. The agent asks what its own page asks, in the way of the [Python library](https://github.com/sockless-coding/eaton-ups-companion) for it. Its time is in seconds, and what it calls nominal power is in volt-amperes.
+- An agent reports every 15 minutes. With a UPS, it also looks at that every 15 seconds, reports at once when its state changes, and every 2 minutes while on battery. Those early reports leave out the software.
+- **Losing the USB cable is not losing the UPS.** What it said before is kept, and an alert comes after 10 minutes, because some connections drop for a minute now and then.
+- Software that is installed but doesn't answer makes the report incomplete, so the UPS doesn't count as missing.
+- A UPS is recognised by its serial number, and by its name in NUT when it has none. With neither of them different, a new UPS in the place of an old one looks like the same device.
+- Nobody hears about a power cut when Nexus or the network goes off with it. The switch and the server of Nexus belong behind a UPS too.
 
 ## Design guideline work
 

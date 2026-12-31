@@ -26,6 +26,9 @@ public sealed partial class GetDeviceModel(NexusDbContext db, TopologyReader top
     public HardwareFact? Hardware => HardwareFact.Combine(Records.Select(r => r.Record.Facts.Hardware).OfType<HardwareFact>());
     public HomeAssistantFact? HomeAssistant => Records.Select(r => r.Record.Facts.HomeAssistant).FirstOrDefault(h => h is not null);
 
+    /// <summary>With when it said so.</summary>
+    public (UpsFact Facts, DateTimeOffset At)? Ups => Records.Where(r => r.Record.Facts.Ups is not null).Select(r => ((UpsFact, DateTimeOffset)?)(r.Record.Facts.Ups!, r.Record.LastSeenAt)).FirstOrDefault();
+
     public ZigbeeFact? Zigbee => Records.Select(r => r.Record.Facts.Zigbee).FirstOrDefault(z => z is not null);
 
     /// <summary>The router that it went through when somebody last asked. Null for a router, and when nobody asked.</summary>

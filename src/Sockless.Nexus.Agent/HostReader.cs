@@ -21,7 +21,7 @@ internal static class HostReader
         {
             interfaces = ReadInterfaces();
         }
-        catch (Exception e) when (e is NetworkInformationException or IOException or UnauthorizedAccessException)
+        catch (Exception e) // the rest of the report can still say what is wrong
         {
             problems.Add($"The network interfaces could not be read: {e.Message}");
         }

@@ -34,6 +34,9 @@ public sealed record AgentReport
     /// <summary>What the scan found. MAC and IP address belong together.</summary>
     public List<SeenAddress> Seen { get; init; } = [];
 
+    /// <summary>What is connected to it with a cable for data, usually USB.</summary>
+    public List<UpsReport> Ups { get; init; } = [];
+
     /// <summary>Null when it could not be read, and when Nexus has it already: then only the hash is sent.</summary>
     public SoftwareReport? Software { get; init; }
     public string? SoftwareHash { get; init; }
