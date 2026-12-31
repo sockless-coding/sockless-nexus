@@ -59,7 +59,7 @@ Last updated: 2026-12-31. Read this first when picking the work up again, and up
 - Phase 24: a UPS that is connected to a machine with an agent, through NUT or Eaton UPS Companion, with alerts. After release 2026.12.12. Agents need the release after that too
 - Added to phase 24: all UPSs side by side, which machine reads each, how long the battery lasts on the page of what stops, and machines that shut down when it runs low, under a rule that an Admin confirmed
 - Fixed in phase 24: a UPS that NUT repeats under a second name on the same machine is one device. After release 2026.12.12, in the agent
-- Phase 25: backups of machines, from Proxmox Backup Server and Veeam, with a page of their own and alerts. After release 2026.12.12
+- Phase 25: backups of machines, from Proxmox Backup Server and Veeam, with a page of their own and alerts. Veeam also through an agent on the backup server, for licences without its REST API. After release 2026.12.12
 - An agent that can't read a part of its machine now says so in its report, and no longer stays silent. After release 2026.12.12
 - Phase 13, except for the trial: the first release (2026.12.1), release workflow, backup and restore, README with setup per vendor, and a security review
 
@@ -105,7 +105,8 @@ The security review looked at role checks, secrets, certificates and host keys, 
 - Thread devices: only read from a fake, written from the source of Home Assistant and of its Matter client
 - Zigbee2MQTT and SLZB: only read from fakes, written from the source of Zigbee2MQTT and of pysmlight. Open: what a box with two radios says about the one for Thread, and how long questioning a real network takes
 - Proxmox Backup Server: only read from a fake. Open: how long a large datastore takes to list, because a request may take 30 seconds
-- Veeam: only read from a fake. Open: what version 12 answers to a revision that it doesn't know, which licences allow the API, and how long thousands of objects take, because each is asked for its restore points
+- Veeam: only read from a fake. Open: what version 12 answers to a revision that it doesn't know, and how long thousands of objects take, because each is asked for its restore points
+- Veeam through the agent: the script only ran against a stand-in module, in both kinds of PowerShell. Making the task with an account and password was never tried, because Windows asks for the password by hand. Open: whether connecting works from a task, whether version 13 trusts its own certificate there, how long many restore points take, and whether one that is being made already counts
 - Gate and Port: read from fakes, and once from answers that the real code of both wrote in its tests. Not from a running one
 - Agent: it never ran on a physical server. The Windows service is only installed in the CI, against a stand-in for Nexus
 - Updates of agents: tried on systemd in a container with made-up releases, not yet with a real one. On Windows only the CI does it. Agents of 2026.12.3 and older need one last update by hand
@@ -160,6 +161,8 @@ The security review looked at role checks, secrets, certificates and host keys, 
 - The text of a configuration may never get into a log, an exception or a page. Only `ConfigLine.Shown` may be shown, never `Raw`.
 - `Features/Backups` and `ConfigBackup` are copies of configurations that Nexus keeps. `Features/MachineBackups` and `BackupServerFact` are about what Proxmox Backup Server and Veeam keep.
 - A backup server is one record. A store in it that can't be read has to be `IsUnread`, or its backups look deleted. `BackupServerFact.KeepFrom` then keeps them.
+- What an agent read from Veeam has a time of its own, `BackupServerFact.ReadAt`, which can be older than the report. Without one in the report, `KeepBackupsAsync` keeps what was known.
+- `VeeamReader.Script` gets no input and only reads. Its account may change everything in Veeam, so keep it that way. `dev/FakeVeeamModule` has to have every cmdlet that it uses.
 - `FakeGate` and `FakePort` have to follow `ListHostsForPrograms` in Gate and `InventoryApi` in Port. Nothing checks that by itself.
 - `FakeHomeAssistant` follows the source of Home Assistant 2026.12. Its lists of entities and problems are not a documented API, so look there first when reading fails after an update.
 - `DeviceFact.Key` has to mean the same device forever. Ids that are given out again, such as VM numbers, need something added.

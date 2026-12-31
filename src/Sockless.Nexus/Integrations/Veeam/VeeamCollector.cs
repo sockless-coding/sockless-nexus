@@ -28,7 +28,7 @@ public sealed class VeeamCollector : ICollector
     public string AddressHint => "veeam.example.com, the backup server itself and not Enterprise Manager. Port 9419 is used when there is none.";
     public string[] Steps =>
     [
-        "Version 12 or newer is needed. Whether its REST API may be used depends on the licence.",
+        "Version 12 or newer is needed. Its REST API comes with Enterprise Plus, the Universal License and rental. The Community Edition only has a part of it. For Standard and Enterprise, let an agent on the backup server read it: see the README.",
         "Create a user for Nexus on the backup server, and give it the role Veeam Backup Viewer (Users and Roles). Not more: Nexus only reads.",
         "When multi-factor authentication is on, make it a service account, because Nexus can't enter a code.",
         "Port 9419 of the backup server has to be reachable from Nexus.",

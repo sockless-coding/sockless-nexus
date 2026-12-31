@@ -946,7 +946,8 @@ Something installable is useful much earlier: the release workflow can be moved 
 - [x] A page with what is backed up, what isn't, the jobs or the stores, one at a time
 - [x] The backups of a machine on its own page
 - [x] Alerts: a job that fails, a damaged backup, a store that can't be used or is nearly full, and a newest backup that is too old
-- [ ] Both tried on real ones
+- [x] Veeam through the agent and PowerShell, for licences without the REST API
+- [ ] All of them tried on real ones
 - [ ] A person says which device a backup is of, for Veeam and for the files of a host
 
 **Done when:** a virtual machine without a recent backup gives an alert.
@@ -964,6 +965,10 @@ Something installable is useful much earlier: the release workflow can be moved 
 - A datastore that is not mounted or in maintenance gives no alert, and what was known of its backups stays.
 - Veeam is asked with the oldest revision of version 13 first, and with those of version 12 when it refuses that. What an old server answers to a revision it doesn't know is not in the documentation, so that is a guess.
 - When one of Veeam's lists can't be read, the whole run fails and what was known stays.
+- **Why an agent for Veeam:** the REST API is not in the Standard and Enterprise licences, and only partly in the Community Edition. PowerShell is in all of them.
+- **PowerShell of Veeam needs a Backup Administrator, and the agent has no rights.** So neither the agent nor its worker runs it, but a task of Windows, under an account that an administrator of that machine chose there. It writes a file that the agent reads. The account can write in that one folder, and can't read the credential of the agent. Nexus can't turn this on, or change what it runs.
+- The script has no input. Veeam doesn't describe the objects for jobs, repositories and restore points, so the fields were compared with published scripts that were tried on 12.3 and 13.
+- When it can't be read, the backups from before stay, with their time, and after 6 hours there is an alert.
 
 ## Design guideline work
 

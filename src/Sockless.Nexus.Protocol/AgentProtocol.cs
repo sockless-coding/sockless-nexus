@@ -37,6 +37,9 @@ public sealed record AgentReport
     /// <summary>What is connected to it with a cable for data, usually USB.</summary>
     public List<UpsReport> Ups { get; init; } = [];
 
+    /// <summary>Null on a machine without backup software that the agent may read.</summary>
+    public BackupServerReport? Backups { get; init; }
+
     /// <summary>Null when it could not be read, and when Nexus has it already: then only the hash is sent.</summary>
     public SoftwareReport? Software { get; init; }
     public string? SoftwareHash { get; init; }
@@ -104,6 +107,7 @@ public sealed record UpdateResponse(string? Version);
 [JsonSerializable(typeof(EnrolRequest))]
 [JsonSerializable(typeof(EnrolResponse))]
 [JsonSerializable(typeof(AgentReport))]
+[JsonSerializable(typeof(BackupServerReport))]
 [JsonSerializable(typeof(ReportResponse))]
 [JsonSerializable(typeof(UpdateRequest))]
 [JsonSerializable(typeof(UpdateResponse))]
