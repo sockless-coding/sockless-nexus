@@ -17,6 +17,7 @@ Last updated: 2026-12-31. Read this first when picking the work up again, and up
 - Phase 6: changing devices with preview, confirmation, read-back and undo: pfSense reservations, and description, state and VLANs of Juniper ports
 - Phase 7: restart and power-cycle through UniFi, start, shut down, name and tag in Proxmox, add VLANs, and a guided list for a new VLAN. Not the firewall part of it
 - Phase 8: racks with a drawing to drag in, patch panels, cables, power, and labels with QR codes
+- Added to phase 8 after release 2026.12.15: things side by side in a rack, on a shelf, or on top of something else
 - Phase 9: floor maps with pins for devices, racks and outlets, layers, and a list of what has no place yet
 - Phase 10: the agent for Linux, Windows and containers, with a scan of its own network
 - Added to phase 10 after the first release: agents update themselves to the version of Nexus, from GitHub or through Nexus

@@ -6,6 +6,11 @@
     var canEdit = User.Can(Capabilities.EditInventory);
     int Row(RackItem item) => rack.CountsFromTop ? item.Unit - 1 : rack.Height - item.Last;
     string Cut(string text, int most) => text.Length <= most ? text : text[..(most - 1)] + "…";
+    // As wide as it is, and mirrored at the rear.
+    int Scale(int mm) => (int)Math.Round(mm * (Wide - 2) / (double)Rack.InnerWidth);
+    int X(RackItem item) => Side + 1 + Scale(Model.Face == RackFace.Front ? item.Left : Rack.InnerWidth - item.Left - item.Width);
+    int Letters(int width, string words) => Math.Max(1, (int)((width - 14 - (words == "" ? 0 : words.Length * 6 + 8)) / 7.7));
+    int Depth(RackItem item) => rack.Items.Count(i => rack.CarriedBy(i).Contains(item));
     var other = Model.Face == RackFace.Front ? "rear" : "front";
 }
 <figure>
@@ -19,27 +24,49 @@
             <text class="rack-number" x="@(Side + Wide + 6)" y="@(row * U + 17)">@unit</text></g>
             if (row > 0) { <line class="rack-line" x1="@Side" x2="@(Side + Wide)" y1="@(row * U + 1)" y2="@(row * U + 1)" /> }
         }
-        @foreach (var item in Model.Page.Items.Where(i => i.Unit > 0 && (i.Face == Model.Face || !i.IsHalfDepth)))
+        @foreach (var item in Model.Page.Items.Where(i => i.Unit > 0 && (i.Face == Model.Face || !i.IsHalfDepth)).OrderBy(Depth)) // what stands on a shelf is drawn in front of it
         {
             var (name, device, isHere) = (Model.Page.NameOf(item), Model.Page.DeviceOf(item), item.Face == Model.Face);
+            var (x, width) = (X(item), Scale(item.Width));
+            var stands = Model.Page.CarrierOf(item);
             var (y, height) = (Row(item) * U + 2, item.Height * U - 2);
-            var words = string.Join(" ", new[] { device?.Status == DeviceStatus.Missing ? "missing" : null, isHere ? null : other, item.IsHalfDepth ? "½" : null }.OfType<string>());
+            if (stands is { DeviceId: null } && stands.Unit > 0 && rack.BottomOf(stands.Place) == rack.BottomOf(item.Place)) { height -= 6; } // the shelf stays in sight below it
+            var onTop = rack.Items.Where(i => i.Unit == 0 && i.StandsOnId == item.Id && i.Face == Model.Face).ToList();
+            var isCovered = rack.Items.Exists(i => i.StandsOnId == item.Id && i.Unit > 0 && i.Unit <= item.Last && item.Unit <= i.Last);
+            var baseline = onTop.Count > 0 ? y + height - 4 : y + height / 2 + 5;
+            var spoken = string.Join(" ", new[] { onTop.Count switch { 0 => null, 1 => Cut(Model.Page.NameOf(onTop[0]), 12) + " on top", var many => $"{many} on top" }, device?.Status == DeviceStatus.Missing ? "missing" : null, isHere ? null : other, item.IsHalfDepth ? "½" : null }.OfType<string>());
+            var words = width >= 200 ? spoken : width < 100 ? device?.Status == DeviceStatus.Missing ? "!" : "" : onTop.Count > 0 ? $"+{onTop.Count}" : spoken; // the rest is in the accessible name and the table
             var units = item.Height == 1 ? $"unit {item.Unit}" : $"units {item.Unit} to {item.Last}";
+            if (stands is not null) { units += ", on " + Model.Page.NameOf(stands); }
             if (isHere)
             {
-                <a class="rack-item @(device is null ? "blank" : "")" href="@(device is not null ? $"/devices/{device.Id}" : canEdit ? $"/racks/{rack.Id}/items/{item.Id}" : $"/racks/{rack.Id}")" data-item="@item.Id" data-unit="@item.Unit" data-height="@item.Height" data-half="@(item.IsHalfDepth ? "true" : "false")" aria-label="@name, @units@(words == "" ? "" : ", " + words.Replace("½", "half depth"))">
+                <a class="rack-item @(device is null ? "blank" : "")" href="@(device is not null ? $"/devices/{device.Id}" : canEdit ? $"/racks/{rack.Id}/items/{item.Id}" : $"/racks/{rack.Id}")" data-item="@item.Id" data-unit="@item.Unit" data-height="@item.Height" data-half="@(item.IsHalfDepth ? "true" : "false")" data-left="@item.Left" data-width="@item.Width" data-on="@item.StandsOnId" data-shelf="@(device is null ? "true" : "false")" aria-label="@name, @units@(spoken == "" ? "" : ", " + spoken.Replace("½", "half depth"))">
                     <title>@name, @units</title>
-                    <rect x="@(Side + 1)" y="@y" width="@(Wide - 2)" height="@height" />
-                    <text x="@(Side + 8)" y="@(y + height / 2 + 5)">@Cut(name, words.Length > 3 ? 22 : 30)</text>
-                    <text class="rack-word" x="@(Side + Wide - 8)" y="@(y + height / 2 + 4)" text-anchor="end">@words</text>
+                    <rect x="@x" y="@y" width="@width" height="@height" />
+                    @if (!isCovered)
+                    {
+                        <g><text x="@(x + 7)" y="@baseline">@Cut(name, Letters(width, words))</text>
+                        <text class="rack-word" x="@(x + width - 7)" y="@(baseline - 1)" text-anchor="end">@words</text></g>
+                    }
                 </a>
+                foreach (var small in onTop)
+                {
+                    var (what, smallDevice) = (Model.Page.NameOf(small), Model.Page.DeviceOf(small));
+                    <a class="rack-item small @(smallDevice is null ? "blank" : "")" href="@(smallDevice is not null ? $"/devices/{smallDevice.Id}" : canEdit ? $"/racks/{rack.Id}/items/{small.Id}" : $"/racks/{rack.Id}")" aria-label="@what, on @name@(smallDevice?.Status == DeviceStatus.Missing ? ", missing" : "")">
+                        <title>@what, on @name</title>
+                        <rect x="@X(small)" y="@y" width="@Scale(small.Width)" height="8" />
+                    </a>
+                }
             }
             else
             {
                 <g class="rack-item other" aria-hidden="true">
-                    <rect x="@(Side + 1)" y="@y" width="@(Wide - 2)" height="@height" />
-                    <text x="@(Side + 8)" y="@(y + height / 2 + 5)">@Cut(name, 22)</text>
-                    <text class="rack-word" x="@(Side + Wide - 8)" y="@(y + height / 2 + 4)" text-anchor="end">@words</text>
+                    <rect x="@x" y="@y" width="@width" height="@height" />
+                    @if (!isCovered)
+                    {
+                        <g><text x="@(x + 7)" y="@baseline">@Cut(name, Letters(width, words))</text>
+                        <text class="rack-word" x="@(x + width - 7)" y="@(baseline - 1)" text-anchor="end">@words</text></g>
+                    }
                 </g>
             }
         }

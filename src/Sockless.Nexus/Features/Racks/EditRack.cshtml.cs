@@ -40,6 +40,8 @@ public sealed class EditRackModel(NexusDbContext db) : PageModel
             return NotFound();
         if (rack.Items.Where(i => i.Unit > 0).Select(i => i.Last).DefaultIfEmpty().Max() is var highest && highest > Input.Height)
             ModelState.AddModelError("Input.Height", $"There is something in unit {highest}. Move it first.");
+        if (Input.CountsFromTop != rack.CountsFromTop && rack.Items.Exists(i => i.Unit > 0 && i.StandsOnId is not null))
+            ModelState.AddModelError("", "Things in this rack stand on something, and counting the other way would turn them upside down. Set them to stand on nothing first.");
         if (Input.LocationId is { } location && Locations.TrueForAll(l => l.Location.Id != location))
             ModelState.AddModelError("", "This location is gone. Choose another one.");
         if (!ModelState.IsValid)

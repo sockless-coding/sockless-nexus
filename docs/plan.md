@@ -170,7 +170,7 @@ This is the hardest part of the project, so it is built and tested before the se
 | `ConfigBackup` | A copy of the configuration of a device, compressed and encrypted |
 | `ProtectedPath` | An interface, port or VLAN that changes must not touch, worked out or entered |
 | `Location` | Tree: site → building → floor → room |
-| `Rack`, `RackItem` | Height in U, numbering direction; an item has start U, height, face, depth, and a device or a label ("shelf", "blank") |
+| `Rack`, `RackItem` | Height in U, numbering direction; an item has start U, height, face, depth, width, place from the left, what it stands on, and a device or a label ("shelf", "blank") |
 | `FloorMap`, `MapPin`, `MapRoom` | Image and scale for a floor; a pin holds a device, rack or outlet at a position stored as a fraction of the image; a room is the outline of a location, stored the same way |
 | `AuditEntry` | Who changed what |
 
@@ -534,6 +534,8 @@ Juniper has the best undo, but a mistake there is felt by everyone. So the machi
 - The guideline components are written, but not merged in `sockless-guidelines` yet. That is why the first box is open.
 - Something is mounted in a rack once. Unit 0 means beside the units, for example a vertical power strip. Two half-depth items can share a unit, one in front and one at the back.
 - Items don't have to be devices: a shelf or a blank panel is only a name.
+- Something can be narrower than the rack: its width and its place from the left are in millimetres, out of 450 between the posts, always seen from the front. That way two or more things fit side by side.
+- Something can stand on something else in the same rack. On a shelf it may share the units of the shelf; on a device it starts right above it, or takes no unit at all, such as a small computer on top of a server. It comes along when what carries it moves, and nothing moves when one of them doesn't fit. Dragged off, it stands on nothing. Putting it on something is done in the form.
 - Patch panels, wall outlets and power strips are devices of their own kind, entered by hand. A cable goes from one port or socket to another, and Nexus follows it through panels and outlets to what is at the end.
 - Entered cables don't feed the topology or the protected paths yet. Those use what was collected and what was entered as "plugged in at".
 - The QR code on a label holds the address of the device in Nexus, so it stops working when that address changes.

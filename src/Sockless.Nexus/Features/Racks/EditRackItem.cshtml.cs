@@ -20,6 +20,10 @@ public sealed class EditRackItemModel(NexusDbContext db) : PageModel
         [Range(1, Rack.MaxHeight, ErrorMessage = "Enter a number from 1 to 60.")] public int Height { get; set; } = 1;
         public RackFace Face { get; set; }
         public bool IsHalfDepth { get; set; }
+        [Range(10, Rack.InnerWidth, ErrorMessage = "Enter a number from 10 to 450.")] public int Width { get; set; } = Rack.InnerWidth;
+        [Range(0, Rack.InnerWidth, ErrorMessage = "Enter a number from 0 to 450.")] public int Left { get; set; }
+        public Guid? StandsOnId { get; set; }
+        public RackPlace Place => new(Unit, Height, Face, IsHalfDepth, Left, Width, StandsOnId);
     }
 
     [BindProperty(SupportsGet = true)] public Guid RackId { get; set; }
@@ -30,6 +34,9 @@ public sealed class EditRackItemModel(NexusDbContext db) : PageModel
 
     /// <summary>What is in no rack yet, and this one itself.</summary>
     public List<Device> Devices { get; private set; } = [];
+
+    /// <summary>What can carry it: everything in the rack, except itself and what stands on it.</summary>
+    public List<(Guid Id, string Name)> Carriers { get; private set; } = [];
     private Dictionary<Guid, string> _names = [];
 
     public async Task<IActionResult> OnGetAsync(CancellationToken ct)
@@ -37,7 +44,7 @@ public sealed class EditRackItemModel(NexusDbContext db) : PageModel
         if (await LoadAsync(ct) is not { } item)
             return NotFound();
         if (Id is not null)
-            Input = new() { DeviceId = item.DeviceId, Label = item.Label, Unit = item.Unit, Height = item.Height, Face = item.Face, IsHalfDepth = item.IsHalfDepth };
+            Input = new() { DeviceId = item.DeviceId, Label = item.Label, Unit = item.Unit, Height = item.Height, Face = item.Face, IsHalfDepth = item.IsHalfDepth, Width = item.Width, Left = item.Left, StandsOnId = item.StandsOnId };
         return Page();
     }
 
@@ -51,16 +58,22 @@ public sealed class EditRackItemModel(NexusDbContext db) : PageModel
             ModelState.AddModelError("Input.Label", "Choose a device, or say what it is.");
         if (Input.DeviceId is { } device && Devices.TrueForAll(d => d.Id != device))
             ModelState.AddModelError("Input.DeviceId", "This device is in a rack already, or gone.");
-        if (ModelState.IsValid && Rack.Problem(new() { Id = item.Id, Unit = Input.Unit, Height = Input.Height, Face = Input.Face, IsHalfDepth = Input.IsHalfDepth }, NameOf) is { } problem)
-            ModelState.AddModelError("Input.Unit", problem);
         if (!ModelState.IsValid)
             return Page();
 
         var before = Id is null ? null : item.Snapshot();
-        (item.DeviceId, item.Label, item.Unit, item.Height, item.Face, item.IsHalfDepth) = (Input.DeviceId, Input.DeviceId is null ? Input.Label.OrNull() : null, Input.Unit, Input.Height, Input.Face, Input.IsHalfDepth);
+        var carried = Rack.CarriedBy(item).ConvertAll(i => (Item: i, Before: i.Snapshot()));
+        (item.DeviceId, item.Label) = (Input.DeviceId, Input.DeviceId is null ? Input.Label.OrNull() : null); // only a shelf shares its units
+        if (Rack.Put(item, Input.Place, NameOf) is { } problem)
+        {
+            ModelState.AddModelError("Input.Unit", problem);
+            return Page();
+        }
         if (Id is null)
             Rack.Items.Add(item);
         db.Record(User, Id is null ? "rack.item-added" : "rack.item-moved", $"{Rack.Name}: {NameOf(item)}", before, item.Snapshot());
+        foreach (var (other, was) in carried.Where(c => !c.Before.Equals(c.Item.Snapshot())))
+            db.Record(User, "rack.item-moved", $"{Rack.Name}: {NameOf(other)}", was, other.Snapshot());
         await db.SaveChangesAsync(ct);
         await transaction.CommitAsync(ct);
         return Redirect($"/racks/{RackId}");
@@ -88,6 +101,9 @@ public sealed class EditRackItemModel(NexusDbContext db) : PageModel
         var mounted = (await db.Racks.AsNoTracking().SelectMany(r => r.Items).Where(i => i.DeviceId != null).Select(i => i.DeviceId!.Value).ToListAsync(ct)).ToHashSet();
         Devices = [.. devices.Where(d => d.Id == item.DeviceId || (!mounted.Contains(d.Id) && d is { Status: not DeviceStatus.Retired, IsTransient: false, HostId: null })).OrderBy(d => d.Name, StringComparer.CurrentCultureIgnoreCase)];
         ItemName = NameOf(item);
+        var carried = rack.CarriedBy(item);
+        Carriers = [.. rack.Items.Where(i => i.Id != item.Id && !carried.Contains(i)).OrderBy(NameOf, StringComparer.CurrentCultureIgnoreCase)
+            .Select(i => (i.Id, $"{NameOf(i)} ({(i.Unit == 0 ? "no unit" : i.Height == 1 ? $"unit {i.Unit}" : $"units {i.Unit} to {i.Last}")})"))];
         return item;
     }
 }

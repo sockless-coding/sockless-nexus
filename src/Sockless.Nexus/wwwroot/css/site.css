@@ -208,7 +208,7 @@ del { color: var(--sl-danger); } ins { color: var(--sl-success); text-decoration
 .rack-view { display: block; font: 0.8125rem var(--sl-font-body); user-select: none; } .rack-view text { fill: var(--sl-text); }
 .rack-frame { fill: var(--sl-surface); stroke: var(--sl-border); } .rack-line { stroke: var(--sl-border); stroke-opacity: 0.4; }
 .rack-view .rack-number { font: 0.6875rem var(--sl-font-mono); fill: var(--sl-text-secondary); } .rack-view .rack-word { font-size: 0.6875rem; fill: var(--sl-text-secondary); }
-.rack-item rect { fill: var(--sl-raised); stroke: var(--sl-border); } .rack-item.blank rect { stroke-dasharray: 6 4; } .rack-item.other rect { stroke-dasharray: 2 3; fill: var(--sl-surface); }
+.rack-item rect { fill: var(--sl-raised); stroke: var(--sl-border); } .rack-item.blank rect { stroke-dasharray: 6 4; } .rack-item.small rect { stroke: var(--sl-text-secondary); } .rack-item.other rect { stroke-dasharray: 2 3; fill: var(--sl-surface); }
 a.rack-item { outline: none; } a.rack-item:hover rect, a.rack-item:focus-visible rect { stroke: var(--sl-accent); stroke-width: 2; }
 .rack-target { pointer-events: none; } .rack-target rect { fill: var(--sl-surface); fill-opacity: 0.85; stroke: var(--sl-accent); stroke-width: 2; } .rack-target.taken rect { stroke: var(--sl-danger); stroke-dasharray: 6 4; }
 .labels { display: grid; grid-template-columns: repeat(auto-fill, minmax(18rem, 1fr)); gap: var(--sl-space-md); padding: 0; list-style: none; }
