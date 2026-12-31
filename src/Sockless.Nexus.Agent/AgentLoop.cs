@@ -17,7 +17,7 @@ internal static class AgentLoop
             try
             {
                 // Looking for updates takes a while, and has nothing to do with the power.
-                var report = await UpsReader.OfThisMachine.AddAsync(early ? HostReader.Read() : SoftwareReader.Add(HostReader.Read(), settings.SoftwareHash), ct);
+                var report = VeeamReader.Add(await UpsReader.OfThisMachine.AddAsync(early ? HostReader.Read() : SoftwareReader.Add(HostReader.Read(), settings.SoftwareHash), ct));
                 await Scanner.ScanAsync(settings.ScanNetworks, report, ct);
                 var before = settings;
                 var answer = await client.ReportAsync(report, config.Credential, ct);

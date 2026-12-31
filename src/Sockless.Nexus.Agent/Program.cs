@@ -22,6 +22,8 @@ internal static class Program
               run                                                                  report until stopped (this is what the service does)
               update                                                           install the version that Nexus asks for (done every hour)
               work                                                             change software, when Nexus asks for it (done every few minutes)
+              veeam --account <SERVER\name>                                    on a Veeam server: also report its backups, read as this account
+              veeam --remove                                                   stop that
               version
             """;
 
@@ -50,7 +52,7 @@ internal static class Program
                     Console.WriteLine("Removed. Remove the agent in Nexus too.");
                     return 0;
                 case ["show"]:
-                    Console.WriteLine(JsonSerializer.Serialize(await UpsReader.OfThisMachine.AddAsync(SoftwareReader.Add(HostReader.Read(), null), stop.Token), new ProtocolJson(new(ProtocolJson.Default.Options) { WriteIndented = true }).AgentReport));
+                    Console.WriteLine(JsonSerializer.Serialize(VeeamReader.Add(await UpsReader.OfThisMachine.AddAsync(SoftwareReader.Add(HostReader.Read(), null), stop.Token)), new ProtocolJson(new(ProtocolJson.Default.Options) { WriteIndented = true }).AgentReport));
                     return 0;
                 case ["hand-over"] when AgentConfig.RuntimeFolder is { } folder:
                     AgentConfig.HandOver(folder);
@@ -77,6 +79,17 @@ internal static class Program
                     if (await Worker.RunAsync(stop.Token) is { } did)
                         Console.WriteLine((OperatingSystem.IsWindows() ? "" : "<5>") + did); // the journal leaves out what is less than a notice
                     return 0;
+                case ["veeam", "--account", var account] when OperatingSystem.IsWindows():
+                    Installer.CheckRights();
+                    Console.WriteLine(await VeeamReader.SetUpAsync(account, stop.Token));
+                    return 0;
+                case ["veeam", "--remove"] when OperatingSystem.IsWindows():
+                    Installer.CheckRights();
+                    VeeamReader.Remove();
+                    Console.WriteLine("The agent no longer reads Veeam.");
+                    return 0;
+                case ["read-veeam"] when OperatingSystem.IsWindows(): // the task does this, and not as an administrator of this machine
+                    return VeeamReader.LookAndKeep() is null ? 0 : 1;
                 case ["version"]:
                     Console.WriteLine(HostReader.Version);
                     return 0;

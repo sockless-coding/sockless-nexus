@@ -12,6 +12,9 @@ internal static class Installer
     private const string Worker = Name + "-work", WorkUnit = "/etc/systemd/system/" + Worker + ".service", WorkTimer = "/etc/systemd/system/" + Worker + ".timer";
     private const string WindowsTask = "Sockless Nexus agent update", WindowsWork = "Sockless Nexus agent work";
 
+    /// <summary>Its own account, which has no password and no rights.</summary>
+    internal const string WindowsAccount = @"NT SERVICE\" + WindowsService;
+
     /// <summary>Where the installed program is.</summary>
     public static string InstalledProgram => OperatingSystem.IsWindows() ? Path.Combine(AgentConfig.ProgramFolder, Name + ".exe") : LinuxProgram;
 
@@ -37,6 +40,7 @@ internal static class Installer
         {
             Run("schtasks.exe", "/delete", "/f", "/tn", WindowsTask);
             Run("schtasks.exe", "/delete", "/f", "/tn", WindowsWork);
+            VeeamReader.Remove();
             Run("sc.exe", "stop", WindowsService);
             Run("sc.exe", "delete", WindowsService);
         }
@@ -251,8 +255,6 @@ internal static class Installer
     [SupportedOSPlatform("windows")]
     private static void InstallOnWindows(AgentConfig config)
     {
-        // Its own account, which has no password and no rights.
-        const string Account = @"NT SERVICE\" + WindowsService;
         var program = InstalledProgram;
         Run("sc.exe", "stop", WindowsService);
         Thread.Sleep(2000);
@@ -264,10 +266,10 @@ internal static class Installer
             File.Copy(Environment.ProcessPath!, program, overwrite: true);
         }
         if (Run("sc.exe", "query", WindowsService) != 0)
-            Must("sc.exe", "create", WindowsService, "binPath=", $"\"{program}\" run", "start=", "delayed-auto", "obj=", Account, "DisplayName=", "Sockless Nexus agent");
+            Must("sc.exe", "create", WindowsService, "binPath=", $"\"{program}\" run", "start=", "delayed-auto", "obj=", WindowsAccount, "DisplayName=", "Sockless Nexus agent");
         Must("sc.exe", "failure", WindowsService, "reset=", "86400", "actions=", "restart/60000");
         Directory.CreateDirectory(AgentConfig.Folder);
-        Must("icacls.exe", AgentConfig.Folder, "/inheritance:r", "/grant:r", "*S-1-5-32-544:(OI)(CI)F", "*S-1-5-18:(OI)(CI)F", Account + ":(OI)(CI)R");
+        Must("icacls.exe", AgentConfig.Folder, "/inheritance:r", "/grant:r", "*S-1-5-32-544:(OI)(CI)F", "*S-1-5-18:(OI)(CI)F", WindowsAccount + ":(OI)(CI)R");
         config.Save();
         Must("sc.exe", "start", WindowsService);
         // Not by the service, for it has no rights. Windows starts this every hour, with all of them.
@@ -275,13 +277,13 @@ internal static class Installer
         Must("schtasks.exe", "/create", "/f", "/tn", WindowsWork, "/tr", $"\"{program}\" work", "/sc", "minute", "/mo", "2", "/ru", "SYSTEM");
     }
 
-    private static void Must(string program, params string[] arguments)
+    internal static void Must(string program, params string[] arguments)
     {
         if (Run(program, arguments) is var code and not 0)
             throw new AgentException($"{program} {arguments[0]} failed with code {code}.");
     }
 
-    private static int Run(string program, params string[] arguments)
+    internal static int Run(string program, params string[] arguments)
     {
         using var process = Process.Start(new ProcessStartInfo(program, arguments) { RedirectStandardOutput = true })!;
         process.StandardOutput.ReadToEnd();

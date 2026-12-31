@@ -231,11 +231,33 @@ A large datastore on hard disks can take a while to list. Then let Nexus collect
 
 ### Veeam Backup & Replication
 
-For version 12 or newer, through the REST API of the backup server itself, not of Enterprise Manager. Whether you may use that API depends on your licence.
+For version 12 or newer. There are two ways, and which one you need depends on your licence. Use only one of them, or everything is there twice.
+
+| Licence | Way |
+|---|---|
+| Enterprise Plus, Veeam Universal License, rental | REST API |
+| Standard, Enterprise | An agent of Nexus on the backup server |
+| Community Edition | An agent. The REST API only has a part |
+
+**Through the REST API** of the backup server itself, not of Enterprise Manager:
 
 1. On the backup server, create a user for Nexus, and give it only the role **Veeam Backup Viewer** under **Users and Roles**.
 2. With multi-factor authentication, make it a service account, because Nexus can't enter a code.
 3. Add the source with that user and password. Without a port, 9419 is used.
+
+**Through an agent**, which uses the PowerShell module of Veeam. This only works when Veeam runs on Windows:
+
+1. Install the agent on the backup server. Veeam 13 also needs PowerShell 7 there.
+2. Choose an account for reading, and give it the role **Veeam Backup Administrator** under **Users and Roles**. Veeam lets no smaller role use PowerShell. It can't use multi-factor authentication. The account also has to be allowed to log on as a batch job, which administrators of that machine are.
+3. In PowerShell as administrator, run this with that account. Windows asks for its password:
+
+   ```powershell
+   & "$env:ProgramFiles\Sockless Nexus Agent\sockless-nexus-agent.exe" veeam --account SERVER\nexus
+   ```
+
+It then reads once, and says what it found. From then on, a task of Windows reads every half hour. That task always runs the same script, which only reads, and Nexus can't send it anything. The agent itself gets no new rights: it only sees the result. The password stays in Windows, and Nexus never gets it. When the password changes, run the command again. `veeam --remove` stops it.
+
+Jobs for file shares, applications and tape are not read this way. Some jobs for other hypervisors may be missing, but not the backups they make.
 
 Veeam only tells the name of what is in a backup, and a name is not enough to say which device it is. So Nexus lists its backups without a link to a device.
 

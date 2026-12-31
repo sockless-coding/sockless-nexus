@@ -3,6 +3,8 @@ namespace Sockless.Nexus.Domain;
 /// <summary>What a backup server says about its stores, its jobs and what is in its backups.</summary>
 public sealed record BackupServerFact(string Product)
 {
+    /// <summary>When it was read, if that is not when its source was. An agent reports more often than it can read this.</summary>
+    public DateTimeOffset? ReadAt { get; init; }
     public List<BackupStoreFact> Stores { get; init; } = [];
     public List<BackupJobFact> Jobs { get; init; } = [];
     public List<BackupItemFact> Items { get; init; } = [];

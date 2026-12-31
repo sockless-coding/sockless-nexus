@@ -30,6 +30,6 @@ public sealed class ListMachineBackupsModel(BackupReader backups) : PageModel
         Entries = [.. Result.Entries.OrderBy(e => e.Item.State?.IsProblem != true && !e.IsOld(Result.Days)).ThenBy(e => e.Machine?.Name ?? e.Item.Name, StringComparer.CurrentCultureIgnoreCase)];
         Jobs = [.. Result.Servers.SelectMany(s => s.Facts.Jobs.Select(j => (s, j))).OrderBy(x => x.j.IsDisabled || x.j.Result?.IsProblem != true).ThenBy(x => x.j.Name, StringComparer.CurrentCultureIgnoreCase)];
         Stores = [.. Result.Servers.SelectMany(s => s.Facts.Stores.Select(p => (s, p))).OrderBy(x => x.p.Space.Name, StringComparer.CurrentCultureIgnoreCase)];
-        Late = [.. Result.Servers.Select(s => s.Source).Where(s => !s.Enabled || s.Failures > 0 || s.IsUntrusted)];
+        Late = [.. Result.Servers.Where(s => s.Source is { Enabled: false } or { Failures: > 0 } or { IsUntrusted: true } || s.IsLate).Select(s => s.Source)];
     }
 }

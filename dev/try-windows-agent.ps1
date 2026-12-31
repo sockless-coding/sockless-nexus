@@ -67,10 +67,20 @@ Start-ScheduledTask $workTask
 $work = Receive-Request /api/agents/work made-up-credential $noWork 600
 Assert ($work.version -eq '2026.1.1') 'the worker asks for work'
 
+# Reading Veeam, from a stand-in for its module. Windows asks for the password of the account by hand, so the task itself is not made here.
+$installed = "$env:ProgramFiles\Sockless Nexus Agent\sockless-nexus-agent.exe"
+& $installed veeam --account 'nobody-with-this-name'
+Assert ($LASTEXITCODE -eq 1) 'an account that is not there is refused'
+Copy-Item -Recurse "$PSScriptRoot\FakeVeeamModule\*" "$env:ProgramFiles\WindowsPowerShell\Modules"
+$null = New-Item -ItemType Directory "$data\veeam"
+& $installed read-veeam
+Assert ($LASTEXITCODE -eq 0) 'it reads Veeam'
+
 $update = Start-Agent install
 $null = $update.Handle
-$null = Receive-Request /api/agents/report made-up-credential $settings
+$report = Receive-Request /api/agents/report made-up-credential $settings
 Wait-Agent $update
+Assert ($report.backups.jobs.Count -eq 4 -and $report.backups.readAt) 'the service reports what was read from Veeam'
 Assert ((Get-Service $service).Status -eq 'Running') 'it runs again after an update'
 
 # Its scheduled task updates it. GitHub doesn't have this version, so it comes through Nexus.
@@ -100,6 +110,7 @@ $remove = Start-Agent uninstall
 $null = $remove.Handle
 Wait-Agent $remove
 Assert (-not (Test-Path "$data\agent.json")) 'the credential is gone'
+Assert (-not (Test-Path "$data\veeam")) 'what was read from Veeam is gone'
 for ($i = 0; $i -lt 20 -and (Get-Service $service -ErrorAction Ignore); $i++) { Start-Sleep 1 }
 Assert (-not (Get-Service $service -ErrorAction Ignore)) 'the service is gone'
 Assert (-not (Get-ScheduledTask $task, $workTask -ErrorAction Ignore)) 'the scheduled tasks are gone'

@@ -10,6 +10,10 @@ public sealed class BackupReader(NexusDbContext db)
     public sealed record Server(Source Source, SourceRecord Record, Device? Device)
     {
         public BackupServerFact Facts => Record.Facts.BackupServer!;
+        public DateTimeOffset ReadAt => Facts.ReadAt ?? Record.LastSeenAt;
+
+        /// <summary>The agent reports, but couldn't read the backups for a while. It tries every half hour.</summary>
+        public bool IsLate => Record.LastSeenAt - ReadAt > TimeSpan.FromHours(6);
     }
 
     /// <param name="Machine">The device that it is a backup of. Null when nobody can tell.</param>
@@ -19,7 +23,7 @@ public sealed class BackupReader(NexusDbContext db)
         /// <summary>
         /// Counted until the server was last read, and not until now. Otherwise everything would be old when only the server is out of reach.
         /// </summary>
-        public bool IsOld(int days) => Item.LastAt is null || Item.LastAt < Server.Record.LastSeenAt.AddDays(-days);
+        public bool IsOld(int days) => Item.LastAt is null || Item.LastAt < Server.ReadAt.AddDays(-days);
     }
 
     /// <param name="Without">Machines in Proxmox VE of which no Proxmox Backup Server has a backup.</param>
@@ -29,7 +33,10 @@ public sealed class BackupReader(NexusDbContext db)
     public async Task<Result> ReadAsync(CancellationToken ct)
     {
         var days = await db.AlertSettings.Select(s => (int?)s.BackupDays).SingleOrDefaultAsync(ct) ?? AlertSettings.DefaultBackupDays;
-        var records = await db.Records.AsNoTracking().Where(r => r.MissingSince == null).Join(db.Sources.AsNoTracking().Where(s => s.Kind == SourceKind.ProxmoxBackup || s.Kind == SourceKind.Veeam), r => r.SourceId, s => s.Id, (r, s) => new { Record = r, Source = s }).ToListAsync(ct);
+        var records = await db.Records.AsNoTracking().Where(r => r.MissingSince == null).Join(db.Sources.AsNoTracking(), r => r.SourceId, s => s.Id, (r, s) => new { Record = r, Source = s })
+            // An agent reads the Veeam on its own machine.
+            .Where(x => x.Source.Kind == SourceKind.ProxmoxBackup || x.Source.Kind == SourceKind.Veeam || (x.Source.Kind == SourceKind.Agent && x.Record.Key == "host")).ToListAsync(ct);
+        records.RemoveAll(r => r.Record.Facts.BackupServer is null);
         if (records.Count == 0)
             return new([], [], [], 0, days);
 
@@ -38,7 +45,7 @@ public sealed class BackupReader(NexusDbContext db)
         var ids = guests.SelectMany(g => g).Concat(records.Select(r => r.Record.DeviceId).OfType<Guid>()).ToHashSet();
         var devices = await db.Devices.AsNoTracking().Where(d => ids.Contains(d.Id) && d.Status != DeviceStatus.Retired).ToDictionaryAsync(d => d.Id, ct);
 
-        List<Server> servers = [.. records.Where(r => r.Record.Facts.BackupServer is not null).Select(r => new Server(r.Source, r.Record, r.Record.DeviceId is { } id ? devices.GetValueOrDefault(id) : null)).OrderBy(s => s.Source.Name, StringComparer.CurrentCultureIgnoreCase)];
+        List<Server> servers = [.. records.Select(r => new Server(r.Source, r.Record, r.Record.DeviceId is { } id ? devices.GetValueOrDefault(id) : null)).OrderBy(s => s.Source.Name, StringComparer.CurrentCultureIgnoreCase)];
         List<Entry> entries = [];
         foreach (var server in servers)
         {

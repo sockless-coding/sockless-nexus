@@ -15,4 +15,7 @@
     <ProjectReference Include="../../dev/Sockless.Nexus.Fakes/Sockless.Nexus.Fakes.csproj" />
     <Using Include="Xunit" />
   </ItemGroup>
+  <ItemGroup>
+    <None Include="..\..\dev\FakeVeeamModule\**" LinkBase="FakeVeeamModule" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
 </Project>

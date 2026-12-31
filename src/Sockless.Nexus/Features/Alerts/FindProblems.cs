@@ -90,6 +90,8 @@ public sealed class FindProblems(NexusDbContext db, BackupReader backups)
         foreach (var server in read.Servers.Where(s => s is { Source.Enabled: true, Device: not null }))
         {
             var name = Name(server.Source.Name);
+            if (server.Facts.ReadAt is not null)
+                Add(AlertKind.BackupServer, $"{server.Record.Id}/read", server.Device!, !server.IsLate, server.IsLate, $"The backups on {name} can't be read", $"The agent last read them {Labels.Time(server.ReadAt)} UTC. Its page says why. Until then, nobody hears of a job that fails.", 1);
             foreach (var job in server.Facts.Jobs.Where(j => !j.IsDisabled))
                 Add(AlertKind.BackupServer, $"{server.Record.Id}/job/{job.Key}", server.Device!, job.Result?.Health == Health.Good, job.Result?.IsProblem == true, $"The job {Name(job.Name)} on {name} {(job.Result?.Health == Health.Failed ? "failed" : "gave a warning")}",
                     $"{Name(job.What)}. It says: {Name(job.Result?.Text ?? "")}.{(job.LastRunAt is { } at ? $" It ran {Labels.Time(at)} UTC." : "")}", job.Result?.Health == Health.Failed ? 1 : 0);
