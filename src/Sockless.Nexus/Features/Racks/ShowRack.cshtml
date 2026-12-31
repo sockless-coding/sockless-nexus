@@ -17,8 +17,8 @@
     </div>
     @if (canEdit && rack.Items.Count > 0)
     {
-        <p class="secondary small no-print">Drag something to move it. Or select it with Tab, move it with the arrow keys, and press Enter. Or use Move in the table.</p>
-        <form method="post" id="rack-move" asp-page-handler="Move" hidden><input type="hidden" name="mounted"><input type="hidden" name="unit"><input type="hidden" name="face"></form>
+        <p class="secondary small no-print">Drag something to move it, and what stands on it comes along. Or select it with Tab, move it with the arrow keys, and press Enter. Or use Move in the table, also to put something on a shelf.</p>
+        <form method="post" id="rack-move" asp-page-handler="Move" hidden><input type="hidden" name="mounted"><input type="hidden" name="unit"><input type="hidden" name="face"><input type="hidden" name="left"></form>
     }
 </section>
 @if (rack.Notes is not null) { <section class="card"><h2>Notes</h2><p class="lines">@rack.Notes</p></section> }
@@ -33,8 +33,8 @@
                 var device = Model.DeviceOf(item);
                 <tr>
                     <td>@if (device is null) { @item.Label } else { <a href="/devices/@device.Id">@device.Name</a> @if (device.Status != DeviceStatus.Active) { <partial name="/Features/Devices/_Status.cshtml" model="device" /> } }</td>
-                    <td class="mono">@(item.Unit == 0 ? "None" : item.Height == 1 ? $"{item.Unit}" : $"{item.Unit}–{item.Last}")</td>
-                    <td>@item.Face.Label()@(item.IsHalfDepth ? ", half depth" : "")</td>
+                    <td class="mono">@(item.Unit == 0 ? "None" : item.Height == 1 ? $"{item.Unit}" : $"{item.Unit}–{item.Last}")@if (Model.CarrierOf(item) is { } carrier) { <div class="secondary">on @Model.NameOf(carrier)</div> }</td>
+                    <td>@item.Face.Label()@(item.IsHalfDepth ? ", half depth" : "")@if (item.Width < Rack.InnerWidth && (item.Unit > 0 || item.StandsOnId is not null)) { <div class="secondary">@item.Width mm wide, @item.Left mm from the left</div> }</td>
                     <td>@device?.Model <div class="mono secondary">@device?.SerialNumber</div></td>
                     <td class="mono">@foreach (var ip in Model.AddressesOf(item)) { <div>@ip</div> }</td>
                     <td>@foreach (var line in Model.PowerOf(item)) { <div>@line</div> }</td>

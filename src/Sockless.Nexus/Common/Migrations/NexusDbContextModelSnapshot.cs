@@ -19,7 +19,7 @@ partial class NexusDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261231162120_DevicePhases";
+    public override string LastMigrationId => "20261231183434_RackShelves";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -1427,10 +1427,19 @@ partial class NexusDbContextModelSnapshot : ModelSnapshot
                 b.Property<string>("Label")
                     .HasColumnType("text");
 
+                b.Property<int>("Left")
+                    .HasColumnType("integer");
+
                 b.Property<Guid>("RackId")
                     .HasColumnType("uuid");
 
+                b.Property<Guid?>("StandsOnId")
+                    .HasColumnType("uuid");
+
                 b.Property<int>("Unit")
+                    .HasColumnType("integer");
+
+                b.Property<int>("Width")
                     .HasColumnType("integer");
 
                 b.HasKey("Id");
@@ -1439,6 +1448,8 @@ partial class NexusDbContextModelSnapshot : ModelSnapshot
                     .IsUnique();
 
                 b.HasIndex("RackId");
+
+                b.HasIndex("StandsOnId");
 
                 b.ToTable("RackItem");
             });
@@ -2255,6 +2266,11 @@ partial class NexusDbContextModelSnapshot : ModelSnapshot
                     .HasForeignKey("RackId")
                     .OnDelete(DeleteBehavior.Cascade)
                     .IsRequired();
+
+                b.HasOne("Sockless.Nexus.Domain.RackItem", null)
+                    .WithMany()
+                    .HasForeignKey("StandsOnId")
+                    .OnDelete(DeleteBehavior.SetNull);
             });
 
         modelBuilder.Entity("Sockless.Nexus.Domain.Site", b =>

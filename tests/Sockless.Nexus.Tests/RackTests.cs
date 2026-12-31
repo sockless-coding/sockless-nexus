@@ -72,6 +72,95 @@ public sealed class RackTests(PostgresFixture postgres) : IAsyncDisposable
         Assert.Equal(3, rack.Used);
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Things_stand_side_by_side_on_a_shelf_and_come_along(bool fromTop)
+    {
+        static string Name(RackItem i) => i.Label!;
+        var rack = new Rack { Height = 12, CountsFromTop = fromTop };
+        // Written as counted from the bottom.
+        int Unit(int unit, int height) => fromTop ? rack.Height - unit - height + 2 : unit;
+        RackPlace At(int unit, int height, int left = 0, int width = Rack.InnerWidth, RackItem? on = null) => new(unit == 0 ? 0 : Unit(unit, height), height, RackFace.Front, false, left, width, on?.Id);
+        string? Add(RackItem item, RackPlace place)
+        {
+            if (rack.Put(item, place, Name) is { } problem)
+                return problem;
+            rack.Items.Add(item);
+            return null;
+        }
+        RackItem shelf = new() { Label = "shelf" }, nas = new() { Label = "nas" }, pc = new() { Label = "pc" }, server = new() { Label = "server", DeviceId = Guid.NewGuid() }, pi = new() { Label = "pi" };
+        Assert.Null(Add(shelf, At(2, 1)));
+        Assert.Contains("taken by shelf", Add(nas, At(2, 4, 225, 225)));
+        Assert.Null(Add(nas, At(2, 4, 225, 225, shelf)));
+        Assert.Contains("taken by nas", Add(pc, At(2, 2, 0, 270, shelf))); // wider than what is left
+        Assert.Contains("side to side", Add(pc, At(2, 2, 300, 270, shelf)));
+        Assert.Contains("What stands on shelf", Add(pc, At(1, 1, 0, 225, shelf)));
+        Assert.Contains("What stands on shelf", Add(pc, At(4, 1, 0, 225, shelf)));
+        Assert.Null(Add(pc, At(2, 2, 0, 225, shelf)));
+
+        Assert.Null(Add(server, At(8, 2)));
+        Assert.Contains("What stands on server", Add(pi, At(8, 1, 0, 90, server)));
+        Assert.Null(Add(pi, At(0, 1, 0, 90, server)));
+        Assert.Contains("pi is there already", Add(new() { Label = "other" }, At(0, 1, 60, 90, server)));
+        Assert.Contains("on itself", rack.Put(shelf, shelf.Place with { StandsOnId = nas.Id }, Name));
+
+        // Up by three, the nas would be in the server. Nothing moves then.
+        Assert.Equal((Unit(2, 1), Unit(2, 4)), (shelf.Unit, nas.Unit));
+        Assert.Contains("nas stands on it, and can't come along", rack.Put(shelf, At(5, 1), Name));
+        Assert.Equal((Unit(2, 1), Unit(2, 4)), (shelf.Unit, nas.Unit));
+        Assert.Null(rack.Put(shelf, At(3, 1), Name));
+        Assert.Equal((Unit(3, 4), Unit(3, 2)), (nas.Unit, pc.Unit));
+
+        // On a taller server, what stands on top goes up with the top.
+        Assert.Null(rack.Put(pi, At(10, 1, 0, 90, server), Name));
+        Assert.Null(rack.Put(server, At(8, 3), Name));
+        Assert.Equal(Unit(11, 1), pi.Unit);
+        Assert.Null(rack.Put(server, server.Place with { Face = RackFace.Rear }, Name));
+        Assert.Equal(RackFace.Rear, pi.Face);
+    }
+
+    [Fact]
+    public async Task A_shelf_carries_two_things_and_a_server_a_small_one()
+    {
+        await AddAsync(("nas", DeviceKind.Storage, 0), ("server", DeviceKind.Server, 0), ("pi", DeviceKind.Computer, 0));
+        var browser = await _app.SignedInAsync(Role.Operator);
+        var url = await CreatedAsync(browser, "/racks/new", new() { ["Input.Name"] = "Cabinet", ["Input.Height"] = "12" });
+        Task<RackItem> FindAsync(string? device) => QueryAsync(db => db.Racks.AsNoTracking().SelectMany(r => r.Items).SingleAsync(i => i.DeviceId == (device == null ? null : Id(device)), Ct));
+        Dictionary<string, string> On(Guid carrier, int left, int width, Dictionary<string, string> form) => new(form) { ["Input.StandsOnId"] = $"{carrier}", ["Input.Left"] = $"{left}", ["Input.Width"] = $"{width}" };
+
+        await CreatedAsync(browser, url + "/items/new", Item("shelf", 2));
+        await CreatedAsync(browser, url + "/items/new", Item($"{Id("server")}", 8, 2));
+        var (shelf, server) = (await FindAsync(null), await FindAsync("server"));
+        await CreatedAsync(browser, url + "/items/new", On(shelf.Id, 225, 225, Item($"{Id("nas")}", 2, 4)));
+        await CreatedAsync(browser, url + "/items/new", On(server.Id, 0, 90, Item($"{Id("pi")}", 0)));
+        Assert.Contains("no longer in this rack", await (await browser.SubmitAsync(url + "/items/new", On(Guid.NewGuid(), 0, 90, Item("x", 5)))).TextAsync());
+
+        var html = await browser.GetStringAsync(url, Ct);
+        Assert.Contains("nas, units 2 to 5, on shelf", html);
+        Assert.Contains("pi, on server", html);
+        Assert.Contains("pi on top", html);
+        Assert.Contains("225 mm wide, 225 mm from the left", html);
+        Assert.Contains("on server, in no unit of its own", await browser.GetStringAsync($"/devices/{Id("pi")}", Ct));
+
+        // The shelf takes the nas along. Dragged off it, the nas stands on nothing.
+        await CreatedAsync(browser, url, new() { ["mounted"] = $"{shelf.Id}", ["unit"] = "3", ["face"] = "Front", ["left"] = "0" }, "?handler=Move");
+        var nas = await FindAsync("nas");
+        Assert.Equal((3, shelf.Id), (nas.Unit, nas.StandsOnId));
+        Assert.Contains("upside down", await (await browser.SubmitAsync(url + "/edit", new() { ["Input.Name"] = "Cabinet", ["Input.Height"] = "12", ["Input.CountsFromTop"] = "true" })).TextAsync());
+        await CreatedAsync(browser, url, new() { ["mounted"] = $"{nas.Id}", ["unit"] = "4", ["face"] = "Front", ["left"] = "0" }, "?handler=Move");
+        nas = await FindAsync("nas");
+        Assert.Equal((4, 0, shelf.Id), (nas.Unit, nas.Left, nas.StandsOnId)); // on top of the shelf is still on it
+        await CreatedAsync(browser, url + "/edit", new() { ["Input.Name"] = "Cabinet", ["Input.Height"] = "20" });
+        await CreatedAsync(browser, url, new() { ["mounted"] = $"{nas.Id}", ["unit"] = "12", ["face"] = "Front", ["left"] = "0" }, "?handler=Move");
+        Assert.Null((await FindAsync("nas")).StandsOnId);
+
+        // Without the server, the small one stays in the rack.
+        await CreatedAsync(browser, $"{url}/items/{server.Id}", [], "?handler=Remove");
+        Assert.Equal((0, null), ((await FindAsync("pi")).Unit, (await FindAsync("pi")).StandsOnId));
+        await CreatedAsync(browser, url + "/edit", [], "?handler=Delete");
+    }
+
     [Fact]
     public async Task A_rack_is_filled_moved_around_in_and_deleted()
     {

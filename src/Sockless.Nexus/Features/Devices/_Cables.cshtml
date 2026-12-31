@@ -15,7 +15,7 @@
                 @if (Model.MapPlace is { } spot) { <a class="btn" href="/maps/@spot.Map.Id?pin=@spot.Pin.Id">Show on map</a> }
                 <a class="btn" href="/labels?device=@id">Label</a>
             </div></div>
-        @if (Model.RackPlace is { } place) { <p>In <a href="/racks/@place.Rack.Id">@place.Rack.Name</a>, @(place.Item.Unit == 0 ? "beside the units" : place.Item.Height == 1 ? $"unit {place.Item.Unit}" : $"units {place.Item.Unit} to {place.Item.Last}"), @(place.Item.Face.Label().ToLowerInvariant()).</p> }
+        @if (Model.RackPlace is { } place) { <p>In <a href="/racks/@place.Rack.Id">@place.Rack.Name</a>, @(place.Rack.Items.Find(i => i.Id == place.Item.StandsOnId) is { } carrier ? $"on {(carrier.DeviceId is { } below ? Model.NameOf(below) : carrier.Label)}, " : "")@(place.Item.Unit == 0 ? place.Item.StandsOnId is null ? "beside the units" : "in no unit of its own" : place.Item.Height == 1 ? $"unit {place.Item.Unit}" : $"units {place.Item.Unit} to {place.Item.Last}"), @(place.Item.Face.Label().ToLowerInvariant()).</p> }
         @if (network.Count > 0)
         {
             <table>
