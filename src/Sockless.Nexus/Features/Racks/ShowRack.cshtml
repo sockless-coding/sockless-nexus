@@ -34,7 +34,7 @@
                 <tr>
                     <td>@if (device is null) { @item.Label } else { <a href="/devices/@device.Id">@device.Name</a> @if (device.Status != DeviceStatus.Active) { <partial name="/Features/Devices/_Status.cshtml" model="device" /> } }</td>
                     <td class="mono">@(item.Unit == 0 ? "None" : item.Height == 1 ? $"{item.Unit}" : $"{item.Unit}–{item.Last}")@if (Model.CarrierOf(item) is { } carrier) { <div class="secondary">on @Model.NameOf(carrier)</div> }</td>
-                    <td>@item.Face.Label()@(item.IsHalfDepth ? ", half depth" : "")@if (item.Width < Rack.InnerWidth && (item.Unit > 0 || item.StandsOnId is not null)) { <div class="secondary">@item.Width mm wide, @item.Left mm from the left</div> }</td>
+                    <td>@item.Face.Label()@(item.IsHalfDepth ? ", half depth" : "")@if (item.Width < Rack.InnerWidth && (item.Unit > 0 || item.StandsOnId is not null)) { <div class="secondary">@item.Width mm wide, @item.Left mm from the left</div> }@if (item.HeightMm is { } high) { <div class="secondary">@high.ToString("0.#", System.Globalization.CultureInfo.InvariantCulture) mm high</div> }</td>
                     <td>@device?.Model <div class="mono secondary">@device?.SerialNumber</div></td>
                     <td class="mono">@foreach (var ip in Model.AddressesOf(item)) { <div>@ip</div> }</td>
                     <td>@foreach (var line in Model.PowerOf(item)) { <div>@line</div> }</td>

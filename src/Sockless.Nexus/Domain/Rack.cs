@@ -9,6 +9,22 @@ public sealed class Rack
     /// <summary>Between the posts of a 19-inch rack, in millimetres.</summary>
     public const int InnerWidth = 450;
 
+    /// <summary>One unit, in millimetres.</summary>
+    public const decimal UnitMm = 44.45m;
+
+    /// <summary>
+    /// The units that something of this height takes. Up to a quarter of a unit more doesn't take the next one:
+    /// a device of 183 mm counts as 4 units, although those are 178 mm.
+    /// </summary>
+    public static int UnitsFor(decimal millimetres) => Math.Max(1, (int)Math.Ceiling(millimetres / UnitMm - 0.25m));
+
+    /// <summary>The lowest number of the units that something takes when it stands on the bottom of a shelf. -1 when it doesn't fit.</summary>
+    public int UnitOn(RackItem shelf, int height) => (CountsFromTop ? shelf.Last - height + 1 : shelf.Unit) is > 0 and var unit ? unit : -1;
+
+    /// <summary>Whether something else fits behind it. What stands on a shelf of half depth doesn't reach further back than that shelf.</summary>
+    public bool LeavesRoomBehind(RackItem item) =>
+        item.IsHalfDepth || (Items.Find(i => i.Id == item.StandsOnId) is { DeviceId: null } shelf && LeavesRoomBehind(shelf));
+
     public Guid Id { get; init; } = Guid.CreateVersion7();
     public string Name { get; set; } = "";
     public Guid? LocationId { get; set; }
@@ -113,7 +129,7 @@ public sealed class Rack
                 return Items.Find(other => other.Id != item.Id && other.Unit == 0 && other.StandsOnId == standsOn && other.Face == item.Face && other.Place.IsAbove(item.Place)) is { } there
                     ? $"{nameOf(there)} is there already." : null;
         }
-        return Items.Find(other => other.Id != item.Id && other.Collides(item) && !IsWithin(item, other) && !IsWithin(other, item)) is { } taken
+        return Items.Find(other => other.Id != item.Id && other.Overlaps(item) && (other.Face == item.Face || !LeavesRoomBehind(other) || !LeavesRoomBehind(item)) && !IsWithin(item, other) && !IsWithin(other, item)) is { } taken
             ? $"{(taken.Height == 1 ? $"Unit {taken.Unit} is" : $"Units {taken.Unit} to {taken.Last} are")} taken by {nameOf(taken)}{(taken.Face == item.Face ? "" : $", which is mounted at the {taken.Face.ToString().ToLowerInvariant()}")}." : null;
     }
 
@@ -122,7 +138,7 @@ public sealed class Rack
 }
 
 /// <summary>Where something is in a rack.</summary>
-public sealed record RackPlace(int Unit, int Height, RackFace Face, bool IsHalfDepth, int Left, int Width, Guid? StandsOnId)
+public sealed record RackPlace(int Unit, int Height, RackFace Face, bool IsHalfDepth, int Left, int Width, Guid? StandsOnId, decimal? HeightMm = null)
 {
     public int Last => Unit + Height - 1;
 
@@ -154,18 +170,20 @@ public sealed class RackItem
     /// <summary>In millimetres. Several narrow things can be side by side.</summary>
     public int Width { get; set; } = Rack.InnerWidth;
 
+    /// <summary>Its real height, when a person entered it. The units follow from it.</summary>
+    public decimal? HeightMm { get; set; }
+
     /// <summary>What carries it, such as a shelf. With unit 0 it lies on top of that without taking a unit.</summary>
     public Guid? StandsOnId { get; set; }
     public int Last => Unit + Height - 1;
 
     public RackPlace Place
     {
-        get => new(Unit, Height, Face, IsHalfDepth, Left, Width, StandsOnId);
-        set => (Unit, Height, Face, IsHalfDepth, Left, Width, StandsOnId) = (value.Unit, value.Height, value.Face, value.IsHalfDepth, value.Left, value.Width, value.StandsOnId);
+        get => new(Unit, Height, Face, IsHalfDepth, Left, Width, StandsOnId, HeightMm);
+        set => (Unit, Height, Face, IsHalfDepth, Left, Width, StandsOnId, HeightMm) = (value.Unit, value.Height, value.Face, value.IsHalfDepth, value.Left, value.Width, value.StandsOnId, value.HeightMm);
     }
 
-    public bool Collides(RackItem other) => Unit > 0 && other.Unit > 0 && Unit <= other.Last && other.Unit <= Last && Place.IsAbove(other.Place)
-        && (Face == other.Face || !IsHalfDepth || !other.IsHalfDepth);
+    public bool Overlaps(RackItem other) => Unit > 0 && other.Unit > 0 && Unit <= other.Last && other.Unit <= Last && Place.IsAbove(other.Place);
 
-    public object Snapshot() => new { DeviceId, Label, Unit, Height, Face = Face.ToString(), IsHalfDepth, Left, Width, StandsOnId };
+    public object Snapshot() => new { DeviceId, Label, Unit, Height, Face = Face.ToString(), IsHalfDepth, Left, Width, StandsOnId, HeightMm };
 }

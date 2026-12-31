@@ -69,6 +69,7 @@ Last updated: 2026-12-31. Read this first when picking the work up again, and up
 - Release 2026.12.13, with servers through their BMC, containers on a macvlan, and phase 24: UPSs
 - Release 2026.12.14, with phase 25: backups of machines
 - Release 2026.12.15, with phases 26 and 27, power outlets and phases on floor maps, and the topology from the internet
+- Added to phase 8 after release 2026.12.16: the real height of what stands on a shelf, in millimetres
 - Release 2026.12.16, with things side by side in a rack, on a shelf, or on top of something else
 - Phase 13, except for the trial: the first release (2026.12.1), release workflow, backup and restore, README with setup per vendor, and a security review
 

@@ -216,6 +216,7 @@ public sealed class NexusDbContext(DbContextOptions<NexusDbContext> options) : I
             e.HasIndex(i => i.DeviceId).IsUnique();
             e.HasOne<Device>().WithMany().HasForeignKey(i => i.DeviceId).OnDelete(DeleteBehavior.Cascade);
             e.HasOne<RackItem>().WithMany().HasForeignKey(i => i.StandsOnId).OnDelete(DeleteBehavior.SetNull);
+            e.Property(i => i.HeightMm).HasPrecision(6, 1);
             e.Ignore(i => i.Place);
         });
         builder.Entity<Cable>(e =>
