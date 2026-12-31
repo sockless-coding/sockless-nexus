@@ -50,7 +50,7 @@ Last updated: 2026-12-31. Read this first when picking the work up again, and up
 - Phase 22, except reading devices on Wi-Fi: kinds for smart plugs, lights, sensors and more, types of your own, a page for the smart home, and lights and plugs switched through Home Assistant. After release 2026.12.10
 - Added to phase 9 after release 2026.12.11: floor maps with many pins stay readable, with groups, a layer for the smart home, searching, and buttons to switch between map, list and what isn't placed
 - Added to phase 9 as well: rooms drawn on a floor map, which fill in the location of what is placed in them
-- Added to phase 9 after release 2026.12.12: power outlets added on the map itself, with the phase that they are on. What is plugged in follows its outlet, what is wired gets its own, and devices can be filtered by phase
+- Added to phase 9 after release 2026.12.14: power outlets added on the map itself, with the phase that they are on. What is plugged in follows its outlet, what is wired gets its own, and devices can be filtered by phase
 - Phase 23, reading only: servers with IPMI over Redfish, with fans, power supplies, sensors, disks and alerts. After release 2026.12.11
 - Added to phase 23: computers with Intel AMT, over HTTPS or, when an Admin allows it for that source, HTTP. An Admin can turn them on or off, or reset them, with a preview
 - Release 2026.12.12, with readable floor maps, rooms, and phase 23: servers over Redfish and computers with Intel AMT
@@ -59,12 +59,15 @@ Last updated: 2026-12-31. Read this first when picking the work up again, and up
 - Fixed in phase 3 after release 2026.12.12: who had an address before is no longer shown as a conflict on the network page
 - Phase 24: a UPS that is connected to a machine with an agent, through NUT or Eaton UPS Companion, with alerts. After release 2026.12.12. Agents need the release after that too
 - Added to phase 24: all UPSs side by side, which machine reads each, how long the battery lasts on the page of what stops, and machines that shut down when it runs low, under a rule that an Admin confirmed
-- Fixed in phase 24: a UPS that NUT repeats under a second name on the same machine is one device. After release 2026.12.12, in the agent
-- Phase 25: backups of machines, from Proxmox Backup Server and Veeam, with a page of their own and alerts. Veeam also through an agent on the backup server, for licences without its REST API. After release 2026.12.12
+- Fixed in phase 24: a UPS that NUT repeats under a second name on the same machine is one device. After release 2026.12.13, in the agent
+- Phase 25: backups of machines, from Proxmox Backup Server and Veeam, with a page of their own and alerts. Veeam also through an agent on the backup server, for licences without its REST API. After release 2026.12.13
 - An agent that can't read a part of its machine now says so in its report, and no longer stays silent. After release 2026.12.12
-- Added to phase 5 after release 2026.12.12: the topology starts at the internet, also when the firewall is a virtual machine, and has a map of networks and VLANs. pfSense has to be read once more for it
-- Phase 26, except Kubernetes: virtual machines, containers, hosts and clusters under Virtualization, and only physical devices under Devices. After release 2026.12.12
-- Phase 27: a smart meter through a gateway on its P1 port, and a page with what each phase gives and what is on it. After release 2026.12.12
+- Added to phase 5 after release 2026.12.14: the topology starts at the internet, also when the firewall is a virtual machine, and has a map of networks and VLANs. pfSense has to be read once more for it
+- Phase 26, except Kubernetes: virtual machines, containers, hosts and clusters under Virtualization, and only physical devices under Devices. After release 2026.12.14
+- Phase 27: a smart meter through a gateway on its P1 port, and a page with what each phase gives and what is on it. After release 2026.12.14
+- Release 2026.12.13, with servers through their BMC, containers on a macvlan, and phase 24: UPSs
+- Release 2026.12.14, with phase 25: backups of machines
+- Release 2026.12.15, with phases 26 and 27, power outlets and phases on floor maps, and the topology from the internet
 - Phase 13, except for the trial: the first release (2026.12.1), release workflow, backup and restore, README with setup per vendor, and a security review
 
 The security review looked at role checks, secrets, certificates and host keys, commands and scripts, what agents and devices send, uploads, CSV, logs, the containers and known problems in packages. It found one thing: on Windows, any local user could prepare the folder for the agent's credential and read it later. It is in Program Files now.
@@ -73,8 +76,8 @@ The security review looked at role checks, secrets, certificates and host keys, 
 
 1. The trial against the real lab, by its owner: read only at first. Started, with a Juniper switch
 2. OPNsense, and the template for Nexus in Port. Later perhaps the port forwards of pfSense under Exposures
-3. Update Gate (2026.12.6), Port (2026.12.5) and Nexus (2026.12.9) where they run, and add Gate and Port as sources. That also tries Exposures and the scans of container images for the first time
-4. Watch one older agent, from 2026.12.4 on, update itself to 2026.12.9
+3. Update Gate (2026.12.6), Port (2026.12.5) and Nexus (2026.12.15) where they run, and add Gate and Port as sources. That also tries Exposures and the scans of container images for the first time
+4. Watch one older agent, from 2026.12.4 on, update itself to 2026.12.15
 5. Software on a throwaway Windows machine, before allowing changes on a real one. Then a Debian VM with a snapshot
 6. Look at the health of a real NAS, and compare the words it uses for RAID groups and volumes with those that Nexus knows
 7. Add Home Assistant as a source, a test instance first, and merge it with its virtual machine
@@ -83,6 +86,7 @@ The security review looked at role checks, secrets, certificates and host keys, 
 10. The rest of phase 22: reading smart devices on Wi-Fi. Open question 5 in the plan comes first
 11. Turn a server and a computer that nobody needs on and off, through the BMC and through Intel AMT
 12. Add Proxmox Backup Server as a source, compare its list with what is really there, and merge it with its machine
+13. Add the smart meter as a source, and compare its phases with what the meter itself shows
 
 ## Not proven yet
 
