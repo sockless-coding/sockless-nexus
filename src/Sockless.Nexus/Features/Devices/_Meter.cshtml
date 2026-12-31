@@ -1,0 +1,13 @@
+@model (MeterFact Facts, DateTimeOffset At)
+<section class="card">
+    <div class="card-header"><h2>Power</h2><a href="/phases">What is on each phase</a></div>
+    <dl>
+        <dt>In all</dt><dd>@Labels.Watts(Model.Facts.Watts)</dd>
+        @foreach (var phase in Model.Facts.Phases)
+        {
+            string?[] parts = [phase.Watts is { } watts ? Labels.Watts(watts) : null, phase.Amperes is { } amperes ? $"{Labels.Number(amperes)} A" : null, phase.Volts is { } volts ? $"{Labels.Number(volts)} V" : null];
+            <dt>@phase.Phase</dt><dd>@string.Join(", ", parts.OfType<string>())</dd>
+        }
+        <dt>Read at</dt><dd class="mono">@Labels.Time(Model.At)</dd>
+    </dl>
+</section>

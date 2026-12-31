@@ -26,6 +26,11 @@ public static partial class Labels
     public static List<SelectListItem> PhaseOptions() =>
         [.. ((Phases[])[Phases.L1, Phases.L2, Phases.L3, Phases.L1 | Phases.L2, Phases.L1 | Phases.L3, Phases.L2 | Phases.L3, Phases.L1 | Phases.L2 | Phases.L3]).Select(p => new SelectListItem(Name(p), $"{(int)p}"))];
 
+    /// <summary>What a meter says about the grid, where below zero means that solar panels give more than is used.</summary>
+    public static string Watts(int watts) => watts < 0 ? $"gives back {-watts} W" : $"{watts} W";
+
+    public static string Number(decimal value) => value.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture);
+
     public static string Name(Phases phases) => phases switch
     {
         Phases.None => "Not known",
@@ -86,7 +91,7 @@ public static partial class Labels
         DeviceKind.Ups => "battery-100",
         DeviceKind.PatchPanel or DeviceKind.WallOutlet => "squares-2x2",
         DeviceKind.PowerStrip => "battery-100",
-        DeviceKind.PowerOutlet => "bolt",
+        DeviceKind.PowerOutlet or DeviceKind.EnergyMeter => "bolt",
         DeviceKind.SmartHome => "light-bulb",
         DeviceKind.SmartHomeHub => "signal",
         DeviceKind.SmartPlug => "power",

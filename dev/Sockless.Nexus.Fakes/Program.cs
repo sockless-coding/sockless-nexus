@@ -43,6 +43,10 @@ public static class Lab
         Console.WriteLine($"Zigbee2MQTT  {zigbee.Address}   token {FakeZigbee2Mqtt.Token}");
         Console.WriteLine($"SLZB         {slzb.Address}   user {FakeSlzb.User}, password {FakeSlzb.Password}");
 
+        var meter = new FakeSmartMeter();
+        meter.Start(18023);
+        Console.WriteLine($"Smart meter  {meter.Address}");
+
         var server = new FakeRedfish();
         await server.StartAsync(18446);
         Console.WriteLine($"Server BMC   {server.Address}   user {FakeRedfish.User}, password {FakeRedfish.Password}");

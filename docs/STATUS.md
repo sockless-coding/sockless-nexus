@@ -64,6 +64,7 @@ Last updated: 2026-12-31. Read this first when picking the work up again, and up
 - An agent that can't read a part of its machine now says so in its report, and no longer stays silent. After release 2026.12.12
 - Added to phase 5 after release 2026.12.12: the topology starts at the internet, also when the firewall is a virtual machine, and has a map of networks and VLANs. pfSense has to be read once more for it
 - Phase 26, except Kubernetes: virtual machines, containers, hosts and clusters under Virtualization, and only physical devices under Devices. After release 2026.12.12
+- Phase 27: a smart meter through a gateway on its P1 port, and a page with what each phase gives and what is on it. After release 2026.12.12
 - Phase 13, except for the trial: the first release (2026.12.1), release workflow, backup and restore, README with setup per vendor, and a security review
 
 The security review looked at role checks, secrets, certificates and host keys, commands and scripts, what agents and devices send, uploads, CSV, logs, the containers and known problems in packages. It found one thing: on Windows, any local user could prepare the folder for the agent's credential and read it later. It is in Program Files now.
@@ -110,6 +111,7 @@ The security review looked at role checks, secrets, certificates and host keys, 
 - Proxmox Backup Server: only read from a fake. Open: how long a large datastore takes to list, because a request may take 30 seconds
 - Veeam: only read from a fake. Open: what version 12 answers to a revision that it doesn't know, and how long thousands of objects take, because each is asked for its restore points
 - Veeam through the agent: the script only ran against a stand-in module, in both kinds of PowerShell. Making the task with an account and password was never tried, because Windows asks for the password by hand. Open: whether connecting works from a task, whether version 13 trusts its own certificate there, how long many restore points take, and whether one that is being made already counts
+- Smart meter: only read from a fake, and from a published example of a message. Open: whether the gateway passes on the messages unchanged, with their checksum, and how a meter without a number names itself
 - Gate and Port: read from fakes, and once from answers that the real code of both wrote in its tests. Not from a running one
 - Agent: it never ran on a physical server. The Windows service is only installed in the CI, against a stand-in for Nexus
 - Updates of agents: tried on systemd in a container with made-up releases, not yet with a real one. On Windows only the CI does it. Agents of 2026.12.3 and older need one last update by hand
@@ -141,6 +143,7 @@ The security review looked at role checks, secrets, certificates and host keys, 
 - Nexus gives an order to apply once. Anything that asks for work with the credential of an agent, such as a second worker, makes it look lost.
 - `Device.Kind` decides what Nexus does with a device, `KindName` and `KindIcon` are what a person sees. Set it with `Device.Choose`, never through `Entered.Kind`, or a type of your own stays in front of it.
 - `Device.Phases` is only what a person entered. Which phase something is on is `Cabling.PhasesOf`.
+- A source of something that Nexus doesn't reach over the network itself, such as a meter behind a gateway, has to be left out in `TopologyReader.ProtectAsync`.
 - `DeviceChanger.SwitchAsync` is the only way without a preview. Anything new that it should do needs a decision first.
 - The buttons to switch belong to a form of their own, with `form="switch"`. Inside the form around a table, Enter would press the first one.
 - A new `DeviceKind` goes at the end, needs an icon in `Labels.Icon`, and a place in `IsSmartHome` when it belongs there.

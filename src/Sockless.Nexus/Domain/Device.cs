@@ -4,7 +4,7 @@ using Sockless.Nexus.Common;
 
 namespace Sockless.Nexus.Domain;
 
-public enum DeviceKind { Other, Router, Switch, AccessPoint, Server, VirtualMachine, Container, Computer, Phone, Printer, Camera, Storage, Ups, PatchPanel, WallOutlet, PowerStrip, SmartHome, SmartHomeHub, SmartPlug, Light, Sensor, RemoteControl, Thermostat, Blind, Lock, Speaker, Appliance, PowerOutlet }
+public enum DeviceKind { Other, Router, Switch, AccessPoint, Server, VirtualMachine, Container, Computer, Phone, Printer, Camera, Storage, Ups, PatchPanel, WallOutlet, PowerStrip, SmartHome, SmartHomeHub, SmartPlug, Light, Sensor, RemoteControl, Thermostat, Blind, Lock, Speaker, Appliance, PowerOutlet, EnergyMeter }
 public enum DeviceStatus { Active, Missing, Retired }
 
 /// <summary>The phases of the mains that something is on. One that is wired to all three has all of them, and none means "not known".</summary>

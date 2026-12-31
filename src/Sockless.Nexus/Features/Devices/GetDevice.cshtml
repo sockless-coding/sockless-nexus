@@ -37,6 +37,7 @@
     }
 </section>
 @if (Model.Ups is { } ups) { <partial name="/Features/Devices/_Ups.cshtml" model="ups" /> }
+@if (Model.Meter is { } meter) { <partial name="/Features/Devices/_Meter.cshtml" model="meter" /> }
 @if (Model.Switches.Count > 0)
 {
     <section class="card">
@@ -74,7 +75,7 @@
         </dl>
     </section>
 }
-@if (device.HostId is null && device.Kind != DeviceKind.PowerOutlet)
+@if (device.HostId is null && device.Kind is not (DeviceKind.PowerOutlet or DeviceKind.EnergyMeter))
 {
     <section class="card">
         <div class="card-header"><h2>Connected to</h2>@if (canEdit) { <a class="btn" href="/devices/@device.Id/connection">@(Model.IsConnectedByHand ? "Edit" : "Enter by hand")</a> }</div>
