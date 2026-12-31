@@ -115,13 +115,18 @@ public static class ReportFromAgent
 
     /// <summary>
     /// One that can't be read at the moment, or that leaves out its serial number for once, is still the one that was there before.
-    /// What it said before is kept then.
+    /// What it said before is kept then. One that was never read is left out: nothing is known about it, and it may be a copy of another.
     /// </summary>
     private static async Task RecogniseUpsAsync(NexusDbContext db, Guid source, Snapshot snapshot, CancellationToken ct)
     {
         if (!snapshot.Devices.Exists(d => d.Ups is not null))
             return;
         var known = (await db.Records.AsNoTracking().Where(r => r.SourceId == source && r.Key.StartsWith("ups/")).ToListAsync(ct)).OrderBy(r => r.MissingSince is not null).ThenByDescending(r => r.LastSeenAt).ToList();
+        foreach (var fact in snapshot.Devices.Where(d => d.Ups is { IsLost: true } ups && !known.Exists(r => r.MissingSince is null && r.Facts.Ups?.Id == ups.Id)).ToList())
+        {
+            snapshot.Devices.Remove(fact);
+            snapshot.Notes.Add($"The UPS {fact.Ups!.Id} is left out until it can be read.");
+        }
         foreach (var (at, fact) in snapshot.Devices.Index().Where(d => d.Item.Ups is not null).ToList())
             if ((fact.Ups!.IsLost || Serial.From(null, fact.SerialNumber) is null) && known.Find(r => r.Facts.Ups?.Id == fact.Ups.Id) is { } before)
                 snapshot.Devices[at] = fact.Ups.IsLost ? before.Facts with { Ups = before.Facts.Ups! with { IsLost = true } } : fact with { Key = before.Key, SerialNumber = before.Facts.SerialNumber };

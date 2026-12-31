@@ -28,6 +28,7 @@ public sealed class UpsTests(PostgresFixture postgres) : IAsyncDisposable
         private readonly TcpListener _listener = new(IPAddress.Loopback, 0);
         public string Status { get; set; } = "OL CHRG";
         public string? Error { get; set; }
+        public string? CopyOf { get; set; }
         public int Port => ((IPEndPoint)_listener.LocalEndpoint).Port;
 
         public FakeNut()
@@ -47,6 +48,9 @@ public sealed class UpsTests(PostgresFixture postgres) : IAsyncDisposable
                     while (await reader.ReadLineAsync() is { } line && line != "LOGOUT")
                         await client.GetStream().WriteAsync(Encoding.UTF8.GetBytes(line switch
                         {
+                            "LIST UPS" when CopyOf is not null => "BEGIN LIST UPS\nUPS rack \"Big\"\nUPS nas \"Big\"\nEND LIST UPS\n",
+                            "LIST VAR nas" when Error is not null => $"ERR {Error}\n",
+                            "LIST VAR nas" => $"BEGIN LIST VAR nas\nVAR nas device.type \"ups\"\nVAR nas driver.name \"dummy-ups\"\nVAR nas driver.parameter.port \"{CopyOf}\"\nVAR nas ups.status \"{Status}\"\nEND LIST VAR nas\n",
                             "LIST UPS" => "BEGIN LIST UPS\nUPS rack \"The \\\"big\\\" one\"\nUPS strip \"Unavailable\"\nEND LIST UPS\n",
                             "LIST VAR strip" => "BEGIN LIST VAR strip\nVAR strip device.type \"pdu\"\nEND LIST VAR strip\n",
                             "LIST VAR rack" when Error is not null => $"ERR {Error}\n",
@@ -86,6 +90,25 @@ public sealed class UpsTests(PostgresFixture postgres) : IAsyncDisposable
         nut.Error = "ACCESS-DENIED";
         (found, problems) = await reader.ReadAsync(Ct);
         Assert.Equal((0, 1), (found.Count, problems.Count));
+    }
+
+    [Theory]
+    [InlineData("rack@localhost", true)]
+    [InlineData("rack@127.0.0.1:3493", true)]
+    [InlineData("rack@[::1]:3493", true)]
+    [InlineData("rack@192.0.2.10", false)] // another machine has one with the same name
+    [InlineData("other@localhost", false)]
+    [InlineData("example.dev", false)]
+    public async Task A_second_name_for_the_same_ups_is_not_another_one(string port, bool isCopy)
+    {
+        using var nut = new FakeNut { CopyOf = port };
+        var reader = new UpsReader(() => new(nut.Port, true, Nowhere, false));
+        string[] expected = isCopy ? ["nut:rack"] : ["nut:rack", "nut:nas"];
+        Assert.Equal(expected, (await reader.ReadAsync(Ct)).Found.Select(u => u.Id));
+        nut.Error = "DATA-STALE"; // then it no longer says that it is a copy
+        var (found, problems) = await reader.ReadAsync(Ct);
+        Assert.Equal(expected, found.Select(u => u.Id));
+        Assert.Empty(problems);
     }
 
     [Fact]
@@ -191,6 +214,21 @@ public sealed class UpsTests(PostgresFixture postgres) : IAsyncDisposable
         Assert.Equal([DeviceStatus.Missing, DeviceStatus.Active], (await UpsesAsync()).OrderBy(d => d.SerialNumber).Select(d => d.Status));
         await ReportAsync(credential);
         Assert.All(await UpsesAsync(), d => Assert.Equal(DeviceStatus.Missing, d.Status));
+    }
+
+    [Fact]
+    public async Task A_name_that_was_never_read_or_is_gone_does_not_become_a_device_while_it_is_lost()
+    {
+        var credential = await EnrolledAsync();
+        var (copy, lost) = (Ups() with { Id = "nut:nas", SerialNumber = "000000000000" }, new UpsReport("nut:nas") { IsLost = true });
+        await ReportAsync(credential, Ups(), lost); // the machine has only just started
+        Assert.Single(await UpsesAsync());
+
+        await ReportAsync(credential, Ups(), copy); // an older agent
+        Assert.Equal(2, (await UpsesAsync()).Count);
+        await ReportAsync(credential, Ups());
+        await ReportAsync(credential, Ups(), lost);
+        Assert.Equal([DeviceStatus.Active, DeviceStatus.Missing], (await UpsesAsync()).Select(d => d.Status).Order());
     }
 
     [Fact]
