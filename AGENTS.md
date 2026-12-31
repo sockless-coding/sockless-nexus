@@ -19,7 +19,8 @@ Items marked "Proposed" or listed as open questions in the plan are not settled.
 - Collecting never changes anything. Reading and changing are separate interfaces; a collector can't reach the changing one.
 - A device is only changed through `Common/DeviceChange`, after a person confirmed the preview. Never from a schedule, a collector or an agent.
 - Turning lights and plugs on and off through Home Assistant needs no preview: one press by an Operator or Admin, always recorded, and only for those that an Admin chose. When something depends on it, or an Admin marked it as important, it goes through the preview like everything else. Never from a schedule either.
-- The one exception to "never from a schedule": updates of software on a machine with an agent may run on a schedule, under a rule that an Admin confirmed. Never installing or removing, and never an update that would remove something.
+- The first exception to "after a person confirmed" and "never from a schedule": updates of software on a machine with an agent may run on a schedule, under a rule that an Admin confirmed. Never installing or removing, and never an update that would remove something.
+- The second and last: when the battery of a UPS runs low, machines with an agent shut down under a rule for that UPS that an Admin confirmed. Only on the word of the agent named in that rule, only while it says that the UPS runs on its battery, once per power cut, and never what Nexus or an Admin needs.
 - Changes to a protected path (how Nexus or an Admin reaches a device) are refused.
 - Values never become part of a command or script. Check them, then pass them as data (standard input, XML, JSON), or, for a checked package name, as an argument of its own without a shell. No command box in the UI.
 - Never change a device on an untested version, or when its live state differs from the preview.

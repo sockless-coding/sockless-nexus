@@ -26,8 +26,10 @@ public sealed partial class GetDeviceModel(NexusDbContext db, TopologyReader top
     public HardwareFact? Hardware => HardwareFact.Combine(Records.Select(r => r.Record.Facts.Hardware).OfType<HardwareFact>());
     public HomeAssistantFact? HomeAssistant => Records.Select(r => r.Record.Facts.HomeAssistant).FirstOrDefault(h => h is not null);
 
-    /// <summary>With when it said so.</summary>
-    public (UpsFact Facts, DateTimeOffset At)? Ups => Records.Where(r => r.Record.Facts.Ups is not null).Select(r => ((UpsFact, DateTimeOffset)?)(r.Record.Facts.Ups!, r.Record.LastSeenAt)).FirstOrDefault();
+    /// <param name="ReadBy">The machine that it is connected to.</param>
+    /// <param name="Rule">Which machines shut down with it. Null when nobody said so.</param>
+    public sealed record UpsCard(Guid Id, UpsFact Facts, DateTimeOffset At, Device? ReadBy, BatteryRule? Rule);
+    public UpsCard? Ups { get; private set; }
 
     public ZigbeeFact? Zigbee => Records.Select(r => r.Record.Facts.Zigbee).FirstOrDefault(z => z is not null);
 
@@ -119,6 +121,9 @@ public sealed partial class GetDeviceModel(NexusDbContext db, TopologyReader top
             && await db.ZigbeeMeshes.AsNoTracking().FirstOrDefaultAsync(m => m.SourceId == zigbee.SourceId && m.ReadAt != null, ct) is { } mesh && mesh.Facts.WayOf(zigbee.Key) is { } way
             && Topology.Records.Find(r => r.SourceId == zigbee.SourceId && r.Key == way.Router)?.DeviceId is { } router)
             ZigbeeWay = (Topology.Devices[router], mesh.ReadAt!.Value);
+        if (Records.Find(r => r.Record.Facts.Ups is not null).Record is { } ups)
+            Ups = new(Id, ups.Facts.Ups!, ups.LastSeenAt, Topology.Records.Find(r => r.SourceId == ups.SourceId && r.Key == "host")?.DeviceId is { } reader ? Topology.Devices.GetValueOrDefault(reader) : null,
+                await db.BatteryRules.AsNoTracking().FirstOrDefaultAsync(r => r.DeviceId == Id, ct));
         // A virtual machine is where its host is, and says so under "Runs on".
         Connections = [.. Topology.Topology.Of(Id)];
         Contradiction = Topology.Topology.Contradiction(Id);

@@ -5,8 +5,11 @@ public enum LossKind { Host, Power, PowerOverNetwork, Network }
 /// <summary>A device that stops, or can't be reached any more.</summary>
 /// <param name="Cause">What it needs, and what is gone. Not always the device that went down first.</param>
 /// <param name="Step">How many others go before it.</param>
-/// <param name="AfterBattery">A UPS keeps it up for a while.</param>
-public sealed record Loss(Device Device, Device Cause, LossKind Kind, int Step, bool AfterBattery);
+/// <param name="Batteries">The UPSs that keep it up for a while. It goes off when the last of them is empty.</param>
+public sealed record Loss(Device Device, Device Cause, LossKind Kind, int Step, IReadOnlyCollection<Guid> Batteries)
+{
+    public bool AfterBattery => Batteries.Count > 0;
+}
 
 /// <summary>
 /// Works out what else is gone when one device goes down: what runs on it, what gets its power from it, and what is only connected
@@ -74,7 +77,7 @@ public sealed class Outage
         foreach (var (id, from) in supplies.OrderBy(s => _devices[s.Key].Name, StringComparer.CurrentCultureIgnoreCase))
             if (!IsOff(id) && IsUsed(_devices[id]) && from.Count(s => !IsOut(s)) is var left && left < from.Count)
                 Weakened.Add((_devices[id], left, from.Count));
-        Unplaced = [.. _devices.Values.Where(d => IsUsed(d) && d is { IsTransient: false, HostId: null } && !IsGone(d.Id) && !Cabling.IsPassive(d.Kind) && d.Kind != DeviceKind.PowerStrip && !topology.Of(d.Id).Any())
+        Unplaced = [.. _devices.Values.Where(d => IsUsed(d) && d is { IsTransient: false, HostId: null } && !IsGone(d.Id) && !Cabling.NeedsNoNetwork(d.Kind) && !topology.Of(d.Id).Any())
             .OrderBy(d => d.Name, StringComparer.CurrentCultureIgnoreCase)];
 
         List<Loss> Sort(IEnumerable<Loss> all) => [.. all.Where(l => IsUsed(l.Device) && !l.Device.IsTransient).OrderBy(l => l.Step).ThenBy(l => l.Device.Name, StringComparer.CurrentCultureIgnoreCase)];
@@ -138,11 +141,11 @@ public sealed class Outage
             List<Loss> next = [];
             foreach (var device in _devices.Values.Where(d => !IsOff(d.Id)))
                 if (device.HostId is { } host && IsOff(host) && _devices.TryGetValue(host, out var runsOn))
-                    next.Add(new(device, runsOn, LossKind.Host, step, IsLater(host)));
+                    next.Add(new(device, runsOn, LossKind.Host, step, Batteries(host)));
                 else if (supplies.TryGetValue(device.Id, out var all) && all.TrueForAll(IsOut))
                 {
                     var last = all.OrderByDescending(s => IsLater(s.From)).ThenByDescending(s => _off.GetValueOrDefault(s.From)?.Step ?? 0).First();
-                    next.Add(new(device, _devices[last.From], last.Kind, step, device.Kind == DeviceKind.Ups || IsLater(last.From)));
+                    next.Add(new(device, _devices[last.From], last.Kind, step, device.Kind == DeviceKind.Ups ? [device.Id] : [.. all.SelectMany(s => Batteries(s.From)).Distinct()]));
                 }
             if (next.Count == 0)
                 return;
@@ -151,7 +154,8 @@ public sealed class Outage
         }
     }
 
-    private bool IsLater(Guid device) => _off.GetValueOrDefault(device)?.AfterBattery == true;
+    private IReadOnlyCollection<Guid> Batteries(Guid device) => _off.GetValueOrDefault(device)?.Batteries ?? [];
+    private bool IsLater(Guid device) => Batteries(device).Count > 0;
 
     /// <summary>
     /// Something passes on what others send when it is made for that, or when others are plugged into it. A server with a cable in two
@@ -204,7 +208,7 @@ public sealed class Outage
                     cause = above;
                     break;
                 }
-            _cutOff.TryAdd(id, new(_devices[id], _devices[cause], LossKind.Network, (_off.GetValueOrDefault(cause)?.Step ?? 0) + 1, IsLater(cause)));
+            _cutOff.TryAdd(id, new(_devices[id], _devices[cause], LossKind.Network, (_off.GetValueOrDefault(cause)?.Step ?? 0) + 1, Batteries(cause)));
         }
     }
 }

@@ -108,7 +108,8 @@ public sealed class OutageTests
         // With two supplies it goes with the last one.
         outage = Without(strip);
         Assert.Equal("ups nas pve vm", Names(outage.Off));
-        Assert.All(outage.Off, l => Assert.True(l.AfterBattery));
+        Assert.All(outage.Off, l => Assert.Equal([ups.Id], l.Batteries));
+        Assert.DoesNotContain(ups, Without(host).Unplaced); // it needs no network
         Assert.Equal((LossKind.Power, ups), (outage.Off[1].Kind, outage.Off[1].Cause));
         Assert.Empty(outage.Weakened);
 
@@ -278,6 +279,20 @@ public sealed class OutagePageTests(PostgresFixture postgres) : IAsyncDisposable
         Assert.Contains("pve.example.com", html);
         Assert.Contains("Nexus itself is gone too", html);
         Assert.Contains("To shut it down on purpose", html);
+
+        // Behind a UPS it takes as long as the battery lasts.
+        await using (var scope = _app.Services.CreateAsyncScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<NexusDbContext>();
+            var strip = Make("strip", DeviceKind.PowerStrip);
+            var agent = new Source { Name = "server-1", Kind = SourceKind.Agent };
+            db.AddRange(strip, agent, new Cable { Kind = CableKind.Power, FromId = ups.Id, ToId = strip.Id });
+            db.Add(new SourceRecord { SourceId = agent.Id, Key = "ups/nut:rack", DeviceId = ups.Id, Facts = new("ups/nut:rack") { Ups = new("nut:rack", PowerFrom.Mains) { RuntimeSeconds = 1400 } } });
+            await db.SaveChangesAsync(Ct);
+            Assert.Contains("which takes about 23 minutes at its present load", await viewer.GetStringAsync($"/devices/{strip.Id}/outage", Ct));
+            db.Remove(strip);
+            await db.SaveChangesAsync(Ct);
+        }
 
         // The one that takes the most comes first, and what nothing needs is left out.
         var list = await viewer.GetStringAsync("/topology/weak-points", Ct);

@@ -79,7 +79,7 @@ These go in `AGENTS.md` too.
 7. **Secrets are encrypted, never shown again, never logged**, and only sent to the address they were entered for.
 8. **TLS verification is never switched off.** Home lab devices have self-signed certificates: show the fingerprint on first connection, let an Admin accept it, and pin it. The same goes for SSH host keys. A changed certificate or key stops all contact and raises an alert.
 9. **Every endpoint needs a signed-in user with a suitable role**, unless this document lists it as an exception. The server enforces it.
-10. **A device is only changed through `Common/DeviceChange`**, after a person has seen the preview and confirmed it. Never from a schedule, a collector, reconciliation or an agent. The one exception is updates of software under a [rule that an Admin confirmed](#phase-15-software).
+10. **A device is only changed through `Common/DeviceChange`**, after a person has seen the preview and confirmed it. Never from a schedule, a collector, reconciliation or an agent. There are two exceptions, each under a rule that an Admin confirmed: [updates of software](#phase-15-software), and [shutting down when the battery of a UPS runs low](#phase-24-ups).
 11. **Values never become part of a command.** They are checked, then passed as data (standard input, XML or JSON), not put into a shell line or script text. The names of packages are checked too, and go to the package manager as arguments of their own, without a shell.
 12. **Never change what isn't understood.** An unknown firmware version, or a setting that is no longer what the preview showed, stops the change.
 
@@ -761,7 +761,7 @@ Something installable is useful much earlier: the release workflow can be moved 
 
 **Status: built.** The packet was seen to arrive between two containers. No real device was shut down or woken yet. Notes:
 
-- **Both are orders for the worker of an agent**, like software in phase 15: a preview, a confirmation, once, and never repeated. Nobody can put them in a rule or on a schedule.
+- **Both are orders for the worker of an agent**, like software in phase 15: a preview, a confirmation, once, and never repeated. Nobody can put them on a schedule. The only rule that shuts something down is the one of a UPS, in phase 24.
 - **Shutting down** follows the rules for a restart: the password, never what Nexus or an Admin needs, and not a host together with what runs in it. The preview says who feels it, and whether Nexus could wake the machine again.
 - A worker that can't tell Nexus that it shuts down doesn't, also not later. Otherwise a machine that somebody turned on again would go off at once.
 - A machine that was shut down from here gives no alert that its agent is silent.
@@ -911,7 +911,10 @@ Something installable is useful much earlier: the release workflow can be moved 
 - [x] A power cut is reported at once, and not with the next report
 - [ ] NUT tried with a real UPS
 - [ ] A real power cut
-- [ ] How long the battery lasts, on the page of what stops without a device
+- [x] How long the battery lasts, on the page of what stops without a device
+- [x] All UPSs side by side, and which machine reads each
+- [x] Machines with an agent shut down when the battery runs low, under a rule that an Admin confirmed
+- [ ] That tried in a real power cut
 
 **Done when:** pulling the plug of a UPS gives an alert within a minute or two, and plugging it in again solves it.
 
@@ -924,6 +927,12 @@ Something installable is useful much earlier: the release workflow can be moved 
 - **Losing the USB cable is not losing the UPS.** What it said before is kept, and an alert comes after 10 minutes, because some connections drop for a minute now and then.
 - Software that is installed but doesn't answer makes the report incomplete, so the UPS doesn't count as missing.
 - A UPS is recognised by its serial number, and by its name in NUT when it has none. With neither of them different, a new UPS in the place of an old one looks like the same device.
+- **Shutting down with a UPS** is one rule per UPS: the machines, and at how many minutes or percent. It is off until an Admin confirms it with the password, and any change takes that back. The page shows per machine who is affected, and which ones stay on because Nexus needs them.
+- The order is given when the worker of a machine asks, every minute or two, so there is no connection to machines. With reports every 2 minutes on battery, it can take up to 5 minutes. That is why fewer than 5 minutes can't be chosen.
+- It only listens to the agent that read the UPS when the rule was saved, and only to what that said in the last 5 minutes. Another agent that claims the same UPS can't shut anything down. The agent in the rule can, though: whoever takes over that machine can shut down the others in it.
+- What runs in a machine goes first, and the machine that reads the UPS last. Nobody waits longer than 5 minutes, and not at all when the UPS says that it is nearly empty.
+- Once in each power cut. An order that never arrived is given again, three times at most. Somebody who turns a machine on again keeps it on, until the power was back in between.
+- **It is no replacement for NUT or the Eaton software on the machine itself.** It needs Nexus and the network to have power, and it never shuts down the machine of Nexus.
 - Nobody hears about a power cut when Nexus or the network goes off with it. The switch and the server of Nexus belong behind a UPS too.
 
 ## Design guideline work
@@ -970,6 +979,10 @@ The guidelines cover the shell, tables, forms, badges and charts. They say nothi
 This repository is public. Answers that describe a real installation, such as models, versions and addresses, don't go in here.
 
 ### Answered
+
+On 2026-12-31:
+
+- Machines may shut down by themselves when the battery of their UPS runs low. That an Admin confirms this once, in a rule per UPS, was chosen while building it.
 
 On 2026-12-30:
 

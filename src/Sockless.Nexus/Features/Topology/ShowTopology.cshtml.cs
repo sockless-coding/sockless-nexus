@@ -52,7 +52,7 @@ public sealed class ShowTopologyModel(TopologyReader reader) : PageModel
                    where !row.Device.IsTransient
                    orderby row.Uplink.Name, Labels.SortKey(row.UplinkPort ?? ""), row.Device.Name
                    select row];
-        Unplaced = [.. devices.Values.Where(d => d is { IsTransient: false, Status: DeviceStatus.Active, HostId: null } && !placed.Contains(d.Id)).OrderBy(d => d.Name, StringComparer.CurrentCultureIgnoreCase)];
+        Unplaced = [.. devices.Values.Where(d => d is { IsTransient: false, Status: DeviceStatus.Active, HostId: null } && !Cabling.NeedsNoNetwork(d.Kind) && !placed.Contains(d.Id)).OrderBy(d => d.Name, StringComparer.CurrentCultureIgnoreCase)];
         if (!Enum.IsDefined(View) || (View == TopologyView.Unplaced && Unplaced.Count == 0))
             View = TopologyView.Map;
 

@@ -31,6 +31,7 @@ public sealed class NexusDbContext(DbContextOptions<NexusDbContext> options) : I
     public DbSet<ConfigBackup> ConfigBackups => Set<ConfigBackup>();
     public DbSet<Link> Links => Set<Link>();
     public DbSet<SwitchLink> SwitchLinks => Set<SwitchLink>();
+    public DbSet<BatteryRule> BatteryRules => Set<BatteryRule>();
     public DbSet<Protection> Protections => Set<Protection>();
     public DbSet<Rack> Racks => Set<Rack>();
     public DbSet<Cable> Cables => Set<Cable>();
@@ -325,6 +326,13 @@ public sealed class NexusDbContext(DbContextOptions<NexusDbContext> options) : I
             e.HasOne<Source>().WithMany().HasForeignKey(j => j.SourceId).OnDelete(DeleteBehavior.SetNull);
             e.HasOne<Device>().WithMany().HasForeignKey(j => j.DeviceId).OnDelete(DeleteBehavior.SetNull);
             e.HasOne<UpdateRule>().WithMany().HasForeignKey(j => j.RuleId).OnDelete(DeleteBehavior.SetNull);
+            e.HasOne<BatteryRule>().WithMany().HasForeignKey(j => j.BatteryRuleId).OnDelete(DeleteBehavior.SetNull);
+        });
+        builder.Entity<BatteryRule>(e =>
+        {
+            e.Property(r => r.Id).ValueGeneratedNever();
+            e.HasIndex(r => r.DeviceId).IsUnique();
+            e.HasOne<Device>().WithMany().HasForeignKey(r => r.DeviceId).OnDelete(DeleteBehavior.Cascade);
         });
         builder.Entity<UpdateRule>(e =>
         {
@@ -377,6 +385,10 @@ public sealed class NexusDbContext(DbContextOptions<NexusDbContext> options) : I
     /// <summary>Adds a line to the audit log, which is saved together with the change itself.</summary>
     public void Record(ClaimsPrincipal user, string action, string target, object? before, object? after) =>
         Audit.Add(AuditEntry.For(user.Identity!.Name!, action, target, before, after));
+
+    /// <summary>The agent that reads a UPS now. Null when none does.</summary>
+    public async Task<Guid?> ReaderOfUpsAsync(Guid deviceId, CancellationToken ct) =>
+        (await Records.AsNoTracking().Where(r => r.DeviceId == deviceId && r.MissingSince == null && r.Key.StartsWith("ups/")).ToListAsync(ct)).Where(r => r.Facts.Ups is not null).MaxBy(r => r.LastSeenAt)?.SourceId;
 
     /// <summary>Serialises changes that must see each other. Released when the transaction ends.</summary>
     public Task LockAsync(NexusLock which, CancellationToken ct) =>

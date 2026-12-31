@@ -177,6 +177,13 @@ public sealed class UpsTests(PostgresFixture postgres) : IAsyncDisposable
         Assert.Contains("can't read it at the moment", page);
         Assert.Contains("27 minutes", page);
         Assert.Contains("On mains", page);
+        var reader = (await QueryAsync(db => db.Devices.AsNoTracking().ToListAsync(Ct))).Single(d => d.Kind != DeviceKind.Ups).Id;
+        foreach (var html in new[] { page, WebUtility.HtmlDecode(await viewer.GetStringAsync("/ups", Ct)) })
+        {
+            Assert.Contains($"<a href=\"/devices/{reader}\">server-1</a>", html);
+            Assert.DoesNotContain("/shutdown", html); // not for a Viewer
+        }
+        Assert.Contains("80%", await viewer.GetStringAsync("/ups", Ct));
 
         await ReportAsync(credential, Ups() with { SerialNumber = null }); // some leave it out now and then
         Assert.Equal("UPS-0001", Assert.Single(await UpsesAsync()).SerialNumber);

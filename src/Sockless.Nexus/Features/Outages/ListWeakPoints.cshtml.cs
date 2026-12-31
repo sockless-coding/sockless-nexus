@@ -31,6 +31,6 @@ public sealed class ListWeakPointsModel(OutageReader reader) : PageModel
                 Rows.Add(row);
         }
         Rows = [.. Rows.OrderByDescending(r => r.TakesRouter).ThenByDescending(r => r.Off + r.CutOff).ThenByDescending(r => r.Sites).ThenBy(r => r.Device.Name, StringComparer.CurrentCultureIgnoreCase)];
-        Unplaced = read.Network.Devices.Values.Count(d => d is { Status: DeviceStatus.Active, IsTransient: false, HostId: null } && !Cabling.IsPassive(d.Kind) && d.Kind != DeviceKind.PowerStrip && !read.Stopped.Contains(d.Id) && !read.Network.Topology.Of(d.Id).Any());
+        Unplaced = read.Network.Devices.Values.Count(d => d is { Status: DeviceStatus.Active, IsTransient: false, HostId: null } && !Cabling.NeedsNoNetwork(d.Kind) && !read.Stopped.Contains(d.Id) && !read.Network.Topology.Of(d.Id).Any());
     }
 }

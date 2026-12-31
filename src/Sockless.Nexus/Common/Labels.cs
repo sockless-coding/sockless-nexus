@@ -100,6 +100,17 @@ public static partial class Labels
     /// <summary>Such as "27 minutes" or "1 h 5 min". Rounded down, because it is about a battery.</summary>
     public static string Lasts(int seconds) => seconds < 60 ? "less than a minute" : seconds < 120 ? "1 minute" : seconds < 3600 ? $"{seconds / 60} minutes" : $"{seconds / 3600} h {seconds % 3600 / 60} min";
 
+    /// <summary>Where a UPS gets its power from, with the tone of its badge.</summary>
+    public static (string Tone, string Words) Power(UpsFact ups) => ups.Power switch
+    {
+        PowerFrom.Battery when ups.IsTesting => ("info", "Tries its battery"),
+        PowerFrom.Battery => ("danger", "On battery"),
+        PowerFrom.Mains => ("success", "On mains"),
+        PowerFrom.Bypass => ("warning", "On bypass, without protection"),
+        PowerFrom.Off => ("warning", "Gives no power"),
+        _ => ("", "Not known"),
+    };
+
     /// <summary>For sorting names the way people read them: port 2 comes before port 10.</summary>
     public static string SortKey(string name) => Digits().Replace(name, m => m.Value.PadLeft(10, '0')).ToUpperInvariant();
 

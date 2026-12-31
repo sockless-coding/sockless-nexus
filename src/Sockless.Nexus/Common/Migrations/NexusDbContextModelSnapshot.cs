@@ -19,7 +19,7 @@ partial class NexusDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261230194629_MapRooms";
+    public override string LastMigrationId => "20261231095145_BatteryRules";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -424,6 +424,44 @@ partial class NexusDbContextModelSnapshot : ModelSnapshot
                 b.HasIndex("At");
 
                 b.ToTable("Audit");
+            });
+
+        modelBuilder.Entity("Sockless.Nexus.Domain.BatteryRule", b =>
+            {
+                b.Property<Guid>("Id")
+                    .HasColumnType("uuid");
+
+                b.Property<int?>("Charge")
+                    .HasColumnType("integer");
+
+                b.Property<DateTimeOffset?>("ConfirmedAt")
+                    .HasColumnType("timestamp with time zone");
+
+                b.Property<string>("ConfirmedBy")
+                    .HasColumnType("text");
+
+                b.Property<Guid>("DeviceId")
+                    .HasColumnType("uuid");
+
+                b.PrimitiveCollection<List<Guid>>("Machines")
+                    .IsRequired()
+                    .HasColumnType("uuid[]");
+
+                b.Property<int?>("Minutes")
+                    .HasColumnType("integer");
+
+                b.Property<Guid>("SourceId")
+                    .HasColumnType("uuid");
+
+                b.Property<DateTimeOffset?>("StartedAt")
+                    .HasColumnType("timestamp with time zone");
+
+                b.HasKey("Id");
+
+                b.HasIndex("DeviceId")
+                    .IsUnique();
+
+                b.ToTable("BatteryRules");
             });
 
         modelBuilder.Entity("Sockless.Nexus.Domain.Cable", b =>
@@ -1506,6 +1544,9 @@ partial class NexusDbContextModelSnapshot : ModelSnapshot
                 b.Property<Guid?>("BatchId")
                     .HasColumnType("uuid");
 
+                b.Property<Guid?>("BatteryRuleId")
+                    .HasColumnType("uuid");
+
                 b.Property<string>("By")
                     .IsRequired()
                     .HasColumnType("text");
@@ -1575,6 +1616,8 @@ partial class NexusDbContextModelSnapshot : ModelSnapshot
                 b.HasKey("Id");
 
                 b.HasIndex("BatchId");
+
+                b.HasIndex("BatteryRuleId");
 
                 b.HasIndex("DeviceId");
 
@@ -1916,6 +1959,15 @@ partial class NexusDbContextModelSnapshot : ModelSnapshot
                     .IsRequired();
             });
 
+        modelBuilder.Entity("Sockless.Nexus.Domain.BatteryRule", b =>
+            {
+                b.HasOne("Sockless.Nexus.Domain.Device", null)
+                    .WithMany()
+                    .HasForeignKey("DeviceId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
+            });
+
         modelBuilder.Entity("Sockless.Nexus.Domain.Cable", b =>
             {
                 b.HasOne("Sockless.Nexus.Domain.Device", null)
@@ -2219,6 +2271,11 @@ partial class NexusDbContextModelSnapshot : ModelSnapshot
 
         modelBuilder.Entity("Sockless.Nexus.Domain.SoftwareJob", b =>
             {
+                b.HasOne("Sockless.Nexus.Domain.BatteryRule", null)
+                    .WithMany()
+                    .HasForeignKey("BatteryRuleId")
+                    .OnDelete(DeleteBehavior.SetNull);
+
                 b.HasOne("Sockless.Nexus.Domain.Device", null)
                     .WithMany()
                     .HasForeignKey("DeviceId")

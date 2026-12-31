@@ -5,6 +5,7 @@
 <div class="page-header">
     <div><h1>Devices</h1><p>Everything on your network, and what you added yourself.</p></div>
     <div class="actions">
+        <a class="btn" href="/ups">UPSs</a>
         <a class="btn" href="/devices/export" hx-boost="false">Export</a>
         @if (User.Can(Capabilities.ManageTypes)) { <a class="btn" href="/devices/types">Types</a> }
         @if (User.Can(Capabilities.EditInventory))

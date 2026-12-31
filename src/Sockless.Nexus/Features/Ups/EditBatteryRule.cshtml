@@ -1,0 +1,29 @@
+@page "/ups/{deviceId:guid}/shutdown/edit"
+@model EditBatteryRuleModel
+@using Sockless.Nexus.Features.Ups
+@{ ViewData["Title"] = "When the battery runs low"; ViewData["Section"] = "Devices"; }
+<p class="breadcrumbs"><a href="/ups">UPSs</a> / <a href="/devices/@Model.DeviceId">@Model.Ups.Name</a> / <a href="/ups/@Model.DeviceId/shutdown">When it runs low</a> / Edit</p>
+<div class="page-header"><div><h1>When the battery of @Model.Ups.Name runs low</h1><p>Saving doesn't turn it on. The next page shows what it will do, and you confirm it there.</p></div></div>
+<form method="post" class="form">
+    <partial name="/Common/Layout/_Errors.cshtml" />
+    <section class="card">
+        <h2>When</h2>
+        <p class="secondary">Only while it runs on its battery. One of these is enough. When the UPS says itself that it is nearly empty, that counts too.</p>
+        <div class="columns">
+            <div class="field"><label asp-for="Input.Minutes">Minutes left, or less</label><input asp-for="Input.Minutes" type="number" min="@BatteryRule.MinMinutes" max="120"><p class="hint">It can take 5 minutes before a machine hears of it, and then it still has to shut down. Leave it empty to ignore the time.</p><field-error for="Input.Minutes" /></div>
+            <div class="field"><label asp-for="Input.Charge">Charge in percent, or less</label><input asp-for="Input.Charge" type="number" min="5" max="95"><p class="hint">Leave it empty to ignore the charge.</p><field-error for="Input.Charge" /></div>
+        </div>
+    </section>
+    <section class="card">
+        <fieldset>
+            <legend>Machines that shut down</legend>
+            @foreach (var (at, machine) in Model.Machines.Index())
+            {
+                <div class="check"><input type="checkbox" id="machine-@at" name="Input.Machines" value="@machine.Source.Id" checked="@Model.Input.Machines.Contains(machine.Source.Id)"><label for="machine-@at">@machine.Source.Name @if (machine.IsBehind) { <span class="badge info">Gets its power from here</span> } @if (machine.Why is not null) { <span class="badge warning">Can't now</span> }</label>@if (machine.Why is { } why) { <p class="hint">@why</p> }</div>
+            }
+            @if (Model.Machines.Count == 0) { <p class="secondary">There are no machines with an agent that can shut them down.</p> }
+            <field-error for="Input.Machines" />
+        </fieldset>
+    </section>
+    <div class="actions"><button class="btn primary" type="submit">Save</button><a class="btn" href="/ups/@Model.DeviceId/shutdown">Cancel</a></div>
+</form>

@@ -11,7 +11,7 @@ A self-hosted inventory of every device in a home lab: what it is, what it is co
 - **Racks and floor maps:** draw where everything is, and print labels with a QR code.
 - **Changes on devices**, such as a DHCP reservation or a VLAN on a port: with a preview, a password, a check afterwards and a way back. Off until you allow it.
 - **Software:** what is installed on Debian, Ubuntu, Proxmox and Windows, which updates are waiting, and what has a known vulnerability. Install, update and remove from Nexus, or let machines update at night. Off until you allow it.
-- **Power:** shut down machines with an agent, and wake devices over the network. Off until you allow it.
+- **Power:** shut down machines with an agent, and wake devices over the network. See all UPSs side by side, and let machines shut down when a battery runs low. Off until you allow it.
 - **Backups of configurations** of pfSense and Juniper every day, encrypted, with what changed since the last one. Off until you allow it.
 - **History and alerts** by webhook or email, for example for a device that nobody knows.
 - **Roles and audit log:** Viewer, Operator and Admin, and a record of every change.
@@ -254,6 +254,14 @@ Nexus also says when a newer release of Debian, Ubuntu or Proxmox VE is availabl
 Once changes are allowed for a machine with an agent, its page under **Devices** has **Shut down**. For several at once, choose them under **Software**. Nexus refuses what it needs itself, and what is on the way to it.
 
 **Wake** is on the page of every device with a network card that Nexus knows the MAC address of. Another machine in the same network sends the packet, so you need one there with an agent, where changes are allowed, that stays on. Turn on Wake-on-LAN in the device first, mostly in its firmware, and sometimes in its system too. Nothing answers such a packet, so Nexus can only say that it was sent.
+
+### Shut down when the battery of a UPS runs low
+
+Under **Devices** > **UPSs**, open **When it runs low** of a UPS. Choose the machines, and at how many minutes or percent they shut down. Then turn it on, with your password. Changes have to be allowed for each of those machines.
+
+It can take 5 minutes before a machine hears of it, so leave time for that. What runs in another machine goes first, and the machine that the UPS is connected to goes last. They stay off until somebody turns them on.
+
+Nexus needs power itself for this, and so does the network. It also never shuts down the machine that it runs on. So let NUT or the Eaton software shut down that one, and keep it on the others as a second line.
 
 ## Back up, restore and update
 

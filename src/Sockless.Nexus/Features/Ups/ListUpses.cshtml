@@ -1,0 +1,32 @@
+@page "/ups"
+@model ListUpsesModel
+@using Sockless.Nexus.Features.Ups
+@{ ViewData["Title"] = "UPSs"; ViewData["Section"] = "Devices"; var canSeeRules = User.Can(Capabilities.RunCollections); }
+<p class="breadcrumbs"><a href="/devices">Devices</a> / UPSs</p>
+<div class="page-header"><div><h1>UPSs</h1><p>How each one is doing, as its machine last said.</p></div></div>
+@if (Model.Rows.Count == 0) { <section class="card empty"><svg class="icon" aria-hidden="true"><use href="/icons.svg#bolt"/></svg><p>No UPS yet</p><p>An agent reports the one that is connected to its machine, through NUT or Eaton UPS Companion.</p></section> }
+else
+{
+    <div class="table-card">
+        <table>
+            <thead><tr><th>UPS</th><th>State</th><th>Battery</th><th>Lasts</th><th>Load</th><th>Read by</th><th>When it runs low</th><th>Last reported</th></tr></thead>
+            <tbody>
+            @foreach (var row in Model.Rows)
+            {
+                var (ups, (tone, power)) = (row.Facts, Labels.Power(row.Facts));
+                <tr>
+                    <td><a href="/devices/@row.Device.Id">@row.Device.Name</a></td>
+                    <td><span class="badge @tone">@power</span> @if (ups.IsLost || row.IsMissing) { <span class="badge warning">Can't be read</span> } @if (ups.IsOverloaded) { <span class="badge danger">Overloaded</span> }</td>
+                    <td><span class="mono">@(ups.Charge is { } charge ? $"{charge}%" : "–")</span> @if (ups.IsBatteryLow) { <span class="badge danger">Nearly empty</span> } @if (ups.NeedsBattery) { <span class="badge warning">Needs a new one</span> }</td>
+                    <td class="nowrap">@(ups.RuntimeSeconds is { } left ? Labels.Lasts(left) : "–")</td>
+                    <td class="mono nowrap">@(ups.Load is { } load ? $"{load}%" : "–")@(ups.Watts is { } watts ? $", {watts} W" : "")</td>
+                    <td>@if (row.ReadBy is { } reader) { <a href="/devices/@reader.Id">@reader.Name</a> } else { @("–") }</td>
+                    <td>@{ var what = row.Rule is not { } rule ? "Nothing" : $"{rule.Machines.Count} {(rule.Machines.Count == 1 ? "machine" : "machines")}{(rule.ConfirmedAt is null ? ", but it is off" : "")}"; } @if (canSeeRules) { <a href="/ups/@row.Device.Id/shutdown">@what</a> } else { @what }</td>
+                    <td class="mono nowrap">@Labels.Time(row.At)</td>
+                </tr>
+            }
+            </tbody>
+        </table>
+    </div>
+    <p class="secondary">"Lasts" is the estimate of the UPS itself, at its present load. "When it runs low" is how many machines shut down then.</p>
+}
