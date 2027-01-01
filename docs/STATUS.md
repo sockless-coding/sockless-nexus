@@ -73,6 +73,7 @@ Last updated: 2027-01-01. Read this first when picking the work up again, and up
 - Added to phase 8 after release 2026.12.16: the real height of what stands on a shelf, in millimetres
 - Release 2026.12.16, with things side by side in a rack, on a shelf, or on top of something else
 - Release 2026.12.17, with the real height of what stands on a shelf
+- Release 2027.1.1, with phase 28: Nexus on a phone, as an app, and passkeys
 - Phase 13, except for the trial: the first release (2026.12.1), release workflow, backup and restore, README with setup per vendor, and a security review
 
 The security review looked at role checks, secrets, certificates and host keys, commands and scripts, what agents and devices send, uploads, CSV, logs, the containers and known problems in packages. It found one thing: on Windows, any local user could prepare the folder for the agent's credential and read it later. It is in Program Files now.
@@ -81,8 +82,8 @@ The security review looked at role checks, secrets, certificates and host keys, 
 
 1. The trial against the real lab, by its owner: read only at first. Started, with a Juniper switch
 2. OPNsense, and the template for Nexus in Port. Later perhaps the port forwards of pfSense under Exposures
-3. Update Gate (2026.12.6), Port (2026.12.5) and Nexus (2026.12.17) where they run, and add Gate and Port as sources. That also tries Exposures and the scans of container images for the first time
-4. Watch one older agent, from 2026.12.4 on, update itself to 2026.12.17
+3. Update Gate (2027.1.1), Port (2027.1.0) and Nexus (2027.1.1) where they run, and add Gate and Port as sources. That also tries Exposures and the scans of container images for the first time
+4. Watch one older agent, from 2026.12.4 on, update itself to 2027.1.1
 5. Software on a throwaway Windows machine, before allowing changes on a real one. Then a Debian VM with a snapshot
 6. Look at the health of a real NAS, and compare the words it uses for RAID groups and volumes with those that Nexus knows
 7. Add Home Assistant as a source, a test instance first, and merge it with its virtual machine
