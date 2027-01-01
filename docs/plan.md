@@ -412,6 +412,7 @@ Port the sign-in, layout and secret handling from Gate instead of designing them
 - [x] SSH connection: key pair, pinned host key, time limits, fixed scripts with data on standard input. For tests, pfSense's own PHP code in a container
 - [x] Interfaces, VLANs, leases (ISC and Kea), reservations and ARP into networks and addresses
 - [x] Network page: used, reserved and free addresses, and conflicts (one address, two MACs)
+- [x] Added later: whether a device that is only seen on the network is there now, and which of its reservations it uses
 - [x] Manufacturer names from the IEEE list, shipped with the app; randomised MACs listed apart
 
 The facts are described for "a firewall", not for pfSense, so OPNsense fits in later.
@@ -449,6 +450,7 @@ The facts are described for "a firewall", not for pfSense, so OPNsense fits in l
 - Addresses in the forwarding table of a Juniper switch become devices, since the first trial: without another source, the switch was the only device. They are only sightings, so a source that knows one better takes it over, and made-up addresses are listed apart. Those of UniFi switches don't, because UniFi lists its clients itself.
 - The switch is known by its serial number, so another one on the same address is another device.
 - UniFi has no VLANs of ports in its API, only the VLANs that exist. The port table shows what is known.
+- **Online** (`Domain/Sightings.cs`) means seen in the latest reading: in the ARP table of the firewall, in the list of clients of UniFi, by a scan of an agent, or behind a port of a switch. A reservation alone never counts. It is only shown for devices that no source knows itself, and a source that stopped answering makes nothing online. A quiet device can be missing from a reading, so it says "Not seen now" with the last time, and not that it is off.
 - When two sources see a client, a name from the firewall wins over one from UniFi: a reservation has a name that a person chose.
 
 ### Phase 5: Topology

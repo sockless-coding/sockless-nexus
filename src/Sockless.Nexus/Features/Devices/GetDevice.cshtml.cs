@@ -52,6 +52,12 @@ public sealed partial class GetDeviceModel(NexusDbContext db, TopologyReader top
     public IEnumerable<NetworkInterface> Ports => Device.Interfaces.Where(i => ShowsPorts && i.Kind == InterfaceKind.Physical).OrderBy(i => Labels.SortKey(i.Name), StringComparer.Ordinal);
     public IEnumerable<NetworkInterface> Interfaces => Device.Interfaces.Where(i => !ShowsPorts || i.Kind != InterfaceKind.Physical).OrderBy(i => Labels.SortKey(i.Name), StringComparer.Ordinal);
 
+    public Sightings Sightings { get; private set; } = null!;
+    private List<Network> _networks = [];
+
+    /// <summary>The smallest network that an address is in.</summary>
+    public Network? NetworkOf(InterfaceAddress address) => _networks.Where(n => n.Contains(address.Ip)).MaxBy(n => n.Prefix!.Value.PrefixLength);
+
     /// <summary>What it is plugged into, and for a switch what is plugged into it.</summary>
     public List<Connection> Connections { get; private set; } = [];
 
@@ -123,6 +129,8 @@ public sealed partial class GetDeviceModel(NexusDbContext db, TopologyReader top
 
         Topology = await topology.ReadAsync(ct);
         Protected = await topology.ProtectAsync(Topology, ct);
+        Sightings = new(Topology.Records, sources.Values, DateTimeOffset.UtcNow);
+        _networks = await db.Networks.AsNoTracking().ToListAsync(ct);
         if (Records.Select(r => r.Record).FirstOrDefault(r => r is { MissingSince: null, Facts.Zigbee: not null }) is { } zigbee
             && await db.ZigbeeMeshes.AsNoTracking().FirstOrDefaultAsync(m => m.SourceId == zigbee.SourceId && m.ReadAt != null, ct) is { } mesh && mesh.Facts.WayOf(zigbee.Key) is { } way
             && Topology.Records.Find(r => r.SourceId == zigbee.SourceId && r.Key == way.Router)?.DeviceId is { } router)
@@ -165,7 +173,7 @@ public sealed partial class GetDeviceModel(NexusDbContext db, TopologyReader top
         }
         // The names that the device itself uses, then those of the networks.
         _vlans = Records.SelectMany(r => r.Record.Facts.Vlans.Select(v => (v.Id, v.Name)))
-            .Concat((await db.Networks.AsNoTracking().Where(n => n.VlanId != null).ToListAsync(ct)).Select(n => (n.VlanId!.Value, n.Name))).DistinctBy(v => v.Item1).ToDictionary();
+            .Concat(_networks.Where(n => n.VlanId is not null).Select(n => (n.VlanId!.Value, n.Name))).DistinctBy(v => v.Item1).ToDictionary();
         return Page();
     }
 

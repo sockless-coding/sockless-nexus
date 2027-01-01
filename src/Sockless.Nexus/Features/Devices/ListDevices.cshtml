@@ -47,12 +47,14 @@ else if (Model.Transients > 0 && !Model.IsFiltered) { <p class="secondary">@Mode
         <tbody>
         @foreach (var device in Model.Rows)
         {
+            var spare = Model.Sightings.Spare(device);
             <tr>
                 <td><a href="/devices/@device.Id">@device.Name</a><div class="secondary small">@(device.Manufacturer ?? device.Interfaces.Select(i => Manufacturers.Find(i.Mac)).FirstOrDefault(m => m is not null))</div>@if (device.Tags.Count > 0) { <div class="tags">@foreach (var tag in device.Tags) { <span class="badge">@tag</span> }</div> }</td>
                 <td>@device.KindName</td>
-                <td class="mono">@string.Join(", ", device.Interfaces.SelectMany(i => i.Addresses).Select(a => a.Ip).Distinct().OrderBy(Network.SortKey).Take(3))</td>
+                <td class="mono">@string.Join(", ", device.Interfaces.SelectMany(i => i.Addresses).Select(a => a.Ip).Distinct().Where(ip => !spare.Contains(ip)).OrderBy(Network.SortKey).Take(3))
+                    @if (spare.Count > 0) { <div class="secondary small">Also reserved: @string.Join(", ", spare.OrderBy(Network.SortKey).Take(3))@(spare.Count > 3 ? $" and {spare.Count - 3} more" : "")</div> }</td>
                 <td>@Model.Tree.Path(device.LocationId)</td>
-                <td><partial name="/Features/Devices/_Status.cshtml" model="device" /></td>
+                <td><partial name="/Features/Devices/_Seen.cshtml" model="(device, Model.Sightings.Of(device))" /></td>
             </tr>
         }
         </tbody>

@@ -538,6 +538,51 @@ public sealed class CollectionTests(PostgresFixture postgres) : IAsyncDisposable
     }
 
     [Fact]
+    public async Task A_reservation_says_whether_something_uses_it()
+    {
+        var (firewall, junos) = (await SourceAsync("Firewall", SourceKind.PfSense), await SourceAsync("Switch", SourceKind.Juniper));
+        await QueryAsync(db => db.Sources.ExecuteUpdateAsync(s => s.SetProperty(x => x.Enabled, true).SetProperty(x => x.NextRunAt, DateTimeOffset.UtcNow.AddDays(1)), Ct));
+        var now = DateTimeOffset.UtcNow;
+        var (home, iot) = (IPAddress.Parse("192.0.2.10"), IPAddress.Parse("192.0.2.140"));
+        static DeviceFact Reserved(string name, string mac, params AddressFact[] addresses) => new("mac/" + mac) { Name = name, Interfaces = [new(null) { Mac = MacAddress.Parse(mac), Addresses = [.. addresses] }] };
+        Snapshot At(DateTimeOffset? laptop)
+        {
+            var snapshot = Of(new("firewall") { IsWhole = true, Name = "fw", Kind = DeviceKind.Router },
+                Reserved("laptop", "00:00:5e:00:53:41", new(home, Assignment.Reservation), new(iot, Assignment.Reservation, laptop)),
+                Reserved("printer", "00:00:5e:00:53:42", new AddressFact(IPAddress.Parse("192.0.2.11"), Assignment.Reservation)));
+            snapshot.Networks.AddRange([new(Network.ParsePrefix("192.0.2.0/25")!.Value, "Home") { VlanId = 10 }, new(Network.ParsePrefix("192.0.2.128/25")!.Value, "IoT") { VlanId = 20 }]);
+            return snapshot;
+        }
+
+        await ApplyAsync(firewall, At(now.AddHours(-1)), now.AddHours(-1));
+        await ApplyAsync(firewall, At(now), now);
+        var (laptop, printer) = ((await DevicesAsync()).Single(d => d.Name == "laptop").Id, (await DevicesAsync()).Single(d => d.Name == "printer").Id);
+        var viewer = await _app.SignedInAsync(Role.Viewer);
+        var page = await viewer.GetStringAsync($"/devices/{laptop}", Ct);
+        Assert.Contains(">Online</span>", page);
+        Assert.Contains("Home, VLAN 10, never seen", page);
+        Assert.Contains("IoT, VLAN 20, in use now", page);
+        Assert.Contains(">Never seen</span>", await viewer.GetStringAsync($"/devices/{printer}", Ct));
+        Assert.Matches(@"192\.0\.2\.140\s*<div[^>]*>Also reserved: 192\.0\.2\.10<", await viewer.GetStringAsync("/devices", Ct));
+
+        // Gone from the network, but still reserved.
+        await ApplyAsync(firewall, At(null), now.AddMinutes(15));
+        page = await viewer.GetStringAsync($"/devices/{laptop}", Ct);
+        Assert.Contains(">Not seen now</span>", page);
+        Assert.Contains($"IoT, VLAN 20, last seen {Labels.Time(now)}", page);
+        Assert.DoesNotContain("Also reserved", await viewer.GetStringAsync("/devices", Ct));
+
+        // A switch sees it, also without an address.
+        await ApplyAsync(junos, Of(new DeviceFact("mac/00:00:5e:00:53:42") { Interfaces = [new(null) { Mac = MacAddress.Parse("00:00:5e:00:53:42") }] }));
+        Assert.Contains(">Online</span>", await viewer.GetStringAsync($"/devices/{printer}", Ct));
+
+        // What a source said before it stopped answering says nothing about now.
+        var (records, sources, devices) = (await QueryAsync(db => db.Records.ToListAsync(Ct)), await QueryAsync(db => db.Sources.ToListAsync(Ct)), await DevicesAsync());
+        Assert.False(new Sightings(records, sources, now.AddHours(3)).Of(devices.Single(d => d.Id == printer))!.IsNow);
+        Assert.Null(new Sightings(records, sources, now).Of(devices.Single(d => d.Name == "fw"))); // it answers by itself
+    }
+
+    [Fact]
     public async Task What_is_behind_an_internet_port_is_no_device()
     {
         var (junos, pfSense) = (await SourceAsync("Switch", SourceKind.Juniper), await SourceAsync("Firewall", SourceKind.PfSense));
