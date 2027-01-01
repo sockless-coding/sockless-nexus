@@ -1,0 +1,6 @@
+@model (Device Device, Seen? Seen)
+@* Instead of only "Active", when sources just see it on the network, or not. *@
+@if (Model.Seen is not { } seen) { <partial name="/Features/Devices/_Status.cshtml" model="Model.Device" /> }
+else if (seen.IsNow) { <span class="badge success">Online</span> }
+else if (seen.At is { } at) { <span class="badge">Not seen now</span> <span class="secondary small">Last seen @Labels.Time(at)</span> }
+else { <span class="badge">Never seen</span> }

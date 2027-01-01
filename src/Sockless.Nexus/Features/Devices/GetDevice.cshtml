@@ -4,7 +4,7 @@
 @{ var device = Model.Device; ViewData["Title"] = device.Name; ViewData["Section"] = device.IsVirtual ? "Virtualization" : "Devices"; var canEdit = User.Can(Capabilities.EditInventory); }
 <p class="breadcrumbs">@if (device.IsVirtual) { <a href="/virtualization@(device.Kind == DeviceKind.Container ? "?view=containers" : "")">Virtualization</a> } else { <a href="/devices">Devices</a> } / @device.Name</p>
 <div class="page-header">
-    <div><h1>@device.Name</h1><p>@device.KindName <partial name="/Features/Devices/_Status.cshtml" model="device" />@if (device.NewSince is not null) { @(" ") <span class="badge info">New</span> }</p></div>
+    <div><h1>@device.Name</h1><p>@device.KindName <partial name="/Features/Devices/_Seen.cshtml" model="(device, Model.Sightings.Of(device))" />@if (device.NewSince is not null) { @(" ") <span class="badge info">New</span> }</p></div>
     <div class="actions">
         @if (device.Status != DeviceStatus.Retired) { <a class="btn" href="/devices/@device.Id/outage">What stops without it</a> }
         @if (Model.CanChangeGuest) { <a class="btn" href="/devices/@device.Id/machine">Change machine</a> }
@@ -137,7 +137,15 @@
                 <tr>
                     <td>@item.Name</td>
                     <td><span class="mono">@(item.Mac is null ? "" : MacAddress.Format(item.Mac))</span><div class="secondary small">@(Manufacturers.Find(item.Mac) ?? (item.Mac is not null && MacAddress.IsLocal(item.Mac) ? "Made up by software" : ""))</div></td>
-                    <td class="mono">@foreach (var address in item.Addresses.OrderBy(a => Network.SortKey(a.Ip))) { <div>@address.Ip@(address.Assignment == Assignment.Unknown ? "" : $" ({address.Assignment.Label().ToLowerInvariant()})")</div> }</td>
+                    <td>
+                        @foreach (var address in item.Addresses.OrderBy(a => Network.SortKey(a.Ip)))
+                        {
+                            var (network, seen) = (Model.NetworkOf(address), Model.Sightings.Of(device, address));
+                            var when = seen.IsNow ? "in use now" : seen.At is { } at ? $"last seen {Labels.Time(at)}" : address.Assignment == Assignment.Reservation ? "never seen" : null;
+                            <div><span class="mono">@address.Ip@(address.Assignment == Assignment.Unknown ? "" : $" ({address.Assignment.Label().ToLowerInvariant()})")</span>
+                                <div class="secondary small">@string.Join(", ", new[] { network?.Name, network?.VlanId is { } vlan ? $"VLAN {vlan}" : null, when }.OfType<string>())</div></div>
+                        }
+                    </td>
                     <td>@item.Kind.Label()@(item.SpeedMbps is { } speed ? $", {Labels.Speed(speed)}" : "")</td>
                     <td class="row-actions">@if (canEdit && item.SourceId is null) { <a class="btn" href="/devices/@device.Id/interfaces/@item.Id" aria-label="Edit @item.Name">Edit</a> }</td>
                 </tr>

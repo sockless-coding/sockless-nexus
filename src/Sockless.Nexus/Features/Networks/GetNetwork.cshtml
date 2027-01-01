@@ -61,7 +61,7 @@ else
                         <td><a href="/devices/@row.Device.Id">@row.Device.Name</a></td>
                         <td class="mono">@(row.Interface.Mac is null ? "" : MacAddress.Format(row.Interface.Mac))</td>
                         <td>@(row.Address.Assignment == Assignment.Unknown ? "" : row.Address.Assignment.Label())</td>
-                        <td class="mono">@(row.Address.LastSeenAt is { } seen ? Labels.Time(seen) : "")</td>
+                        <td class="mono">@(row.Address.LastSeenAt is { } seen ? Labels.Time(seen) : row.Address.Assignment == Assignment.Reservation ? "Never" : "")</td>
                         <td></td>
                     </tr>
                 }

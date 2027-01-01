@@ -39,6 +39,7 @@ public sealed class ListDevicesModel(NexusDbContext db) : PageModel
     public int Outlets { get; private set; }
     public KindChoices Kinds { get; private set; } = new([]);
     public List<Device> Rows { get; private set; } = [];
+    public Sightings Sightings { get; private set; } = null!;
     public int Total { get; private set; }
     public LocationTree Tree { get; private set; } = new([]);
     public bool IsFiltered => Q.OrNull() is not null || Kind.OrNull() is not null || Status is not null || Location is not null || Phase is not null;
@@ -71,6 +72,7 @@ public sealed class ListDevicesModel(NexusDbContext db) : PageModel
             .OrderBy(d => d.Name, StringComparer.CurrentCultureIgnoreCase).ToList();
         Total = found.Count;
         Rows = [.. found.Take(Most)];
+        Sightings = new(await db.Records.AsNoTracking().Where(r => r.DeviceId != null).ToListAsync(ct), await db.Sources.AsNoTracking().ToListAsync(ct), DateTimeOffset.UtcNow);
     }
 }
 
