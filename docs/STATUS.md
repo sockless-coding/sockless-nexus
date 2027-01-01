@@ -78,6 +78,7 @@ Last updated: 2027-01-01. Read this first when picking the work up again, and up
 - Added to phase 5 after release 2027.1.1: a port of a switch can be marked as the one to the internet, and what is behind it is no longer added as devices
 - Added to phase 3 after release 2027.1.1: devices that are only seen on the network, or only reserved in DHCP, say whether they are online and when they were last seen. Each address says its network, its VLAN and whether it is in use
 - Phase 29: updates that wait on devices without an agent, from Proxmox VE, Proxmox Backup Server, UniFi and pfSense, when the support of both Proxmox ends, and a date for that on every other device. After release 2027.1.1
+- Release 2027.1.2, with phase 29, the port to the internet, whether devices that are only seen or reserved are online, and more icons
 - Phase 13, except for the trial: the first release (2026.12.1), release workflow, backup and restore, README with setup per vendor, and a security review
 
 The security review looked at role checks, secrets, certificates and host keys, commands and scripts, what agents and devices send, uploads, CSV, logs, the containers and known problems in packages. It found one thing: on Windows, any local user could prepare the folder for the agent's credential and read it later. It is in Program Files now.
@@ -86,8 +87,8 @@ The security review looked at role checks, secrets, certificates and host keys, 
 
 1. The trial against the real lab, by its owner: read only at first. Started, with a Juniper switch
 2. OPNsense, and the template for Nexus in Port. Later perhaps the port forwards of pfSense under Exposures
-3. Update Gate (2027.1.1), Port (2027.1.0) and Nexus (2027.1.1) where they run, and add Gate and Port as sources. That also tries Exposures and the scans of container images for the first time
-4. Watch one older agent, from 2026.12.4 on, update itself to 2027.1.1
+3. Update Gate (2027.1.1), Port (2027.1.0) and Nexus (2027.1.2) where they run, and add Gate and Port as sources. That also tries Exposures and the scans of container images for the first time
+4. Watch one older agent, from 2026.12.4 on, update itself to 2027.1.2
 5. Software on a throwaway Windows machine, before allowing changes on a real one. Then a Debian VM with a snapshot
 6. Look at the health of a real NAS, and compare the words it uses for RAID groups and volumes with those that Nexus knows
 7. Add Home Assistant as a source, a test instance first, and merge it with its virtual machine
