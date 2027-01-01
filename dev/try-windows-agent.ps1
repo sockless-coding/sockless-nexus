@@ -90,6 +90,7 @@ $found = Get-Content -Raw "$data\updates.json" | ConvertFrom-Json
 Assert ($null -ne $found.StoreApps -and -not $found.StoreProblem) 'it wrote down which there are'
 $own = @($found.Users | Where-Object { $_.Account -eq [Security.Principal.WindowsIdentity]::GetCurrent().Name })
 Assert ($own.Count -eq 1 -and $own[0].Programs.Name -contains 'Made-up program') 'it found the program of one user, with the account'
+Write-Host "    winget in the session of this user: $(if ($own[0].Problem) { $own[0].Problem } else { 'asked' })"
 Write-Host "    apps from the Store: $(@($found.StoreApps).Count), such as $(@($found.StoreApps | Select-Object -First 3).Name -join ', ')"
 
 # Its scheduled task updates it. GitHub doesn't have this version, so it comes through Nexus.

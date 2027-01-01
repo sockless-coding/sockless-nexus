@@ -243,6 +243,10 @@ public sealed partial class SoftwareChanger(NexusDbContext db, TopologyReader to
                 throw new ChangeRefusedException("That is not the name of a package, or an id of winget.");
             if (action == WorkAction.Install && item is not null)
                 throw new ChangeRefusedException($"{target.Id} is installed already.");
+            if (action == WorkAction.Remove && target.Form is not (SoftwareForm.Package or SoftwareForm.Application))
+                throw new ChangeRefusedException($"Nexus can only update {item?.Name ?? "this"}, not remove it.");
+            if (action == WorkAction.Update && item is { Form: SoftwareForm.UserApplication, IsManaged: false })
+                throw new ChangeRefusedException($"{item.Name} can only be updated while {item.User ?? "its user"} is signed in, and when winget knows it.");
             if (action != WorkAction.Install && item is not { IsManaged: true })
                 throw new ChangeRefusedException($"The machine can't change {item?.Name ?? target.Id} by itself.");
         }
@@ -548,7 +552,7 @@ public sealed partial class SoftwareChanger(NexusDbContext db, TopologyReader to
         if (state == JobState.Applied && job.Changes.Count == 0)
             return; // a rule that found nothing to do
         db.Audit.Add(AuditEntry.For(job.By, $"software.{state.ToString().ToLowerInvariant()}", job.Subject, null, new { job.Summary, Changes = job.Changes.Take(200).Select(c => $"{c.Name} {c.From ?? "–"} → {c.To ?? "–"}").ToArray(), job.Message, job.Restarted }));
-        db.Events.Add(new() { Kind = EventKind.Changed, DeviceId = job.DeviceId, Subject = job.Subject, Text = $"{job.Summary}, by {job.By}: {state.Label().ToLowerInvariant()}" });
+        db.Events.Add(new() { Kind = EventKind.Changed, DeviceId = job.DeviceId, Subject = job.Subject, Text = $"{job.PublicSummary}, by {job.By}: {state.Label().ToLowerInvariant()}" });
     }
 
     private static void End(SoftwareJob job, JobState state, string? message) => (job.State, job.Message, job.EndedAt) = (state, message, DateTimeOffset.UtcNow);

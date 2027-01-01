@@ -27,6 +27,9 @@ internal interface ISoftwareManager
 
     /// <summary>Whether this is how it is now.</summary>
     bool IsDone(PlannedChange change);
+
+    /// <summary>What is there now, when <see cref="Plan"/> couldn't say the version.</summary>
+    PlannedChange Outcome(PlannedChange change) => change;
     bool RestartNeeded();
     void Restart();
     void ShutDown();

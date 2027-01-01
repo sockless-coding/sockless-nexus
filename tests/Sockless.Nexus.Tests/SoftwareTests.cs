@@ -117,6 +117,57 @@ public sealed class SoftwareAgentTests
         var merged = WindowsSoftware.Merge([User("b", "2")], [User("a", "1"), User("b", "1"), User("gone", "1")], ["a", "b"]);
         Assert.Equal([("a", "1"), ("b", "2")], merged.Select(u => (u.Sid, u.Programs.Single().Version)));
         Assert.Empty(WindowsSoftware.Merge([new("a", "PC\\a", [])], [User("a", "1")], ["a"]).Single().Programs); // signed in, and removed it
+        Assert.False(WindowsSoftware.Merge([], [User("a", "1") with { IsSignedIn = true }], ["a"]).Single().IsSignedIn);
+    }
+
+    [Fact]
+    public void Store_apps_and_programs_of_a_user_are_only_updated_when_they_are_named()
+    {
+        var anna = WindowsSoftware.WithPackages(new("S-1", "PC\\anna", [new("Chat", "Chat program", "1.0"), new("Own", "Own tool", "1.0")], IsSignedIn: true), [new("Example.Chat", "Chat program", "1.0", "1.1"), new("Example.Packaged", "Packaged app", "1", "2")]);
+        Assert.Equal([("Example.Chat", "1.1"), (null, null)], anna.Programs.Select(p => (p.Package, p.Available)));
+        var found = new FoundOnWindows(DateTimeOffset.UtcNow, [], [new("Example.All", "For all", "1", "2")], null, StoreApps: [new("Example.App_abcdefghjkmnp", "Store app", "1.0.0.0")], Users: [anna, anna with { Sid = "S-2", Account = "PC\\bert", IsSignedIn = false }]);
+        var windows = new WindowsSoftware((_, _) => new(0, "", ""));
+        var order = new WorkOrder(Guid.NewGuid(), WorkStep.Plan, WorkAction.UpdateAll);
+        Assert.Equal(["Example.All"], windows.Plan(order, found).Select(c => c.Id));
+
+        WorkTarget app = new("Example.App_abcdefghjkmnp", SoftwareForm.StoreApp), chat = new("S-1|Chat", SoftwareForm.UserApplication);
+        order = order with { Action = WorkAction.Update, Targets = [app, chat] };
+        Assert.Equal([new(app.Id, "Store app", app.Form, "1.0.0.0", PlannedChange.NewestInStore), new(chat.Id, "Chat program", chat.Form, "1.0", "1.1") { User = "PC\\anna" }], windows.Plan(order, found));
+        string Refused(WorkOrder asked) => Assert.Throws<AgentException>(() => windows.Plan(asked, found)).Message;
+        Assert.Contains("while PC\\bert is signed in", Refused(order with { Targets = [new("S-2|Chat", SoftwareForm.UserApplication)] }));
+        Assert.Contains("no update for Own tool", Refused(order with { Targets = [new("S-1|Own", SoftwareForm.UserApplication)] }));
+        Assert.Contains("not installed any more", Refused(order with { Targets = [new("S-3|Chat", SoftwareForm.UserApplication)] }));
+        foreach (var target in new[] { app, chat })
+            Assert.Contains("for everyone can be removed", Refused(order with { Action = WorkAction.Remove, Targets = [target] }));
+    }
+
+    [Fact]
+    public void What_the_store_says_about_an_update_is_passed_on()
+    {
+        var windows = new WindowsSoftware((_, _) => new(0, "", ""));
+        List<PlannedChange> apps = [.. new[] { "Done", "Same", "Busy", "Lost" }.Select(n => new PlannedChange(n, n, SoftwareForm.StoreApp, "1", PlannedChange.NewestInStore))];
+        Assert.Equal(["Busy: It is in use.", "Lost: The Store didn't say what became of it."], windows.TakeStore(apps, [new("Done", "Completed", null), new("Same", "Nothing", null), new("Busy", "Error", "It is in use. ")]));
+        Assert.Contains("nothing newer: Same", windows.LeftOut(new(Guid.NewGuid(), WorkStep.Apply, WorkAction.Update)));
+        Assert.False(windows.IsDone(apps[2]));
+    }
+
+    [Fact]
+    public void A_script_runs_with_another_token_and_without_a_window()
+    {
+        if (OperatingSystem.IsWindows() && !Environment.IsPrivilegedProcess) // as an administrator it has to refuse
+            RunWithToken();
+    }
+
+    [System.Runtime.Versioning.SupportedOSPlatform("windows")]
+    private static void RunWithToken()
+    {
+        // The token of this process itself: only SYSTEM can have that of somebody else.
+        using var token = System.Security.Principal.WindowsIdentity.GetCurrent().AccessToken;
+        List<string> said = [];
+        var result = UserSession.RunAs(token, "$ProgressPreference = 'SilentlyContinue'; [Console]::OutputEncoding = New-Object Text.UTF8Encoding $false; $a = [Console]::In.ReadToEnd() | ConvertFrom-Json; Write-Output \"$($a.Id) é\"; [Console]::Error.WriteLine('wrong'); exit 7", """{"Id":"A.B"}""", TimeSpan.FromMinutes(1), said.Add);
+        Assert.Equal(7, result.Code);
+        Assert.Equal(["A.B é", "wrong"], said.Order());
+        Assert.Contains("didn't end", Assert.Throws<AgentException>(() => UserSession.RunAs(token, "Start-Sleep 8", "", TimeSpan.FromSeconds(1), null)).Message);
     }
 
     [Fact]
@@ -679,7 +730,7 @@ public sealed class SoftwareTests(PostgresFixture postgres) : IAsyncDisposable
     private static Task<HttpResponseMessage> ConfirmAsync(HttpClient browser, string job, string password = NexusApp.Password) => browser.SubmitAsync(job, new() { ["password"] = password }, "?handler=Confirm");
 
     [Fact]
-    public async Task Apps_from_the_store_are_listed_but_not_changed()
+    public async Task Apps_from_the_store_of_an_older_agent_are_listed_but_not_changed()
     {
         await SetUpAsync();
         static SoftwareReport With(params string[] versions) => Software() with { System = "windows", Items = [.. Software().Items, .. versions.Select((v, i) => new SoftwareItemReport($"Example.App{i}_abc", $"Store app {i}", SoftwareForm.StoreApp) { Version = v })] };
@@ -696,8 +747,51 @@ public sealed class SoftwareTests(PostgresFixture postgres) : IAsyncDisposable
         Assert.DoesNotContain("StoreApp|", html); // no button
         Assert.Contains("Not known", await admin.GetStringAsync("/software?q=store+app", Ct));
         foreach (var handler in (string[])["Update", "Remove"])
-            Assert.Contains("change Store app 0 by itself", await (await admin.SubmitAsync(Page, new() { ["targets"] = "StoreApp|Example.App0_abc" }, $"?handler={handler}")).TextAsync());
+            Assert.Contains(handler == "Remove" ? "only update Store app 0" : "change Store app 0 by itself", await (await admin.SubmitAsync(Page, new() { ["targets"] = "StoreApp|Example.App0_abc" }, $"?handler={handler}")).TextAsync());
         Assert.Null((await AskAsync()).Order);
+    }
+
+    [Fact]
+    public async Task A_store_app_and_a_program_of_one_user_are_updated_after_a_preview()
+    {
+        await SetUpAsync();
+        const string app = "Example.App_abcdefghjkmnp", chat = "S-1-5-21-1|Chat";
+        await AskAsync(software: Software() with { System = "windows", Items = [new(app, "Store app", SoftwareForm.StoreApp) { Version = "1.0", IsManaged = true },
+            new(chat, "Chat program", SoftwareForm.UserApplication) { Version = "1.0", Available = "1.1", IsManaged = true, User = "PC\\anna" }] });
+        var admin = await AdminAsync();
+        Assert.Contains("Only for PC\\anna", await admin.GetStringAsync("/software/updates", Ct));
+        Assert.Contains("Any update (0)", await admin.GetStringAsync("/software", Ct)); // all updates leave it out
+
+        // All apps from the Store, with one button.
+        var url = await StartAsync(admin, Page, "UpdateStore");
+        var plan = (await AskAsync()).Order!;
+        Assert.Equal([new(app, SoftwareForm.StoreApp)], plan.Targets);
+        await AskAsync(new(plan.Id, WorkOutcome.Planned) { Changes = [new(app, "Store app", SoftwareForm.StoreApp, "1.0", PlannedChange.NewestInStore)] });
+        var html = await admin.GetStringAsync(url, Ct);
+        Assert.Contains("newest in the Store", html);
+        Assert.Contains("say beforehand which version", html);
+        await ConfirmAsync(admin, url);
+        var apply = (await AskAsync()).Order!;
+        Assert.Equal(PlannedChange.NewestInStore, apply.Expected!.Single().To);
+        await AskAsync(new(apply.Id, WorkOutcome.Applied) { Changes = [new(app, "Store app", SoftwareForm.StoreApp, "1.0", "1.2")] });
+        Assert.Contains("1.2", await admin.GetStringAsync(url, Ct));
+
+        // The history and alerts don't say what a user has.
+        url = await StartAsync(admin, Page, "Update", new() { ["targets"] = $"UserApplication|{chat}" });
+        plan = (await AskAsync()).Order!;
+        await AskAsync(new(plan.Id, WorkOutcome.Planned) { Changes = [new(chat, "Chat program", SoftwareForm.UserApplication, "1.0", "1.1") { User = "PC\\anna" }] });
+        html = await admin.GetStringAsync(url, Ct);
+        Assert.Contains("Only for PC\\anna", html);
+        Assert.Contains("close it first", html);
+        await ConfirmAsync(admin, url);
+        apply = (await AskAsync()).Order!;
+        await AskAsync(new(apply.Id, WorkOutcome.Unknown) { Message = "The machine stopped halfway.", Changes = apply.Expected! });
+        var events = await QueryAsync(db => db.Events.Select(e => e.Text).ToListAsync(Ct));
+        Assert.Contains(events, e => e.Contains("Update Store app on server-1"));
+        Assert.Contains(events, e => e.Contains("Update a program of one user on server-1"));
+        Assert.DoesNotContain(events, e => e.Contains("Chat program") || e.Contains("anna"));
+        Assert.Equal("Update a program of one user on server-1", (await LastAsync()).PublicSummary);
+        Assert.Equal("Update Chat program on server-1", (await LastAsync()).Summary);
     }
 
     [Fact]
@@ -717,7 +811,7 @@ public sealed class SoftwareTests(PostgresFixture postgres) : IAsyncDisposable
             Assert.Equal("/access-denied", (await (await _app.SignedInAsync(Role.Viewer)).GetAsync(page, Ct)).Headers.Location?.AbsolutePath);
         }
         foreach (var handler in (string[])["Update", "Remove"])
-            Assert.Contains("change Chat program by itself", await (await admin.SubmitAsync(Page, new() { ["targets"] = "UserApplication|S-1-5-21-1|Chat" }, $"?handler={handler}")).TextAsync());
+            Assert.Contains(handler == "Remove" ? "only update Chat program" : "anna is signed in", await (await admin.SubmitAsync(Page, new() { ["targets"] = "UserApplication|S-1-5-21-1|Chat" }, $"?handler={handler}")).TextAsync());
 
         await AskAsync(software: With(("S-1-5-21-1", "PC\\anna", "1.1")));
         var left = await QueryAsync(db => db.Software.AsNoTracking().SingleAsync(i => i.Form == SoftwareForm.UserApplication, Ct));

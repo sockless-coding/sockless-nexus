@@ -131,7 +131,18 @@ public sealed class SoftwareJob
 
     private string Names => Targets.Count > 3 ? $"{Targets.Count} programs" : string.Join(", ", Targets.Select(NameOf));
 
-    private string NameOf(WorkTarget target) => Changes.Find(c => c.Id == target.Id)?.Name ?? (target.Form == SoftwareForm.SystemUpdate ? "an update of Windows" : target.Id);
+    private string NameOf(WorkTarget target) => Changes.Find(c => c.Id == target.Id)?.Name ?? target.Form switch
+    {
+        SoftwareForm.SystemUpdate => "an update of Windows",
+        SoftwareForm.StoreApp => "an app from the Store",
+        SoftwareForm.UserApplication => OfUser,
+        _ => target.Id,
+    };
+
+    private const string OfUser = "a program of one user";
+
+    /// <summary>For the history and alerts. More people read those than may know what one user has.</summary>
+    public string PublicSummary => Targets.Exists(t => t.Form == SoftwareForm.UserApplication) ? $"Update {(Targets.Count == 1 ? OfUser : $"{Targets.Count} programs")} on {Machine}" : Summary;
 }
 
 /// <summary>What a machine said while it was at work on a job, for people to read. Apart from the job, because lists of those don't need it.</summary>

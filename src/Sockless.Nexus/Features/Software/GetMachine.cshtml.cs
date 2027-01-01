@@ -28,6 +28,9 @@ public sealed class GetMachineModel(NexusDbContext db, SoftwareChanger changer, 
     public List<SoftwareItem> Installed { get; private set; } = [];
     public int Total { get; private set; }
     public int Found { get; private set; }
+
+    /// <summary>Those that can be updated from here.</summary>
+    public int StoreApps { get; private set; }
     public int Vulnerable { get; private set; }
     public List<SoftwareJob> Jobs { get; private set; } = [];
     public SoftwareJob? Open => Jobs.Find(j => j.IsOpen);
@@ -45,6 +48,9 @@ public sealed class GetMachineModel(NexusDbContext db, SoftwareChanger changer, 
     public Task<IActionResult> OnPostUpdateAsync(List<string> targets, bool mayRestart, CancellationToken ct) => AskAsync(WorkAction.Update, Parse(targets), false, mayRestart, ct);
     public Task<IActionResult> OnPostUpdateSecurityAsync(bool mayRestart, CancellationToken ct) => AskAsync(WorkAction.UpdateAll, [], true, mayRestart, ct);
     public Task<IActionResult> OnPostUpdateAllAsync(bool mayRestart, CancellationToken ct) => AskAsync(WorkAction.UpdateAll, [], false, mayRestart, ct);
+    public async Task<IActionResult> OnPostUpdateStoreAsync(CancellationToken ct) =>
+        await AskAsync(WorkAction.Update, await db.Software.Where(i => i.SourceId == Id && i.Form == SoftwareForm.StoreApp && i.IsManaged).Select(i => new WorkTarget(i.ItemId, i.Form)).ToListAsync(ct), false, false, ct);
+
     public Task<IActionResult> OnPostRemoveAsync(List<string> targets, CancellationToken ct) => AskAsync(WorkAction.Remove, Parse(targets), false, false, ct);
     public Task<IActionResult> OnPostRestartAsync(CancellationToken ct) => AskAsync(WorkAction.Restart, [], false, false, ct);
     public Task<IActionResult> OnPostShutDownAsync(CancellationToken ct) => AskAsync(WorkAction.ShutDown, [], false, false, ct);
@@ -120,6 +126,7 @@ public sealed class GetMachineModel(NexusDbContext db, SoftwareChanger changer, 
         Updates = await items.Where(i => i.Available != null).OrderByDescending(i => i.IsSecurity).ThenBy(i => i.Name).ToListAsync(ct);
         var installed = items.Where(i => i.Version != null);
         Total = await installed.CountAsync(ct);
+        StoreApps = await installed.CountAsync(i => i.Form == SoftwareForm.StoreApp && i.IsManaged, ct);
         if ((Q = Q.OrNull()) is { Length: <= 100 } text && text.ToLower() is var words)
             installed = installed.Where(i => i.Name.ToLower().Contains(words) || i.ItemId.ToLower().Contains(words));
         Found = await installed.CountAsync(ct);

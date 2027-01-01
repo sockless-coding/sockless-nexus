@@ -1,8 +1,8 @@
 namespace Sockless.Nexus.Protocol;
 
 /// <summary>Package: from the package manager of Linux. Application: a program on Windows. SystemUpdate: one that Windows Update offers.
-/// StoreApp: an app from the Microsoft Store, which is only listed.
-/// UserApplication: a program on Windows that one user installed for themselves, which is only listed too.</summary>
+/// StoreApp: an app from the Microsoft Store. UserApplication: a program on Windows that one user installed for themselves. Those two can
+/// only be updated, when somebody named them.</summary>
 public enum SoftwareForm { Package, Application, SystemUpdate, StoreApp, UserApplication }
 
 public sealed record SoftwareReport
@@ -82,6 +82,12 @@ public sealed record WorkTarget(string Id, SoftwareForm Form);
 public sealed record PlannedChange(string Id, string Name, SoftwareForm Form, string? From, string? To)
 {
     public bool IsSecurity { get; init; }
+
+    /// <summary>The account that has it, for <see cref="SoftwareForm.UserApplication"/>.</summary>
+    public string? User { get; init; }
+
+    /// <summary>Instead of a version in a preview: the Store doesn't tell it before.</summary>
+    public const string NewestInStore = "newest in the Store";
 }
 
 /// <summary>

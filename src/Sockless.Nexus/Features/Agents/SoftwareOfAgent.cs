@@ -61,6 +61,6 @@ internal static class SoftwareOfAgent
     {
         Message = AgentRequest.Clean(result.Message), Restarting = result.Restarting, ShuttingDown = result.ShuttingDown,
         Changes = [.. result.Changes.OfType<PlannedChange>().Take(MaxChanges).Where(c => Enum.IsDefined(c.Form)).Select(c =>
-            new PlannedChange(AgentRequest.Clean(c.Id) ?? "?", AgentRequest.Clean(c.Name) ?? "?", c.Form, AgentRequest.Clean(c.From), AgentRequest.Clean(c.To)) { IsSecurity = c.IsSecurity })],
+            new PlannedChange(AgentRequest.Clean(c.Id) ?? "?", AgentRequest.Clean(c.Name) ?? "?", c.Form, AgentRequest.Clean(c.From), AgentRequest.Clean(c.To)) { IsSecurity = c.IsSecurity, User = AgentRequest.Clean(c.User) })],
     };
 }

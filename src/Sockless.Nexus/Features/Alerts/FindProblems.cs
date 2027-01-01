@@ -355,7 +355,7 @@ public sealed class FindProblems(NexusDbContext db, BackupReader backups)
         var since = now - ChangeShown;
         var jobs = await db.SoftwareJobs.Where(j => j.EndedAt > since && j.State != JobState.Cancelled && j.SourceId != null).ToListAsync(ct);
         return [.. jobs.GroupBy(j => j.SourceId).Select(g => g.MaxBy(j => j.EndedAt)!).Where(j => j.State == JobState.Unknown || ((j.RuleId ?? j.BatteryRuleId) is not null && j.State is JobState.Failed or JobState.Partial))
-            .Select(j => new Problem(AlertKind.Software, j.Id, j.Id, $"{(SoftwareJob.IsPowerOff(j.Action) ? "Shutting down" : "Updating")} {Name(j.Machine)} went wrong", $"{j.Summary}. {j.Message}"))];
+            .Select(j => new Problem(AlertKind.Software, j.Id, j.Id, $"{(SoftwareJob.IsPowerOff(j.Action) ? "Shutting down" : "Updating")} {Name(j.Machine)} went wrong", $"{j.PublicSummary}. {j.Message}"))];
     }
 
     private async Task<List<Problem>> VulnerabilitiesAsync(CancellationToken ct)
