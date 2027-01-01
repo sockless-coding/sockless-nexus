@@ -699,7 +699,8 @@ Something installable is useful much earlier: the release workflow can be moved 
 - [ ] A trial on a throwaway Windows machine: installing updates, and winget as SYSTEM
 - [x] Apps from the Microsoft Store in the inventory, such as Minecraft
 - [x] Programs on Windows that one user installed for themselves, with the name of the account
-- [ ] Updating those through winget in the session of that user, after a trial
+- [ ] A trial on a throwaway Windows machine with `dev/try-user-updates.ps1`: whether SYSTEM can update them through winget in the session of that user
+- [ ] Updating those with a preview, only if that trial works
 - [ ] A trial on a throwaway Windows machine with `dev/try-store-updates.ps1`: whether SYSTEM can update apps from the Store
 - [ ] Updating apps from the Store with a preview, only if that trial works
 - [ ] Other systems: dnf, and what else turns out to be needed

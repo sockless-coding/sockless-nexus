@@ -103,6 +103,7 @@ The security review looked at role checks, secrets, certificates and host keys, 
 14. Install Nexus on a phone, add a passkey there, and sign in with it. It needs HTTPS with a trusted certificate
 15. Compare the waiting updates of a real Proxmox VE, Proxmox Backup Server, UniFi and pfSense with what they show themselves, and enter when the support of the switches ends
 16. Run `dev/try-store-updates.ps1` on a throwaway Windows machine whose Store apps are out of date, such as a VM with a snapshot. Its result decides whether updating them gets built
+17. On the same machine, run `dev/try-user-updates.ps1`, once with the program closed and once with it open. It decides the same for programs of one user
 
 ## Not proven yet
 
@@ -140,6 +141,7 @@ The security review looked at role checks, secrets, certificates and host keys, 
 - Software on Windows: reading updates and the list of winget was tried. Installing an update, winget as SYSTEM, and restarting were not. The CI only checks that the worker runs and asks. On a real machine winget as SYSTEM failed with `0xC0000135`. The agent now gives it the folders it needs, which was only checked against the list of what winget loads
 - Apps from the Microsoft Store: read on a real machine for one user. For all users, as SYSTEM, only in the CI. The trial script was only checked, never run
 - Programs of one user on Windows: read as SYSTEM only in the CI, with a made-up program. Never with several users, or with an account of a domain or Entra
+- Updating programs of one user: the trial script was never run as a whole. Only its part for the user was tried, and only listing
 - Several machines at once: only in the tests, and in a browser with made-up machines
 - Machines that come and go: only in the tests. Look after a week whether the right ones show as "Away"
 - Update rules: only in the tests, not through a night on a machine
