@@ -1,6 +1,6 @@
 # Where the project stands
 
-Last updated: 2026-12-31. Read this first when picking the work up again, and update it at the end of a session.
+Last updated: 2027-01-01. Read this first when picking the work up again, and update it at the end of a session.
 
 ## Done
 
@@ -66,6 +66,7 @@ Last updated: 2026-12-31. Read this first when picking the work up again, and up
 - Added to phase 5 after release 2026.12.14: the topology starts at the internet, also when the firewall is a virtual machine, and has a map of networks and VLANs. pfSense has to be read once more for it
 - Phase 26, except Kubernetes: virtual machines, containers, hosts and clusters under Virtualization, and only physical devices under Devices. After release 2026.12.14
 - Phase 27: a smart meter through a gateway on its P1 port, and a page with what each phase gives and what is on it. After release 2026.12.14
+- Phase 28: pages that fit on a phone, Nexus as an app, and sign-in with a passkey. After release 2026.12.17
 - Release 2026.12.13, with servers through their BMC, containers on a macvlan, and phase 24: UPSs
 - Release 2026.12.14, with phase 25: backups of machines
 - Release 2026.12.15, with phases 26 and 27, power outlets and phases on floor maps, and the topology from the internet
@@ -91,6 +92,7 @@ The security review looked at role checks, secrets, certificates and host keys, 
 11. Turn a server and a computer that nobody needs on and off, through the BMC and through Intel AMT
 12. Add Proxmox Backup Server as a source, compare its list with what is really there, and merge it with its machine
 13. Add the smart meter as a source, and compare its phases with what the meter itself shows
+14. Install Nexus on a phone, add a passkey there, and sign in with it. It needs HTTPS with a trusted certificate
 
 ## Not proven yet
 
@@ -137,6 +139,7 @@ The security review looked at role checks, secrets, certificates and host keys, 
 - What stops without a device: only in the tests, with made-up networks. Compare it with the real lab during the trial
 - Shutting down through the agent, and whether a real device wakes up. The packet was only seen to arrive between two containers
 - Backups of configurations: the file of pfSense only from its container, and that of Juniper only from the fake switch. Open: whether the permissions for Juniper are enough, and putting a copy back
+- On a phone: measured and tried in Edge at the size of a phone, with a made-up fingerprint reader. Never on a real phone, and not in Safari
 - OPNsense: the path for Kea leases, and whether its API can undo a change by itself
 
 ## Things that are easy to get wrong
