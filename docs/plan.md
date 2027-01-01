@@ -863,6 +863,7 @@ Something installable is useful much earlier: the release workflow can be moved 
 - [x] Kinds for what is in a smart home: smart plug or switch, light, sensor, remote control, thermostat, blind, lock, speaker and appliance
 - [x] Zigbee and Thread devices get theirs from what Zigbee2MQTT and Home Assistant say that they can do
 - [x] Types of your own, with a name and an icon, added by an Admin
+- [x] Icons for household devices that Heroicons doesn't have, drawn in the same style
 - [x] A page with all smart devices, whatever they are connected with, and one with the devices that have no kind yet. Several can get one at once
 - [ ] Reading devices on Wi-Fi with an interface of their own. Which brands is an open question
 - [x] Lights and plugs switched on and off through Home Assistant, with one press

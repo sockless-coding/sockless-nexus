@@ -9,9 +9,11 @@ public sealed class DeviceType
     /// <summary>In icons.svg, with what a person sees in the list.</summary>
     public static readonly IReadOnlyDictionary<string, string> Icons = new SortedDictionary<string, string>(StringComparer.Ordinal)
     {
-        ["battery-100"] = "Battery", ["beaker"] = "Beaker", ["bell"] = "Bell", ["bolt"] = "Lightning", ["cpu-chip"] = "Chip", ["cursor-arrow-rays"] = "Pointer", ["eye"] = "Eye", ["fire"] = "Flame",
-        ["key"] = "Key", ["light-bulb"] = "Light bulb", ["lock-closed"] = "Padlock", ["musical-note"] = "Music", ["power"] = "Power", ["puzzle-piece"] = "Puzzle piece", ["signal"] = "Radio waves",
-        ["speaker-wave"] = "Speaker", ["sun"] = "Sun", ["truck"] = "Vehicle", ["tv"] = "Television", ["video-camera"] = "Camera", ["window"] = "Window", ["wrench"] = "Tool",
+        ["battery-100"] = "Battery", ["beaker"] = "Beaker", ["bell"] = "Bell", ["bolt"] = "Lightning", ["cpu-chip"] = "Chip", ["cursor-arrow-rays"] = "Pointer",
+        ["device-tablet"] = "Tablet", ["eye"] = "Eye", ["fire"] = "Flame", ["floor-heating"] = "Floor heating", ["heat-pump"] = "Heat pump",
+        ["key"] = "Key", ["light-bulb"] = "Light bulb", ["lock-closed"] = "Padlock", ["mouse"] = "Mouse", ["musical-note"] = "Music", ["power"] = "Power", ["puzzle-piece"] = "Puzzle piece", ["radio"] = "Radio",
+        ["robot-vacuum"] = "Robot vacuum", ["signal"] = "Radio waves", ["speaker-wave"] = "Speaker", ["sun"] = "Sun", ["truck"] = "Vehicle", ["tv"] = "Television", ["video-camera"] = "Camera",
+        ["washing-machine"] = "Washing machine", ["water-meter"] = "Water meter", ["window"] = "Window", ["wrench"] = "Tool",
     };
 
     public Guid Id { get; init; } = Guid.CreateVersion7();
