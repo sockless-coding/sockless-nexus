@@ -1041,6 +1041,47 @@ Something installable is useful much earlier: the release workflow can be moved 
 - It needs HTTPS with a trusted certificate and a name. At an IP address, the button isn't shown.
 - **Not built:** notifications on the phone. Alerts go by webhook and email.
 
+### Phase 29: Updates that sources know about
+
+**Status: proposed, not built.** Open question 7 comes first.
+
+Software in phase 15 needs an agent. A device that is only read through a source shows its version, and nothing says that an update is waiting. Only Home Assistant (phase 20) and Zigbee devices (phase 21) do. This phase adds the same for other sources. It only shows: **nothing here installs anything**, and firmware updates of network devices stay left out.
+
+- [ ] Waiting updates as a fact of a source: what, installed version, new version when known, and when that was checked
+- [ ] Proxmox VE and Proxmox Backup Server: the packages that wait
+- [ ] UniFi: which devices have newer firmware
+- [ ] On the page of the device, and under Software → Updates, marked as "update it on the device itself"
+- [ ] One alert per device, for all its waiting updates together
+- [ ] When the support of Proxmox Backup Server ends, with the alert that Proxmox VE already has
+- [ ] pfSense: what it found itself when it last looked
+- [ ] Junos: when the support of a release ends
+
+**Done when:** a Proxmox host without an agent and an access point with old firmware both show that an update is waiting, and stop showing it once it is installed.
+
+What the vendors offer, checked on 2027-01-01 in their documentation and source code, not on a device:
+
+| Source | Where | What it says | Watch out for |
+|---|---|---|---|
+| **Proxmox VE** | `GET /nodes/{node}/apt/update` | `Package`, `OldVersion`, `Version`, `Origin` | `Sys.Audit` is enough from pve-manager 9.2.31 (November 2026). Before that it takes `Sys.Modify` |
+| **Proxmox Backup Server** | `GET /nodes/{node}/apt/update` | The same | `Sys.Audit` is enough |
+| **UniFi** | `firmwareUpdatable`, in the list of devices that is already read | Yes or no | Not which version |
+| **pfSense** | `/var/run/pfSense_version`, and the same with `.rc` | The new version, as pfSense last found it | Only there after pfSense looked, such as when somebody opened its dashboard |
+| **Junos** | [Dates & Milestones](https://support.juniper.net/support/eol/software/junos/), a web page | End of engineering and of support per release | No list for programs. The table sits inside a script on the page |
+
+Notes:
+
+- **Never ask for `Sys.Modify` to read.** With it, the token could change the host. On an older Proxmox VE the source says that it can't see updates, and that an agent or a newer version can.
+- **Never refresh the lists of a device.** For Proxmox that is the `POST` on the same path. A Proxmox VE host refreshes them by itself every day, so a day late is normal.
+- **Never run the update check of pfSense.** `pfSense-upgrade -c` and `-C` refresh the package lists, and can upgrade `pkg` itself on the firewall. `get_system_pkg_version()` runs it too when its stored result is old. So the script only reads the two files, and shows their age. Without them it says "unknown".
+- **Unknown isn't up to date.** A missing right, a failed request or no stored result never solves an alert and never shows as "no updates".
+- **Security updates can't be told apart.** Neither Proxmox says which updates are for security, so they aren't marked, and the page says so.
+- **The agent wins.** When a machine has an agent that reports its software, what the source says about updates is not shown or counted, and gives no alert.
+- **No vulnerabilities from this.** A source only names packages with an update, not all that is installed.
+- **Proxmox Backup Server** is in the same list of endoflife.date that Proxmox VE comes from, as `proxmox-backup-server`.
+- **Left out:** TP-Link, other switches over SNMP, and Veeam. Nothing was found or looked up for them yet.
+
+**Order:** both Proxmox and UniFi first, then pfSense. Junos last, because a web page is a weak source and the dates change rarely.
+
 ## Design guideline work
 
 The guidelines cover the shell, tables, forms, badges and charts. They say nothing about **rack elevations, port layouts, topology drawings, floor map pins or change previews**. As the guideline asks, these are added there first instead of being invented here: a minor release of the theme, under `components.md` or as a sub-document. To settle:
@@ -1082,6 +1123,7 @@ The guidelines cover the shell, tables, forms, badges and charts. They say nothi
 4. Are Windows agents needed from the start, or is Linux enough?
 5. Which brands of smart devices on Wi-Fi should Nexus read by itself? Needed for the rest of phase 22.
 6. Is Kubernetes wanted as a source, and which kind (k3s, Talos, or through Sockless Port)? Pods come and go like containers, so they wouldn't be devices either. Needed for the rest of phase 26.
+7. Should Nexus show updates that wait on devices without an agent, without installing them, as in [phase 29](#phase-29-updates-that-sources-know-about)? And is the end of support of Junos worth reading from a web page, or is a date entered by hand enough?
 
 This repository is public. Answers that describe a real installation, such as models, versions and addresses, don't go in here.
 

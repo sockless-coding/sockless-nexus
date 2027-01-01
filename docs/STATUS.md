@@ -97,6 +97,7 @@ The security review looked at role checks, secrets, certificates and host keys, 
 12. Add Proxmox Backup Server as a source, compare its list with what is really there, and merge it with its machine
 13. Add the smart meter as a source, and compare its phases with what the meter itself shows
 14. Install Nexus on a phone, add a passkey there, and sign in with it. It needs HTTPS with a trusted certificate
+15. Phase 29, proposed and not built: waiting updates of devices without an agent, from Proxmox, UniFi and pfSense. Open question 7 in the plan comes first
 
 ## Not proven yet
 
