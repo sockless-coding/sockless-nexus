@@ -40,6 +40,9 @@ public sealed class Device
     public string? Owner { get; set; }
     public DateOnly? PurchasedOn { get; set; }
     public DateOnly? WarrantyEndsOn { get; set; }
+
+    /// <summary>When its maker stops with fixes for it or its software. Entered by a person, for what Nexus can't find out.</summary>
+    public DateOnly? SupportEndsOn { get; set; }
     public string? Notes { get; set; }
     public List<string> Tags { get; set; } = [];
 
@@ -74,7 +77,7 @@ public sealed class Device
 
     /// <summary>A person entered something about it.</summary>
     public bool IsTouched => Entered is not { Name: null, Kind: null, Manufacturer: null, Model: null, SerialNumber: null, Software: null }
-        || TypeId is not null || Owner is not null || Notes is not null || Tags.Count > 0 || ParentId is not null || LocationId is not null || PurchasedOn is not null || WarrantyEndsOn is not null || Phases != Phases.None || Status == DeviceStatus.Retired;
+        || TypeId is not null || Owner is not null || Notes is not null || Tags.Count > 0 || ParentId is not null || LocationId is not null || PurchasedOn is not null || WarrantyEndsOn is not null || SupportEndsOn is not null || Phases != Phases.None || Status == DeviceStatus.Retired;
 
     /// <summary>One that nobody named goes by its address, or a list of them would only say "Unnamed".</summary>
     public string Name => Entered.Name ?? Discovered.Name ?? (Interfaces.Find(i => i.Mac is not null)?.Mac is { } mac ? MacAddress.Format(mac) : "Unnamed");
@@ -109,7 +112,7 @@ public sealed class Device
 
     public object Snapshot() => new
     {
-        Name, Kind = Type?.Name ?? Kind.ToString(), Status = Status.ToString(), Manufacturer, Model, SerialNumber, Software, Owner, PurchasedOn, WarrantyEndsOn, Notes, Tags, ParentId, LocationId, Phases = Phases.ToString(),
+        Name, Kind = Type?.Name ?? Kind.ToString(), Status = Status.ToString(), Manufacturer, Model, SerialNumber, Software, Owner, PurchasedOn, WarrantyEndsOn, SupportEndsOn, Notes, Tags, ParentId, LocationId, Phases = Phases.ToString(),
     };
 }
 

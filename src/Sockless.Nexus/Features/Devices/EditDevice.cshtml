@@ -25,6 +25,7 @@
             <div class="field"><label asp-for="Input.Tags">Tags</label><input asp-for="Input.Tags" type="text"><p class="hint">Separated by commas.</p></div>
             <div class="field"><label asp-for="Input.PurchasedOn">Purchased</label><input asp-for="Input.PurchasedOn" type="date"><field-error for="Input.PurchasedOn" /></div>
             <div class="field"><label asp-for="Input.WarrantyEndsOn">Warranty ends</label><input asp-for="Input.WarrantyEndsOn" type="date"><field-error for="Input.WarrantyEndsOn" /></div>
+            <div class="field"><label asp-for="Input.SupportEndsOn">Support ends</label><input asp-for="Input.SupportEndsOn" type="date"><p class="hint">When its maker stops with security fixes. Nexus warns @ReleaseState.NearDays days before.</p><field-error for="Input.SupportEndsOn" /></div>
         </div>
         <div class="field"><label asp-for="Input.Notes">Notes</label><textarea asp-for="Input.Notes"></textarea></div>
     </section>

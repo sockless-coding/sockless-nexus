@@ -60,7 +60,7 @@ public sealed class ImportDevicesModel(NexusDbContext db) : PageModel
             string? Value(string column) => columns.IndexOf(column) is var at and >= 0 && at < row.Length ? row[at].OrNull() : null;
             void Wrong(string problem) => errors.Add($"{line}{(Value("name") is { } name ? $" ({name})" : "")}: {problem}");
 
-            var device = new Device { Owner = Value("owner"), Notes = Value("notes"), Tags = EditDeviceModel.ParseTags(Value("tags")), PurchasedOn = Date("purchased"), WarrantyEndsOn = Date("warranty") };
+            var device = new Device { Owner = Value("owner"), Notes = Value("notes"), Tags = EditDeviceModel.ParseTags(Value("tags")), PurchasedOn = Date("purchased"), WarrantyEndsOn = Date("warranty"), SupportEndsOn = Date("support") };
             (device.Entered.Name, device.Entered.Manufacturer, device.Entered.Model) = (Value("name"), Value("manufacturer"), Value("model"));
             (device.Entered.SerialNumber, device.Entered.Software) = (Value("serial"), Value("software"));
             if (device.Entered.Name is null)

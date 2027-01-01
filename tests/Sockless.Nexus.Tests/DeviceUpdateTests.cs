@@ -198,6 +198,31 @@ public sealed class DeviceUpdateTests(PostgresFixture postgres) : IAsyncLifetime
     }
 
     [Fact]
+    public async Task A_date_that_a_person_entered_gives_an_alert()
+    {
+        await _app.ReadyAsync();
+        var browser = await _app.SignedInAsync(Role.Operator);
+        var today = DateOnly.FromDateTime(DateTime.UtcNow);
+        var created = await browser.SubmitAsync("/devices/new", new() { ["Input.Name"] = "sw-old", ["Input.SupportEndsOn"] = $"{today.AddDays(200):yyyy-MM-dd}" });
+        var page = created.Headers.Location!.ToString();
+        Task<HttpResponseMessage> EndsAsync(DateOnly? on) => browser.SubmitAsync(page + "/edit", new() { ["Input.Name"] = "sw-old", ["Input.SupportEndsOn"] = on is null ? "" : $"{on:yyyy-MM-dd}" });
+        Assert.Empty(await AlertsAsync(AlertKind.EndOfSupport));
+
+        await EndsAsync(today.AddDays(30));
+        Assert.StartsWith("The support of sw-old ends soon", Assert.Single(await AlertsAsync(AlertKind.EndOfSupport)));
+        Assert.Contains("Ends soon", await browser.GetStringAsync(page, Ct));
+        Assert.Equal(page, (await QueryAsync(db => db.Alerts.SingleAsync(a => a.Kind == AlertKind.EndOfSupport, Ct))).Link(new()));
+
+        await EndsAsync(today.AddDays(-30));
+        Assert.StartsWith("The support of sw-old has ended", Assert.Single(await AlertsAsync(AlertKind.EndOfSupport)));
+        Assert.Contains("Support has ended", await browser.GetStringAsync(page, Ct));
+
+        await EndsAsync(null);
+        Assert.Empty(await AlertsAsync(AlertKind.EndOfSupport));
+        Assert.DoesNotContain("Support ends", await browser.GetStringAsync(page, Ct));
+    }
+
+    [Fact]
     public async Task The_end_of_support_is_known_without_an_agent()
     {
         var source = await SourceAsync(SourceKind.ProxmoxBackup, "Backups");

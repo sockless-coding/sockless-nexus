@@ -6,7 +6,7 @@ namespace Sockless.Nexus.Common;
 /// <summary>What sources say about the updates of devices that have no agent.</summary>
 public static class UpdateReader
 {
-    private static readonly SourceKind[] Tellers = [SourceKind.Proxmox, SourceKind.ProxmoxBackup, SourceKind.UniFi];
+    private static readonly SourceKind[] Tellers = [SourceKind.Proxmox, SourceKind.ProxmoxBackup, SourceKind.UniFi, SourceKind.PfSense];
 
     /// <param name="By">The source that said it.</param>
     /// <param name="ReadAt">When it said so. The device itself can have looked for updates before that.</param>

@@ -28,13 +28,42 @@ public sealed class PfSenseCollector : ICollector
     public async Task<Snapshot> CollectAsync(SourceConnection connection, CancellationToken ct)
     {
         using var ssh = await PinnedSsh.ConnectAsync(connection, allowOldAlgorithms: false, ct);
-        return FirewallFacts.Read(await PfSenseScripts.RunAsync(ssh, "read", null, ct), DateTimeOffset.UtcNow);
+        var answer = await PfSenseScripts.RunAsync(ssh, "read", null, ct);
+        var now = DateTimeOffset.UtcNow;
+        var snapshot = FirewallFacts.Read(answer, now);
+        var at = snapshot.Devices.FindIndex(d => d.Key == FirewallFacts.Firewall);
+        snapshot.Devices[at] = snapshot.Devices[at] with { Updates = Updates(answer, now) };
+        return snapshot;
+    }
+
+    /// <summary>After this long, "nothing new" says little.</summary>
+    private static readonly TimeSpan StaysTrue = TimeSpan.FromDays(7);
+
+    /// <summary>What pfSense found when it last looked. Nexus never makes it look, because that can change the firewall.</summary>
+    public static UpdatesFact Updates(JsonElement answer, DateTimeOffset now)
+    {
+        const string look = "Nexus only reads what pfSense found itself. It looks when somebody opens its dashboard.";
+        if (answer.Field("updates") is not { ValueKind: JsonValueKind.Object } found || found.Number("at") is not (> 0 and < 100_000_000_000 and var seconds))
+            return new(UpdateAnswer.NotTold, []) { Reason = "It hasn't looked for a new version since it started. " + look };
+        var at = DateTimeOffset.FromUnixTimeSeconds(seconds);
+        var (installed, available) = (answer.Text("version"), found.Text("version"));
+        return found.Text("result") switch
+        {
+            // The installed one is "2.7.2-RELEASE" and the new one "2.8.1". The same number means that it was installed since.
+            "2" when available is { Length: <= 50 } && installed?.Split('-')[0] != available => new(UpdateAnswer.Known, [new(answer.Text("product") ?? "pfSense", installed, available)]) { CheckedAt = at },
+            "0" when now - at <= StaysTrue => new(UpdateAnswer.Known, []) { CheckedAt = at },
+            "0" => new(UpdateAnswer.NotTold, []) { CheckedAt = at, Reason = "It found nothing new, but that was a while ago. " + look },
+            _ => new(UpdateAnswer.NotTold, []) { CheckedAt = at, Reason = "What it found last doesn't count any more. " + look },
+        };
     }
 }
 
 /// <summary>From what a firewall says about itself and its neighbours to facts. Shared by firewalls of any make that answer in this form.</summary>
 public static class FirewallFacts
 {
+    /// <summary>The key of the firewall itself.</summary>
+    public const string Firewall = "firewall";
+
     public static Snapshot Read(JsonElement answer, DateTimeOffset now)
     {
         var snapshot = new Snapshot();
@@ -53,7 +82,7 @@ public static class FirewallFacts
                 }
             own.Add(new($"{item.Text("name")} ({item.Text("device")})") { Mac = MacAddress.Parse(item.Text("mac")), Kind = item.Number("vlan") is null ? InterfaceKind.Physical : InterfaceKind.Virtual, Addresses = addresses, IsUpstream = item.Flag("upstream") && addresses.Count > 0 && !IsTunnel(item.Text("device")) });
         }
-        snapshot.Devices.Add(new("firewall") { IsWhole = true, Name = answer.Text("hostname"), Kind = DeviceKind.Router, Software = $"{answer.Text("product")} {answer.Text("version")}".Trim(), Interfaces = own });
+        snapshot.Devices.Add(new(Firewall) { IsWhole = true, Name = answer.Text("hostname"), Kind = DeviceKind.Router, Software = $"{answer.Text("product")} {answer.Text("version")}".Trim(), Interfaces = own });
 
         var ownMacs = own.Select(i => i.Mac).OfType<PhysicalAddress>().ToHashSet();
         var seen = new Dictionary<PhysicalAddress, (string? Name, List<AddressFact> Addresses)>();

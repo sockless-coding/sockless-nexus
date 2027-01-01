@@ -29,6 +29,7 @@ public sealed class EditDeviceModel(NexusDbContext db) : PageModel
         [StringLength(1000)] public string? Tags { get; set; }
         public DateOnly? PurchasedOn { get; set; }
         public DateOnly? WarrantyEndsOn { get; set; }
+        public DateOnly? SupportEndsOn { get; set; }
         [StringLength(20000)] public string? Notes { get; set; }
     }
 
@@ -51,7 +52,7 @@ public sealed class EditDeviceModel(NexusDbContext db) : PageModel
         {
             Name = entered.Name, Kind = KindChoices.ValueOf(device), Manufacturer = entered.Manufacturer, Model = entered.Model, SerialNumber = entered.SerialNumber, Software = entered.Software,
             LocationId = device.LocationId, ParentId = device.ParentId, Owner = device.Owner, Tags = string.Join(", ", device.Tags),
-            PurchasedOn = device.PurchasedOn, WarrantyEndsOn = device.WarrantyEndsOn, Notes = device.Notes, Phases = device.Phases,
+            PurchasedOn = device.PurchasedOn, WarrantyEndsOn = device.WarrantyEndsOn, SupportEndsOn = device.SupportEndsOn, Notes = device.Notes, Phases = device.Phases,
         };
         return Page();
     }
@@ -76,7 +77,7 @@ public sealed class EditDeviceModel(NexusDbContext db) : PageModel
         (device.Entered.Model, device.Entered.SerialNumber, device.Entered.Software) = (Input.Model.OrNull(), Input.SerialNumber.OrNull(), Input.Software.OrNull());
         (device.LocationId, device.ParentId, device.Owner, device.Notes) = (Input.LocationId, Input.ParentId, Input.Owner.OrNull(), Input.Notes.OrNull());
         (device.PurchasedOn, device.WarrantyEndsOn, device.Tags) = (Input.PurchasedOn, Input.WarrantyEndsOn, ParseTags(Input.Tags));
-        device.Phases = Input.Phases;
+        (device.Phases, device.SupportEndsOn) = (Input.Phases, Input.SupportEndsOn);
         device.NewSince = null; // whoever writes something about it knows it
         if (Id is null)
             db.Devices.Add(device);

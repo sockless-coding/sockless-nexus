@@ -104,6 +104,9 @@ public enum UpdateAnswer
 /// <summary>The updates that wait on a device, as its source knows them. Not knowing is never the same as having none.</summary>
 public sealed record UpdatesFact(UpdateAnswer Answer, List<WaitingUpdateFact> Waiting)
 {
+    /// <summary>When the device itself last looked for updates. Null when it doesn't say.</summary>
+    public DateTimeOffset? CheckedAt { get; init; }
+
     /// <summary>Why it isn't known, for people.</summary>
     public string? Reason { get; init; }
     public bool IsKnown => Answer == UpdateAnswer.Known;

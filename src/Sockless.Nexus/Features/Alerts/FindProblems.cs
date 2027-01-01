@@ -64,6 +64,7 @@ public sealed class FindProblems(NexusDbContext db, BackupReader backups)
         AlertKind.AddressConflict => true,
         AlertKind.Vulnerability => await db.Machines.AnyAsync(m => m.SourceId == alert.SubjectId, ct) && !await db.Findings.AnyAsync(f => f.SourceId == alert.SubjectId && f.IsExploited && f.Fixed != null, ct),
         // It isn't found any more after an upgrade, or when its makers moved the date.
+        AlertKind.EndOfSupport when alert.Key == Alert.KeyFor(alert.Kind, $"entered/{alert.SubjectId}") => await db.Devices.AnyAsync(d => d.Id == alert.SubjectId && d.SupportEndsOn != null && d.Status != DeviceStatus.Retired, ct),
         AlertKind.EndOfSupport => await db.Machines.AnyAsync(m => m.SourceId == alert.SubjectId, ct) || (await db.ReadUpdatesAsync(now, ct, alert.SubjectId)).Exists(u => u.Release is not null),
         // Only when its source still says so. One that got an agent, or whose source may not see updates any more, isn't solved.
         AlertKind.DeviceUpdate => (await db.ReadUpdatesAsync(now, ct, alert.SubjectId)).Exists(u => u.Facts.IsKnown),
@@ -372,9 +373,20 @@ public sealed class FindProblems(NexusDbContext db, BackupReader backups)
         // The same device can't be in both: one with an agent is left out of the second.
         var all = states.Select(s => (Subject: (object)s.Key, Id: s.Key, Name: names[s.Key], State: s.Value))
             .Concat((await db.ReadUpdatesAsync(now, ct)).Where(u => u.Release is not null).Select(u => (Subject: (object)$"device/{u.Device.Id}", u.Device.Id, u.Device.Name, State: u.Release!)));
-        return [.. all.Where(s => s.State.HasEnded || s.State.EndsSoon).Select(s => (s.Subject, s.Id, s.Name, s.State, On: s.State.Current.EndsOn!.Value.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)))
+        return [.. await EnteredEndsAsync(now, ct), .. all.Where(s => s.State.HasEnded || s.State.EndsSoon).Select(s => (s.Subject, s.Id, s.Name, s.State, On: s.State.Current.EndsOn!.Value.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)))
             .Select(x => new Problem(AlertKind.EndOfSupport, x.Subject, x.Id, $"The support of {x.State.Current.Label} on {Name(x.Name)} {(x.State.HasEnded ? "has ended" : "ends soon")}",
                 $"{(x.State.HasEnded ? $"It got its last free security updates on {x.On}." : $"It gets security updates until {x.On}.")}{(x.State.Next is { } next ? $" {next.Label} is available." : "")}", Stage: x.State.HasEnded ? 1 : 0))];
+    }
+
+    /// <summary>The dates that a person entered, for what Nexus can't find out by itself.</summary>
+    private async Task<List<Problem>> EnteredEndsAsync(DateTimeOffset now, CancellationToken ct)
+    {
+        var today = DateOnly.FromDateTime(now.UtcDateTime);
+        var until = today.AddDays(ReleaseState.NearDays);
+        return [.. from device in await db.Devices.Where(d => d.SupportEndsOn <= until && d.Status != DeviceStatus.Retired).ToListAsync(ct)
+                   let hasEnded = device.SupportEndsOn < today
+                   let date = device.SupportEndsOn!.Value.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)
+                   select new Problem(AlertKind.EndOfSupport, $"entered/{device.Id}", device.Id, $"The support of {Name(device.Name)} {(hasEnded ? "has ended" : "ends soon")}", $"The date that was entered for it is {date}.", Stage: hasEnded ? 1 : 0)];
     }
 
     /// <summary>One for each device, for all its updates together. Viewers see alerts too, so it doesn't name the packages.</summary>

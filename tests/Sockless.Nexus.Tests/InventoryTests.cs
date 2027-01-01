@@ -373,9 +373,9 @@ public sealed class InventoryTests(PostgresFixture postgres) : IAsyncDisposable
     {
         var browser = await _app.SignedInAsync(Role.Operator);
         await CreatedAsync(browser, "/locations/new", new() { ["Input.Name"] = "Home", ["Input.Kind"] = "Site" });
-        const string Csv = "name,kind,location,tags,mac,addresses,warranty,notes\r\n"
-            + "nas-1,Storage,home,\"backup, media\",00:00:5e:00:53:01 00:00:5e:00:53:02,192.0.2.10,2028-01-31,\"Says \"\"hello\"\"\nand more\"\r\n"
-            + "'=1+1,Access point,,,,192.0.2.11,,\r\n";
+        const string Csv = "name,kind,location,tags,mac,addresses,warranty,support,notes\r\n"
+            + "nas-1,Storage,home,\"backup, media\",00:00:5e:00:53:01 00:00:5e:00:53:02,192.0.2.10,2028-01-31,2029-06-30,\"Says \"\"hello\"\"\nand more\"\r\n"
+            + "'=1+1,Access point,,,,192.0.2.11,,,\r\n";
         var response = await UploadAsync(browser, Csv);
         Assert.True(response.StatusCode == HttpStatusCode.Redirect, await response.TextAsync());
 
@@ -388,6 +388,7 @@ public sealed class InventoryTests(PostgresFixture postgres) : IAsyncDisposable
         var nas = (await QueryAsync(db => db.Devices.Include(d => d.Interfaces).ToListAsync(Ct))).Single(d => d.Name == "nas-1");
         Assert.Equal(("Says \"hello\"\nand more", 2), (nas.Notes, nas.Interfaces.Count));
         Assert.NotNull(nas.LocationId);
+        Assert.Equal(new(2029, 6, 30), nas.SupportEndsOn);
     }
 
     [Fact]

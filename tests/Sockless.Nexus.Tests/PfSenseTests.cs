@@ -43,6 +43,52 @@ public sealed class PfSenseTests(PfSenseFixture fixture)
     }
 
     [Theory]
+    [InlineData(PfSenseFixture.Old)]
+    [InlineData(PfSenseFixture.New)]
+    public async Task What_it_found_about_a_new_version_is_read_and_it_never_looks_again(string commit)
+    {
+        await using var pfsense = await fixture.StartAsync(commit);
+        // It would leave a trace if anything ran it.
+        await pfsense.RunAsync("mkdir -p /usr/local/sbin && printf '#!/bin/sh\\ntouch /fake/looked\\n' > /usr/local/sbin/pfSense-upgrade && chmod +x /usr/local/sbin/pfSense-upgrade");
+        var connection = await pfsense.ConnectionAsync();
+        async Task<UpdatesFact> ReadAsync()
+        {
+            var snapshot = await Collector.CollectAsync(connection, Ct);
+            Assert.True(snapshot.IsComplete);
+            return snapshot.Devices.Single(d => d.IsWhole).Updates!;
+        }
+
+        var never = await ReadAsync();
+        Assert.Equal((UpdateAnswer.NotTold, null), (never.Answer, never.CheckedAt));
+        Assert.Contains("dashboard", never.Reason);
+
+        await pfsense.RunAsync("printf '9.9.9 version of pfSense is available' > /var/run/pfSense_version && printf 2 > /var/run/pfSense_version.rc && touch -d '2026-12-01T10:00:00Z' /var/run/pfSense_version.rc");
+        var newer = await ReadAsync(); // old, but still true
+        Assert.Equal((true, new DateTimeOffset(2026, 12, 1, 10, 0, 0, TimeSpan.Zero)), (newer.IsKnown, newer.CheckedAt));
+        Assert.Equal(("pfSense", "9.9.9"), (Assert.Single(newer.Waiting).Name, newer.Waiting[0].Available));
+
+        await pfsense.RunAsync("printf 'Your system is up to date' > /var/run/pfSense_version && printf 0 > /var/run/pfSense_version.rc");
+        var none = await ReadAsync();
+        Assert.Equal((true, 0), (none.IsKnown, none.Waiting.Count));
+        await pfsense.RunAsync("touch -d '2026-12-01T10:00:00Z' /var/run/pfSense_version.rc");
+        Assert.Equal(UpdateAnswer.NotTold, (await ReadAsync()).Answer); // too long ago to say that there is nothing
+
+        Assert.Equal("2 no", (await pfsense.RunAsync("echo $(ls /var/run/pfSense_version* | wc -l) $([ -e /fake/looked ] && echo yes || echo no)")).Trim());
+    }
+
+    [Theory]
+    [InlineData("2", "2.7.2", false)] // installed since
+    [InlineData("2", "2.8.1", true)]
+    [InlineData("75", "2.8.1", false)]
+    [InlineData("", "", false)]
+    public void Only_a_newer_version_counts(string result, string version, bool isKnown)
+    {
+        var now = DateTimeOffset.UtcNow;
+        var answer = System.Text.Json.JsonSerializer.SerializeToElement(new { product = "pfSense", version = "2.7.2-RELEASE", updates = new { result, version, at = now.ToUnixTimeSeconds() } });
+        Assert.Equal(isKnown, PfSenseCollector.Updates(answer, now).IsKnown);
+    }
+
+    [Theory]
     [InlineData(PfSenseFixture.Old, "/tmp/kea4-ctrl-socket")]
     [InlineData(PfSenseFixture.New, "/var/run/kea/kea4-ctrl-socket")]
     public async Task Leases_of_kea_are_read(string commit, string socket)

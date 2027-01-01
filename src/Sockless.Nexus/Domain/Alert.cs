@@ -35,7 +35,7 @@ public sealed class Alert
         AlertKind.Change => $"/changes/{SubjectId}",
         AlertKind.Software => user.Can(Capabilities.RunCollections) ? $"/software/jobs/{SubjectId}" : null,
         AlertKind.Vulnerability => user.Can(Capabilities.RunCollections) ? $"/software/vulnerabilities?machine={SubjectId}" : null,
-        AlertKind.EndOfSupport when Key == KeyFor(Kind, $"device/{SubjectId}") => $"/devices/{SubjectId}",
+        AlertKind.EndOfSupport when Key == KeyFor(Kind, $"device/{SubjectId}") || Key == KeyFor(Kind, $"entered/{SubjectId}") => $"/devices/{SubjectId}",
         AlertKind.EndOfSupport => user.Can(Capabilities.RunCollections) ? $"/software/machines/{SubjectId}" : null,
         AlertKind.BackupServer => Key.Contains("/job/") ? "/backups?view=jobs" : Key.Contains("/store/") ? "/backups?view=stores" : "/backups",
         AlertKind.OldBackup => "/backups",

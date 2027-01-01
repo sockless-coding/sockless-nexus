@@ -36,7 +36,7 @@ public sealed class SystemRelease
 public sealed record ReleaseState(SystemRelease Current, SystemRelease? Next, DateOnly Today)
 {
     /// <summary>Going to another release takes some planning.</summary>
-    private const int NearDays = 90;
+    public const int NearDays = 90;
 
     public bool HasEnded => Current.EndsOn < Today;
     public bool EndsSoon => !HasEnded && Current.EndsOn <= Today.AddDays(NearDays);
