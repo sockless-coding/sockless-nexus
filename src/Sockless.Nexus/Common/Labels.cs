@@ -62,7 +62,7 @@ public static partial class Labels
         AlertKind.Change => "Changes that were undone, or whose outcome nobody knows",
         AlertKind.Software => "Updates of software that went wrong",
         AlertKind.Vulnerability => "Known vulnerabilities that are being used in attacks, with an update for them",
-        AlertKind.EndOfSupport => "Systems whose support ends",
+        AlertKind.EndOfSupport => "Systems and devices whose support ends",
         AlertKind.Storage => "Disks, RAID groups, fans, power supplies and sensors of a NAS or server that fail, and volumes that are nearly full",
         AlertKind.HomeAssistant => "Problems that Home Assistant found in itself",
         AlertKind.HomeAssistantUpdate => "Updates that are waiting in Home Assistant",

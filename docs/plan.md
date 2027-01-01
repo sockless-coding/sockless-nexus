@@ -1043,7 +1043,7 @@ Something installable is useful much earlier: the release workflow can be moved 
 
 ### Phase 29: Updates that sources know about
 
-**Status: built for Proxmox VE, Proxmox Backup Server and UniFi.** Only read from fakes. pfSense is next. For Junos, its end of support is a date that a person enters, and that isn't built either.
+**Status: built.** Proxmox and UniFi were only read from fakes. pfSense was read with its real PHP code in a container, where the result of its check was made up.
 
 Software in phase 15 needs an agent. A device that is only read through a source shows its version, and nothing says that an update is waiting. Only Home Assistant (phase 20) and Zigbee devices (phase 21) do. This phase adds the same for other sources. It only shows: **nothing here installs anything**, and firmware updates of network devices stay left out.
 
@@ -1053,9 +1053,9 @@ Software in phase 15 needs an agent. A device that is only read through a source
 - [x] On the page of the device, and under Software → Devices without an agent, marked as "update it on the device itself"
 - [x] One alert per device, for all its waiting updates together
 - [x] When the support of Proxmox Backup Server ends, with the alert that Proxmox VE already has. For both also without an agent
-- [ ] pfSense: what it found itself when it last looked
-- [ ] Junos: a field for the date when its support ends, with an alert
-- [ ] Tried on a real Proxmox VE, Proxmox Backup Server and UniFi
+- [x] pfSense: what it found itself when it last looked
+- [x] A date for the end of support on every device, entered by hand, with an alert. Made for Junos
+- [ ] Tried on a real Proxmox VE, Proxmox Backup Server, UniFi and pfSense
 
 **Done when:** a Proxmox host without an agent and an access point with old firmware both show that an update is waiting, and stop showing it once it is installed.
 
@@ -1073,10 +1073,12 @@ Notes:
 
 - **Never ask for `Sys.Modify` to read.** With it, the token could change the host. On an older Proxmox VE the source says that it can't see updates, and that an agent or a newer version can.
 - **Never refresh the lists of a device.** For Proxmox that is the `POST` on the same path. A Proxmox VE host refreshes them by itself every day, so a day late is normal.
-- **Never run the update check of pfSense.** `pfSense-upgrade -c` and `-C` refresh the package lists, and can upgrade `pkg` itself on the firewall. `get_system_pkg_version()` runs it too when its stored result is old. So the script only reads the two files, and shows their age. Without them it says "unknown".
+- **Never run the update check of pfSense.** `pfSense-upgrade -c` and `-C` refresh the package lists, and can upgrade `pkg` itself on the firewall. `get_system_pkg_version()` runs it too when its stored result is old. So the script only reads the two files, and shows their age. Without them it says "unknown". They are gone after a restart.
+- **"Nothing new" from pfSense counts for a week**, and is unknown after that. A new version that it found stays true until it is installed.
 - **Unknown isn't up to date.** A missing right, a failed request or no stored result never solves an alert and never shows as "no updates".
 - **Security updates can't be told apart.** Neither Proxmox says which updates are for security, so they aren't marked, and the page says so.
-- **When the device itself last looked for updates isn't known.** Neither Proxmox says it, so the page shows when Nexus read the list.
+- **When the device itself last looked for updates** is only known for pfSense. Neither Proxmox says it, so there the page shows when Nexus read the list.
+- **The date that a person enters** gives an alert 90 days before, like the releases of systems, and another when it has passed. It stands next to what Nexus finds out itself, and replaces nothing.
 - **A request that fails keeps the alert** as it was. When the right to see updates is taken away, the alert ends without "solved".
 - **An alert only gives the number.** Viewers see alerts, and may not see installed software.
 - **The agent wins.** When a machine has an agent that reports its software, what the source says about updates is not shown or counted, and gives no alert.

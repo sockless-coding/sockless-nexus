@@ -28,6 +28,11 @@
         @if (device.Owner is not null) { <dt>Owner</dt><dd>@device.Owner</dd> }
         @if (device.PurchasedOn is not null) { <dt>Purchased</dt><dd>@device.PurchasedOn?.ToString("yyyy-MM-dd")</dd> }
         @if (device.WarrantyEndsOn is not null) { <dt>Warranty ends</dt><dd>@device.WarrantyEndsOn?.ToString("yyyy-MM-dd")</dd> }
+        @if (device.SupportEndsOn is { } supportEnds)
+        {
+            var today = DateOnly.FromDateTime(DateTime.UtcNow);
+            <dt>Support ends</dt><dd>@supportEnds.ToString("yyyy-MM-dd") @if (supportEnds < today) { <span class="badge danger">Support has ended</span> } else if (supportEnds <= today.AddDays(ReleaseState.NearDays)) { <span class="badge warning">Ends soon</span> }</dd>
+        }
         @if (device.Tags.Count > 0) { <dt>Tags</dt><dd class="tags">@foreach (var tag in device.Tags) { <span class="badge">@tag</span> }</dd> }
         @if (device.Notes is not null) { <dt>Notes</dt><dd class="lines">@device.Notes</dd> }
     </dl>

@@ -74,7 +74,19 @@ foreach ($table as $entry) {
 	}
 }
 
+/* What pfSense itself found when it last looked for a new version, such as for its dashboard. Only these two files are read:
+ * its functions for this, and pfSense-upgrade, would look again when the result is old. That can replace the package manager. */
+$updates = null;
+$found = g_get('version_cache_file');
+if ($found && is_file("{$found}.rc")) {
+	$updates = [
+		'result' => trim((string)@file_get_contents("{$found}.rc")), 'version' => explode(' ', trim((string)@file_get_contents($found)))[0],
+		'at' => @filemtime("{$found}.rc") ?: null,
+	];
+}
+
 nexus_answer([
+	'updates' => $updates,
 	'product' => g_get('product_label') ?: 'pfSense', 'version' => trim((string)@file_get_contents('/etc/version')), 'hostname' => config_get_path('system/hostname', ''),
 	'dhcp' => $kea ? 'kea' : 'isc', 'interfaces' => $interfaces, 'static' => $static, 'leases' => $leases, 'arp' => $arp, 'problems' => $problems,
 ]);

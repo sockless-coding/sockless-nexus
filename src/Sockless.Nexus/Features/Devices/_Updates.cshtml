@@ -14,6 +14,6 @@
         </details>
         <p class="hint">Nexus doesn't install these. Update it on the device itself.@(Model.By.Kind is SourceKind.Proxmox or SourceKind.ProxmoxBackup ? " Proxmox doesn't say which ones are for security." : "")</p>
     }
-    <p class="secondary">@Model.By.Name said so at <span class="mono">@Labels.Time(Model.ReadAt)</span>.</p>
+    <p class="secondary">@Model.By.Name said so at <span class="mono">@Labels.Time(Model.ReadAt)</span>.@if (facts.CheckedAt is { } looked) { <text> The device itself last looked at <span class="mono">@Labels.Time(looked)</span>.</text> }</p>
     @if (Model.Release?.Guide is { } guide) { <p><a href="@guide" rel="noreferrer">How to go to @Model.Release.Next!.Label</a></p> }
 </section>
