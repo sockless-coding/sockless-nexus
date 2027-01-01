@@ -1,3 +1,4 @@
+using System.Runtime.InteropServices;
 using System.Runtime.Versioning;
 using System.Text;
 using System.Text.Json;
@@ -12,11 +13,21 @@ namespace Sockless.Nexus.Agent;
 /// <summary>What the worker found, kept for the agent: only an administrator can ask for all of it.</summary>
 /// <param name="Problem">With Windows Update.</param>
 /// <param name="PackagesProblem">With winget. The updates of Windows don't need it.</param>
-internal sealed record FoundOnWindows(DateTimeOffset At, List<WindowsUpdate> Updates, List<WingetPackage> Packages, string? Problem, string? PackagesProblem = null);
+/// <param name="StoreApps">Null when an older agent wrote this, or when they were never read.</param>
+internal sealed record FoundOnWindows(DateTimeOffset At, List<WindowsUpdate> Updates, List<WingetPackage> Packages, string? Problem, string? PackagesProblem = null,
+    List<StoreApp>? StoreApps = null, string? StoreProblem = null);
 
 /// <summary>As the script below writes it.</summary>
 internal sealed record WindowsUpdate(string Id, string Title, string Kb, bool Security);
 internal sealed record UpdateAnswer(List<WindowsUpdate> Updates, List<string> Failed);
+
+/// <param name="Id">The family name of its package, which stays the same with every version.</param>
+internal sealed record StoreApp(string Id, string Name, string Version);
+
+/// <summary>As the script below writes it.</summary>
+/// <param name="Package">Its name without the publisher.</param>
+internal sealed record StorePackage(string Id, string Package, string Version, string? Folder);
+internal sealed record StoreAnswer(List<StorePackage> Apps);
 internal sealed record WingetPackage(string Id, string Name, string Version, string? Available);
 
 /// <summary>
@@ -67,16 +78,79 @@ internal sealed partial class WindowsSoftware(Tool.Runner run, Action<string>? s
         [pscustomobject]@{ Updates = $updates; Failed = $failed } | ConvertTo-Json -Depth 4 -Compress
         """;
 
+    /// <summary>
+    /// Only asks Windows what is installed, for any user, and never the Store: looking for updates there may already start them.
+    /// A version that waits for its users is left out. Without the cmdlet there are no such apps.
+    /// </summary>
+    private const string StoreScript = """
+        $ErrorActionPreference = 'Stop'
+        $ProgressPreference = 'SilentlyContinue'
+        [Console]::OutputEncoding = New-Object Text.UTF8Encoding $false
+        $apps = @()
+        if (Get-Command Get-AppxPackage -ErrorAction Ignore) {
+            $apps = @(Get-AppxPackage -AllUsers | Where-Object {
+                $states = @($_.PackageUserInformation | ForEach-Object { "$($_.InstallState)" })
+                "$($_.SignatureKind)" -eq 'Store' -and -not $_.IsFramework -and -not $_.IsResourcePackage -and ($states.Count -eq 0 -or @($states | Where-Object { $_ -ne 'Staged' }).Count -gt 0)
+            } | ForEach-Object { [pscustomobject]@{ Id = $_.PackageFamilyName; Package = $_.Name; Version = "$($_.Version)"; Folder = $_.InstallLocation } })
+        }
+        [pscustomobject]@{ Apps = $apps } | ConvertTo-Json -Depth 4 -Compress
+        """;
+
     /// <summary>Installed in this run. Windows only finishes some of them with a restart, and until then still offers a few.</summary>
     private readonly HashSet<string> _installed = [];
 
     private UpdateAnswer WindowsUpdates(IEnumerable<string> install)
     {
-        var powershell = Path.Combine(Environment.SystemDirectory, @"WindowsPowerShell\v1.0\powershell.exe");
         var ids = $$"""{"Install":[{{string.Join(",", install.Select(i => $"\"{Guid.Parse(i)}\""))}}]}""";
-        var result = Tool.RunWith(new(ids, Error: say), powershell, "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-EncodedCommand", Convert.ToBase64String(Encoding.Unicode.GetBytes(Script)));
+        var result = PowerShell(Script, new(ids, Error: say));
         return result.Code == 0 && result.Output.IndexOf('{') is var start and >= 0 ? JsonSerializer.Deserialize(result.Output[start..], AgentJson.Default.UpdateAnswer)! : throw new AgentException($"Windows Update could not be asked: {result.Reason()}");
     }
+
+    private static ToolResult PowerShell(string script, Tool.Streams streams) => Tool.RunWith(streams, Path.Combine(Environment.SystemDirectory, @"WindowsPowerShell\v1.0\powershell.exe"),
+        "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-EncodedCommand", Convert.ToBase64String(Encoding.Unicode.GetBytes(script)));
+
+    private static List<StoreApp> ReadStoreApps()
+    {
+        var result = PowerShell(StoreScript, new());
+        return result.Code == 0 && result.Output.IndexOf('{') is var start and >= 0 ? StoreApps(JsonSerializer.Deserialize(result.Output[start..], AgentJson.Default.StoreAnswer)!.Apps, Text)
+            : throw new AgentException($"The apps from the Microsoft Store could not be read: {result.Reason()}");
+    }
+
+    /// <summary>Users can have different versions of the same app. The newest one counts.</summary>
+    /// <param name="text">Looks up a text in the resources of an app.</param>
+    internal static List<StoreApp> StoreApps(IEnumerable<StorePackage> packages, Func<string, string?> text) =>
+        [.. packages.GroupBy(p => p.Id).Select(g => g.MaxBy(p => Version.TryParse(p.Version, out var v) ? v : new())!).Select(p => new StoreApp(p.Id, NameOf(p, text), p.Version)).OrderBy(a => a.Id, StringComparer.Ordinal)];
+
+    private static string NameOf(StorePackage package, Func<string, string?> text)
+    {
+        if (package.Folder is not { Length: > 0 } folder)
+            return package.Package;
+        try
+        {
+            var name = XDocument.Load(Path.Combine(folder, "AppxManifest.xml")).Root?.Elements().FirstOrDefault(e => e.Name.LocalName == "Properties")?.Elements().FirstOrDefault(e => e.Name.LocalName == "DisplayName")?.Value.Trim();
+            const string resource = "ms-resource:";
+            if (name?.StartsWith(resource, StringComparison.OrdinalIgnoreCase) == true)
+            {
+                var key = name[resource.Length..];
+                var address = key.StartsWith("//", StringComparison.Ordinal) ? key : $"//{package.Package}/{(key.Contains('/') ? key.TrimStart('/') : $"Resources/{key}")}";
+                name = text($"@{{{Path.Combine(folder, "resources.pri")}?{resource}{address}}}")?.Trim();
+            }
+            return string.IsNullOrEmpty(name) ? package.Package : name;
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or XmlException)
+        {
+            return package.Package;
+        }
+    }
+
+    private static string? Text(string address)
+    {
+        var text = new char[512];
+        return SHLoadIndirectString(address, text, (uint)text.Length, 0) == 0 ? new string(text, 0, Math.Max(0, Array.IndexOf(text, '\0'))) : null;
+    }
+
+    [LibraryImport("shlwapi.dll", StringMarshalling = StringMarshalling.Utf16)]
+    private static partial int SHLoadIndirectString(string source, [Out] char[] text, uint length, nint reserved);
 
     private static string? Winget
     {
@@ -166,7 +240,10 @@ internal sealed partial class WindowsSoftware(Tool.Runner run, Action<string>? s
             say?.Invoke("Asking winget which programs have an update.");
             (packages, packagesProblem) = Try(() => Packages(winget));
         }
-        File.WriteAllText(FoundPath, JsonSerializer.Serialize(new(DateTimeOffset.UtcNow, updates, packages, problem, packagesProblem), AgentJson.Default.FoundOnWindows));
+        var (storeApps, storeProblem) = Try(ReadStoreApps);
+        // What can't be read now is not gone.
+        var known = storeProblem is null ? storeApps : Found()?.StoreApps;
+        File.WriteAllText(FoundPath, JsonSerializer.Serialize(new(DateTimeOffset.UtcNow, updates, packages, problem, packagesProblem, known, storeProblem), AgentJson.Default.FoundOnWindows));
     }
 
     private static FoundOnWindows? Found()
@@ -207,7 +284,7 @@ internal sealed partial class WindowsSoftware(Tool.Runner run, Action<string>? s
         if (found is null)
             notes.Add("Updates were not looked up yet. That happens within a few minutes after installing.");
         else
-            notes.AddRange(new[] { found.Problem, found.PackagesProblem }.OfType<string>());
+            notes.AddRange(new[] { found.Problem, found.PackagesProblem, found.StoreProblem }.OfType<string>());
         using var system = Registry.LocalMachine.OpenSubKey(CurrentVersion);
         var packages = (found?.Packages ?? []).ToLookup(p => p.Name);
         var programs = Programs();
@@ -221,6 +298,8 @@ internal sealed partial class WindowsSoftware(Tool.Runner run, Action<string>? s
                 .. from p in programs let managed = packages[p.Name].FirstOrDefault()
                    select new SoftwareItemReport(managed?.Id ?? p.Name, p.Name, SoftwareForm.Application) { Version = managed?.Version ?? p.Version, Available = managed?.Available, IsManaged = managed is not null },
                 .. from p in packages.SelectMany(p => p) where !known.Contains(p.Name) select new SoftwareItemReport(p.Id, p.Name, SoftwareForm.Application) { Version = p.Version, Available = p.Available, IsManaged = true },
+                // winget knows some of them too, and then it can change them.
+                .. from a in found?.StoreApps ?? [] where !packages.Contains(a.Name) select new SoftwareItemReport(a.Id, a.Name, SoftwareForm.StoreApp) { Version = a.Version },
                 .. from u in found?.Updates ?? [] select new SoftwareItemReport(u.Id, u.Title, SoftwareForm.SystemUpdate) { Available = u.Kb, IsSecurity = u.Security, IsManaged = true },
             ],
         };

@@ -111,6 +111,36 @@ public sealed class SoftwareAgentTests
     }
 
     [Fact]
+    public void Apps_from_the_store_get_the_name_that_people_know()
+    {
+        var folder = Directory.CreateTempSubdirectory("nexus-store-").FullName;
+        try
+        {
+            StorePackage App(string name, string? shown, string version = "1.0.0.0")
+            {
+                var at = Directory.CreateDirectory(Path.Combine(folder, name)).FullName;
+                if (shown is not null)
+                    File.WriteAllText(Path.Combine(at, "AppxManifest.xml"), $"""<Package xmlns="http://schemas.microsoft.com/appx/manifest/foundation/windows10"><Properties><DisplayName>{shown}</DisplayName></Properties></Package>""");
+                return new($"{name}_abc", name, version, at);
+            }
+            List<string> asked = [];
+            var apps = WindowsSoftware.StoreApps([App("A.Plain", "Plain app"), App("B.Key", "ms-resource:AppName"), App("C.Path", "ms-resource:/Texts/Name"), App("D.Whole", "ms-resource://D.Whole/Texts/Name"),
+                App("E.Unknown", "ms-resource:Gone"), App("F.None", null), new("G_abc", "G", "1.0", null), App("H.Two", "Two", "1.9.0.0"), App("H.Two", "Two", "1.10.0.0")], address =>
+            {
+                asked.Add(address[(address.IndexOf('?') + 1)..]);
+                return address.Contains("Gone") ? null : "From resources";
+            });
+            Assert.Equal(["Plain app", "From resources", "From resources", "From resources", "E.Unknown", "F.None", "G", "Two"], apps.Select(a => a.Name));
+            Assert.Equal(["ms-resource://B.Key/Resources/AppName}", "ms-resource://C.Path/Texts/Name}", "ms-resource://D.Whole/Texts/Name}", "ms-resource://E.Unknown/Resources/Gone}"], asked.Order());
+            Assert.Equal(new("H.Two_abc", "Two", "1.10.0.0"), apps[^1]);
+        }
+        finally
+        {
+            Directory.Delete(folder, recursive: true);
+        }
+    }
+
+    [Fact]
     public async Task What_a_program_says_is_passed_on_line_by_line()
     {
         List<string> said = [];
@@ -638,6 +668,28 @@ public sealed class SoftwareTests(PostgresFixture postgres) : IAsyncDisposable
     }
 
     private static Task<HttpResponseMessage> ConfirmAsync(HttpClient browser, string job, string password = NexusApp.Password) => browser.SubmitAsync(job, new() { ["password"] = password }, "?handler=Confirm");
+
+    [Fact]
+    public async Task Apps_from_the_store_are_listed_but_not_changed()
+    {
+        await SetUpAsync();
+        static SoftwareReport With(params string[] versions) => Software() with { System = "windows", Items = [.. Software().Items, .. versions.Select((v, i) => new SoftwareItemReport($"Example.App{i}_abc", $"Store app {i}", SoftwareForm.StoreApp) { Version = v })] };
+        Task<List<string>> EventsAsync() => QueryAsync(db => db.Events.Where(e => e.Kind == EventKind.Software).OrderBy(e => e.Id).Select(e => e.Text).ToListAsync(Ct));
+
+        await AskAsync(software: With("1.0"));
+        Assert.DoesNotContain(await EventsAsync(), e => e.Contains("Store app")); // the agent only learned to read them
+        await AskAsync(software: With("1.1", "2.0"));
+        Assert.Contains(await EventsAsync(), e => e.Contains("Store app 0 to 1.1") && e.Contains("Installed: Store app 1"));
+
+        var admin = await AdminAsync();
+        var html = await admin.GetStringAsync(Page, Ct);
+        Assert.Contains("<span class=\"badge\">Store</span>", html);
+        Assert.DoesNotContain("StoreApp|", html); // no button
+        Assert.Contains("Not known", await admin.GetStringAsync("/software?q=store+app", Ct));
+        foreach (var handler in (string[])["Update", "Remove"])
+            Assert.Contains("change Store app 0 by itself", await (await admin.SubmitAsync(Page, new() { ["targets"] = "StoreApp|Example.App0_abc" }, $"?handler={handler}")).TextAsync());
+        Assert.Null((await AskAsync()).Order);
+    }
 
     [Fact]
     public async Task An_update_is_previewed_by_the_machine_and_confirmed_by_a_person()

@@ -82,6 +82,10 @@ $report = Receive-Request /api/agents/report made-up-credential $settings
 Wait-Agent $update
 Assert ($report.backups.jobs.Count -eq 4 -and $report.backups.readAt) 'the service reports what was read from Veeam'
 Assert ((Get-Service $service).Status -eq 'Running') 'it runs again after an update'
+Assert (-not ($report.problems -match 'Microsoft Store could not be read')) 'the worker could read the apps from the Store'
+$found = Get-Content -Raw "$data\updates.json" | ConvertFrom-Json
+Assert ($null -ne $found.StoreApps -and -not $found.StoreProblem) 'it wrote down which there are'
+Write-Host "    apps from the Store: $(@($found.StoreApps).Count), such as $(@($found.StoreApps | Select-Object -First 3).Name -join ', ')"
 
 # Its scheduled task updates it. GitHub doesn't have this version, so it comes through Nexus.
 function Send-File($name) {

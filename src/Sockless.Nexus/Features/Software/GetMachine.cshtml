@@ -78,14 +78,14 @@
         <tbody>
         @foreach (var item in Model.Installed)
         {
-            <tr><td>@item.Name</td><td class="mono">@item.Version</td>
+            <tr><td>@item.Name @if (item.Form == SoftwareForm.StoreApp) { <span class="badge">Store</span> }</td><td class="mono">@item.Version</td>
             @if (canChange) { <td class="row-actions">@if (item.IsManaged) { <form method="post" asp-page-handler="Remove"><input type="hidden" name="targets" value="@GetMachineModel.ValueOf(item)"><button class="btn danger" type="submit" aria-label="Remove @item.Name">Remove…</button></form> }</td> }</tr>
         }
         @if (Model.Installed.Count == 0) { <tr><td colspan="3">Nothing found.</td></tr> }
         </tbody>
     </table>
     @if (Model.Found > Model.Installed.Count) { <p class="secondary">The first @Model.Installed.Count of @Model.Found. Search to see others.</p> }
-    @if (isWindows) { <p class="secondary">Without programs that are installed for one user only. Those without a button are not known to winget, so Nexus can't change them.</p> }
+    @if (isWindows) { <p class="secondary">Without programs that are installed for one user only, except apps from the Microsoft Store. Nexus lists those, but doesn't know whether they have an update: the Store mostly updates them by itself. Nexus can only change programs that winget knows.</p> }
 </section>
 @if (Model.Jobs.Count > 0)
 {

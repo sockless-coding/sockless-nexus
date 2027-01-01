@@ -22,6 +22,8 @@ internal static class SoftwareOfAgent
         (machine.CheckedAt, machine.RestartNeeded, machine.ReadAt) = (report.CheckedAt?.ToUniversalTime(), report.RestartNeeded, DateTimeOffset.UtcNow);
 
         var before = await db.Software.Where(i => i.SourceId == sourceId).ToDictionaryAsync(i => (i.Form, i.ItemId), ct);
+        // An agent that is new enough to list them didn't see them being installed.
+        var knewStore = before.Keys.Any(k => k.Form == SoftwareForm.StoreApp);
         List<string> added = [], updated = [];
         foreach (var (id, item) in items)
         {
@@ -29,7 +31,7 @@ internal static class SoftwareOfAgent
             if (!before.Remove((item.Form, id!), out var row))
             {
                 db.Software.Add(row = new() { SourceId = sourceId, Form = item.Form, ItemId = id! });
-                if (version is not null)
+                if (version is not null && (knewStore || item.Form != SoftwareForm.StoreApp))
                     added.Add(name);
             }
             else if (row.Version != version)

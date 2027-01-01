@@ -697,6 +697,9 @@ Something installable is useful much earlier: the release workflow can be moved 
 - [x] Whether a newer release of Debian, Ubuntu or Proxmox VE is available, and when the support of a release ends, with an alert
 - [ ] The same for Windows
 - [ ] A trial on a throwaway Windows machine: installing updates, and winget as SYSTEM
+- [x] Apps from the Microsoft Store in the inventory, such as Minecraft
+- [ ] A trial on a throwaway Windows machine with `dev/try-store-updates.ps1`: whether SYSTEM can update apps from the Store
+- [ ] Updating apps from the Store with a preview, only if that trial works
 - [ ] Other systems: dnf, and what else turns out to be needed
 
 **Done when:** a Debian and a Windows machine install their security updates at night by a rule, and the list of vulnerabilities gets shorter by it.
@@ -711,6 +714,8 @@ Something installable is useful much earlier: the release workflow can be moved 
 - **Live:** the worker sends what apt, Windows Update or winget says to `POST /api/agents/work/progress`, about once a second. Nexus keeps the last 500 lines with the job. Over SignalR (`/live/software`) it only tells open pages that something moved. They load their part again, with the usual checks. The work never waits for this, and what was said while Nexus restarted follows later.
 - **Releases of systems** are only shown, never installed: that changes the package sources, asks questions and can remove packages. The next one is always one step further, and for an Ubuntu with long support only once Ubuntu itself offers it. The end of Debian is that of its long term support. Proxmox VE says that it is Debian, so it is known by its package `pve-manager`; its list comes from endoflife.date, because Proxmox publishes none for programs. Proxmox Backup Server was added in phase 29, in the same way. Nothing is shown for Mail Gateway.
 - **winget as SYSTEM** doesn't get the folders of the packages it needs from Windows, and ends with `0xC0000135` where nobody installed the runtime of Visual C++. The agent reads them from the manifest of winget and puts them on its path. When winget still fails, the updates of Windows go on without it, and the preview says so. A machine without winget, such as Server Core, only gets the updates of Windows, and that is no problem to report.
+- **Apps from the Microsoft Store** are read from Windows, for all users, without saying whose they are. The Store itself is never asked while collecting: looking for updates may already start them. So Nexus doesn't know which have an update, and says so. An app that winget knows too is listed as a program of winget.
+- **Updating apps from the Store** is not built. Windows has no supported way for it as SYSTEM, and others report that it hangs or fails silently. The Store doesn't tell the new version beforehand either, so the preview will say "newest in the Store", and the versions are read again afterwards. Never by a rule: the Store mostly updates its apps by itself.
 - **Several machines at once** is one `SoftwareJob` per machine with the same `BatchId`. Each machine makes and checks its own preview, as always. The confirmation counts for exactly the previews that were on the page, and is only possible when none is still to come. A machine that can't take part is left out with the reason, and doesn't stop the others.
 - **A host is not restarted together with what runs in it**, or it could cut off a guest in the middle of an update. Its updates go on without the restart.
 - **Rules:** an Admin confirms the rule, with the password unless it was entered shortly before, and again after every change to it. It starts once per window, by the clock of the machine. An update that would remove something is refused, and gives an alert.
@@ -1136,6 +1141,7 @@ This repository is public. Answers that describe a real installation, such as mo
 
 On 2027-01-01:
 
+- For apps from the Microsoft Store, a preview may say "newest in the Store" instead of a version. They are listed first, and updating follows only if the trial shows that it works.
 - Nexus shows updates that wait on devices without an agent, and doesn't install them. The end of support of Junos is entered by hand, not read from a web page.
 
 On 2026-12-31:
