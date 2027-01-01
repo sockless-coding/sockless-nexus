@@ -135,6 +135,9 @@ public sealed class NetworkInterface
     public int? UntaggedVlan { get; set; }
     public List<int> TaggedVlans { get; set; } = [];
 
+    /// <summary>Entered by a person, also for a discovered port: what is behind it belongs to somebody else. See <see cref="Topology.Outside"/>.</summary>
+    public bool LeadsToInternet { get; set; }
+
     /// <summary>The source it was discovered by. Null when a person entered it: then no source may change or remove it.</summary>
     public Guid? SourceId { get; set; }
     public List<InterfaceAddress> Addresses { get; private set; } = [];

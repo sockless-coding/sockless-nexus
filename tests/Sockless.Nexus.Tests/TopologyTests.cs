@@ -108,6 +108,23 @@ public sealed class TopologyTests
     }
 
     [Fact]
+    public void What_is_on_the_internet_port_is_outside_on_every_switch()
+    {
+        var (sw, desk, pc, nas, stranger) = (Add("sw", DeviceKind.Switch, 4), Add("desk", DeviceKind.Switch, 5), Add("pc", DeviceKind.Computer), Add("nas", DeviceKind.Storage), Add("stranger", DeviceKind.Other));
+        Sees(sw, 1, stranger, nas);
+        Sees(sw, 2, nas);
+        Sees(desk, 1, stranger);
+        Sees(desk, 2, pc);
+        sw.Interfaces[1].LeadsToInternet = true;
+        var topology = Read();
+        Assert.Empty(topology.Of(stranger.Id));
+        Is(topology, pc, desk, 2, LinkOrigin.ForwardingTable);
+        // Also seen inside, by the same switch.
+        Assert.DoesNotContain(Mac(nas), Topology.Outside(_devices, _records));
+        Is(topology, nas, sw, 2, LinkOrigin.ForwardingTable);
+    }
+
+    [Fact]
     public void Many_addresses_on_a_port_are_behind_something()
     {
         var (sw, desk, nas, pc) = (Add("sw", DeviceKind.Switch, 4), Add("desk", DeviceKind.Switch, 5), Add("nas", DeviceKind.Storage), Add("pc", DeviceKind.Computer));

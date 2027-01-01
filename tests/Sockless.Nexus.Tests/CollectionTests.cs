@@ -538,6 +538,59 @@ public sealed class CollectionTests(PostgresFixture postgres) : IAsyncDisposable
     }
 
     [Fact]
+    public async Task What_is_behind_an_internet_port_is_no_device()
+    {
+        var (junos, pfSense) = (await SourceAsync("Switch", SourceKind.Juniper), await SourceAsync("Firewall", SourceKind.PfSense));
+        var macs = Enumerable.Range(0x31, 4).Select(i => MacAddress.Parse($"00:00:5e:00:53:{i:x2}")!).ToList();
+        static DeviceFact Seen(System.Net.NetworkInformation.PhysicalAddress mac) => new("mac/" + MacAddress.Format(mac)) { Interfaces = [new(null) { Mac = mac }] };
+        DeviceFact Switch(params InterfaceFact[] ports) => new("chassis/1") { IsWhole = true, Name = "sw-core", Kind = DeviceKind.Switch, SerialNumber = "EX0001", Interfaces = [.. ports] };
+        Snapshot Whole() => Of([Switch(new("ge-0/0/0") { Behind = [new(macs[0], 10)] }, new("ge-0/1/3") { Behind = [new(macs[1], 900), new(macs[2], 900), new(macs[3], 900)] }), .. macs.Select(Seen)]);
+        await ApplyAsync(junos, Whole());
+        var devices = await DevicesAsync();
+        Assert.Equal(5, devices.Count);
+        var (sw, modem) = (devices.Single(d => d.Name == "sw-core"), devices.Single(d => d.Name == MacAddress.Format(macs[3])));
+        var (inside, port) = (sw.Interfaces.Single(i => i.Name == "ge-0/0/0"), sw.Interfaces.Single(i => i.Name == "ge-0/1/3"));
+        await QueryAsync(async db => { (await db.Devices.SingleAsync(d => d.Id == modem.Id, Ct)).Entered.Name = "modem"; return await db.SaveChangesAsync(Ct); });
+
+        var url = $"/devices/{sw.Id}/internet";
+        Assert.Contains("denied", (await (await _app.SignedInAsync(Role.Viewer)).GetAsync(url, Ct)).Headers.Location!.ToString());
+        var admin = await _app.SignedInAsync(Role.Admin);
+        Assert.DoesNotContain("Only seen on", await admin.GetStringAsync(url, Ct));
+        Assert.Equal(HttpStatusCode.NotFound, (await admin.SubmitAsync(url, new() { ["ports"] = Guid.NewGuid().ToString() })).StatusCode);
+        Assert.Equal(HttpStatusCode.Redirect, (await admin.SubmitAsync(url, new() { ["ports"] = port.Id.ToString() })).StatusCode);
+
+        // What a person named stays, and what is on another port is not offered, also not to who asks for it.
+        var page = await admin.GetStringAsync(url, Ct);
+        Assert.Contains("these 2 devices", page);
+        Assert.DoesNotContain(MacAddress.Format(macs[0]), page);
+        foreach (var device in devices)
+            await admin.SubmitAsync(url, new() { ["devices"] = device.Id.ToString() }, "?handler=Delete");
+        string[] left = [MacAddress.Format(macs[0]), "modem", "sw-core"];
+        Assert.Equal(left, (await DevicesAsync()).Select(d => d.Name).Order(StringComparer.Ordinal));
+
+        // They don't come back, whoever sees them, and don't wait for a review either.
+        await ApplyAsync(junos, Whole());
+        await ApplyAsync(pfSense, Of(Seen(macs[1])));
+        Assert.Equal(left, (await DevicesAsync()).Select(d => d.Name).Order(StringComparer.Ordinal));
+        Assert.Equal(0, await QueryAsync(db => db.Records.CountAsync(r => r.DeviceId == null, Ct)));
+        Assert.Contains(">Internet</span>", await admin.GetStringAsync($"/devices/{sw.Id}", Ct));
+
+        // A switch that gives no ports for once doesn't undo what a person said.
+        var partial = Of(Switch());
+        partial.Problems.Add("Ports: no answer");
+        await ApplyAsync(junos, partial);
+        await ApplyAsync(junos, Whole());
+        Assert.Equal((port.Id, true), (await DevicesAsync()).Single(d => d.Id == sw.Id).Interfaces.Where(i => i.Name == "ge-0/1/3").Select(i => (i.Id, i.LeadsToInternet)).Single());
+        Assert.Equal(3, (await DevicesAsync()).Count);
+
+        // Without the mark, they are devices again.
+        await admin.SubmitAsync(url, []);
+        await ApplyAsync(junos, Whole());
+        Assert.Equal(5, (await DevicesAsync()).Count);
+
+    }
+
+    [Fact]
     public async Task An_optional_login_is_given_whole_or_not_at_all()
     {
         var admin = await _app.SignedInAsync(Role.Admin);

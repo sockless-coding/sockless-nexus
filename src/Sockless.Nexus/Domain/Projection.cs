@@ -79,7 +79,8 @@ public static class Projection
                 ApplyInterface(item, first.SourceId, name, [.. same.Select(x => x.Fact)]);
             ApplyAddresses(item, [.. addresses[same.Key]]);
         }
-        device.Interfaces.RemoveAll(i => i.SourceId is not null && !kept.Contains(i.Id));
+        // A switch that didn't give its ports this time must not lose what a person said about one.
+        device.Interfaces.RemoveAll(i => i.SourceId is not null && !i.LeadsToInternet && !kept.Contains(i.Id));
         foreach (var entered in device.Interfaces.Where(i => !kept.Contains(i.Id)))
             entered.Addresses.RemoveAll(a => a.SourceId is not null);
     }

@@ -2,7 +2,8 @@
 @using Sockless.Nexus.Features.Devices
 @{ var device = Model.Device; var canEdit = User.Can(Capabilities.EditInventory); }
 <section class="card">
-    <div class="card-header"><h2>Ports</h2>@if (canEdit && Model.Ports.All(p => p.SourceId is null)) { <a class="btn" href="/devices/@device.Id/ports/new"><svg class="icon" aria-hidden="true"><use href="/icons.svg#plus"/></svg>Add ports</a> }</div>
+    <div class="card-header"><h2>Ports</h2>@if (canEdit) { <div class="actions">@if (device.Kind == DeviceKind.Switch && Model.Ports.Any()) { <a class="btn" href="/devices/@device.Id/internet">Internet port</a> }
+        @if (Model.Ports.All(p => p.SourceId is null)) { <a class="btn" href="/devices/@device.Id/ports/new"><svg class="icon" aria-hidden="true"><use href="/icons.svg#plus"/></svg>Add ports</a> }</div> }</div>
     @if (!Model.Ports.Any()) { <p class="secondary">None yet. When no source can read this switch, add its ports by hand.</p> }
     else
     {
@@ -11,7 +12,7 @@
             {
                 var state = port.IsEnabled == false ? "off" : port.IsUp switch { true => "up", false => "down", null => "–" };
                 var isProtected = Model.Protected.Ports.ContainsKey(port.Id);
-                var on = string.Join(", ", Model.On(port).Select(c => Model.NameOf(c.OtherEnd(device.Id).DeviceId)).Take(3));
+                var on = string.Join(", ", [.. port.LeadsToInternet ? ["the internet"] : (string[])[], .. Model.On(port).Select(c => Model.NameOf(c.OtherEnd(device.Id).DeviceId)).Take(3)]);
                 <li><a class="port @(state == "–" ? "" : state)" href="#port-@port.Id" aria-label="@port.Name, @(state == "–" ? "state not known" : state)@(on == "" ? "" : ", " + on)@(isProtected ? ", protected" : "")" title="@port.Name@(on == "" ? "" : ": " + on)">
                     <span>@Model.ShortName(port)@if (isProtected) { <svg class="icon" aria-hidden="true"><use href="/icons.svg#lock-closed"/></svg> }</span><small>@state</small></a></li>
             }
@@ -22,7 +23,8 @@
             @foreach (var port in Model.Ports)
             {
                 <tr id="port-@port.Id">
-                    <td>@port.Name @if (Model.Protected.Ports.TryGetValue(port.Id, out var reasons)) { <span class="badge warning" title="@string.Join(". ", reasons)"><svg class="icon" aria-hidden="true"><use href="/icons.svg#lock-closed"/></svg>Protected</span> }</td>
+                    <td>@port.Name @if (Model.Protected.Ports.TryGetValue(port.Id, out var reasons)) { <span class="badge warning" title="@string.Join(". ", reasons)"><svg class="icon" aria-hidden="true"><use href="/icons.svg#lock-closed"/></svg>Protected</span> }
+                        @if (port.LeadsToInternet) { <span class="badge info">Internet</span> }</td>
                     <td>@if (port.IsEnabled == false) { <span class="badge">Turned off</span> } else if (port.IsUp is { } up) { <span class="badge @(up ? "success" : "")">@(up ? "Up" : "Down")</span> }
                         @if (port.SpeedMbps is { } speed) { <span class="secondary">@Labels.Speed(speed)</span> }</td>
                     <td>@foreach (var connection in Model.On(port)) { <div><a href="/devices/@connection.OtherEnd(device.Id).DeviceId">@Model.NameOf(connection.OtherEnd(device.Id).DeviceId)</a>@(connection.IsDirect ? "" : ", in between others")</div> }
