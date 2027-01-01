@@ -1,5 +1,6 @@
 using System.Security.Claims;
 using System.Text.Json;
+using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Identity.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.ChangeTracking;
@@ -65,6 +66,13 @@ public sealed class NexusDbContext(DbContextOptions<NexusDbContext> options) : I
         base.OnModelCreating(builder);
 
         builder.Entity<NexusUser>().Property(u => u.Role).HasConversion<string>();
+        // The Identity schema with passkeys also shortens these. They stay as long as they were: the key of an external account is the
+        // address of its provider and its id there.
+        builder.Entity<NexusUser>().Property(u => u.PhoneNumber).Metadata.SetMaxLength(null);
+        builder.Entity<IdentityUserLogin<Guid>>().Property(l => l.LoginProvider).Metadata.SetMaxLength(null);
+        builder.Entity<IdentityUserLogin<Guid>>().Property(l => l.ProviderKey).Metadata.SetMaxLength(null);
+        builder.Entity<IdentityUserToken<Guid>>().Property(t => t.LoginProvider).Metadata.SetMaxLength(null);
+        builder.Entity<IdentityUserToken<Guid>>().Property(t => t.Name).Metadata.SetMaxLength(null);
         builder.Entity<AuditEntry>(e =>
         {
             e.Property(a => a.Before).HasColumnType("jsonb");

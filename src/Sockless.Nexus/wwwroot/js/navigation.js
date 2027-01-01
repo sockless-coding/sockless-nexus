@@ -15,7 +15,7 @@
       const current = next[i].getAttribute('aria-current');
       current ? link.setAttribute('aria-current', current) : link.removeAttribute('aria-current');
     });
-    document.querySelector('.topbar').replaceChildren(...page.querySelector('.topbar').childNodes);
+    document.querySelector('.topbar p').textContent = page.querySelector('.topbar p').textContent;
   };
 
   // The server sends a dialog open, for browsers without scripts. The page behind it stays where it was.

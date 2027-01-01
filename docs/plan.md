@@ -223,7 +223,7 @@ dev/                     run script, fake vendor APIs, sample data
 | Turn changes on for a source, edit protected paths | no | no | yes |
 | Users, settings, alerts, audit log | no | no | yes |
 
-Exceptions to sign-in: the sign-in pages, first setup (with a one-time code), static files, `/health`, the agent endpoints, which check the agent's own credential, and `/api/v1`, which checks the read-only token of a program.
+Exceptions to sign-in: the sign-in pages, with a passkey too, first setup (with a one-time code), static files and what a browser needs to install Nexus as an app, `/health`, the agent endpoints, which check the agent's own credential, and `/api/v1`, which checks the read-only token of a program.
 
 ### Security
 
@@ -233,6 +233,7 @@ Nexus holds credentials that can **change** the firewall, the switches and the h
 - Each device gets a dedicated Nexus account that nothing else uses, so its own log shows what Nexus did. Every device has a different key, token or password, so losing one doesn't open the others.
 - That account starts with reading rights only, and gets more when changes are turned on for the device. The setup form says exactly which privileges to give, per vendor and step.
 - Two-factor sign-in is required for anyone who changes devices. Whoever runs Nexus can turn that off with `NEXUS_CHANGES_NEED_TWO_FACTOR=false`, only in its environment and not in the UI. The local account, the password and the preview stay required.
+- **Passkeys** sign in with the fingerprint, face or PIN of a device, in place of the password and the code. They are only for local accounts: for the others, the provider decides at every sign-in. Adding or removing one asks for the password every time. Signing in with one doesn't count as entering the password, and changing devices still needs two-factor sign-in turned on. A new password set by an Admin removes them.
 - SSH uses keys, not passwords, where the device supports it. Nexus makes the key pair and shows only the public half.
 - **pfSense is the exception to least access:** over SSH, reading the configuration and changing it most likely both need root, also with a dedicated account. See the notes under the sources.
 - Data Protection keys live in a volume of their own. Backups need both that and the database.
@@ -1017,6 +1018,23 @@ Something installable is useful much earlier: the release workflow can be moved 
 - The meter doesn't count as something that Nexus manages over the network. Otherwise it would be a gap in the protected paths, and block changes.
 - What a phase gives can't be divided over what is on it. Nexus says so.
 - **Not built:** an alert when a phase gets near its fuse. It needs the size of the main fuses, and a reading more often than every few minutes.
+
+### Phase 28: On a phone
+
+- [x] The pages fit on a phone, with a menu that slides in
+- [x] Nexus can be installed as an app
+- [x] Sign-in with a passkey: the fingerprint, face or PIN of a device
+- [ ] Tried on a real Android phone and a real iPhone
+
+**Done when:** you can walk through the house with a phone, sign in with a finger, and look up or change what you stand in front of.
+
+**Status: built.** Every page was measured at the width of a phone in Edge, and passkeys were tried there with a made-up device. Notes:
+
+- It is the same page on every screen, not one for phones. Tables scroll sideways inside their card, so that an address is never split over two lines.
+- The service worker keeps only the page that says Nexus can't be reached, with its styles and fonts. Pages would stay on the phone after signing out, and show a state that is no longer true.
+- A passkey always needs the fingerprint, face or PIN, so it counts as both steps of the sign-in.
+- It needs HTTPS with a trusted certificate and a name. At an IP address, the button isn't shown.
+- **Not built:** notifications on the phone. Alerts go by webhook and email.
 
 ## Design guideline work
 

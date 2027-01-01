@@ -322,6 +322,15 @@ It can take 5 minutes before a machine hears of it, so leave time for that. What
 
 Nexus needs power itself for this, and so does the network. It also never shuts down the machine that it runs on. So let NUT or the Eaton software shut down that one, and keep it on the others as a second line.
 
+## On your phone
+
+Nexus works on a phone, and can be installed as an app. Both parts below need HTTPS with a certificate that the phone trusts, and a name instead of an IP address.
+
+- **Install it:** on Android, open Nexus in Chrome and choose **Install app** in its menu. On an iPhone, open it in Safari and choose **Share > Add to Home Screen**. Without a connection to Nexus, the app only says so. It keeps no pages on the phone.
+- **Sign in with your fingerprint or face:** open your own name at the bottom of the menu, choose **Passkeys** and add one. Do that on the phone itself, or on any computer with a fingerprint reader, camera or PIN. It replaces your password and the code of two-factor sign-in, but not the password that Nexus asks for before some changes.
+
+A passkey belongs to the name in the address. After changing that name, sign in with your password and add new ones.
+
 ## Back up, restore and update
 
 In `deploy/`:
