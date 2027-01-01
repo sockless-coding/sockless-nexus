@@ -31,17 +31,18 @@ internal static class SoftwareOfAgent
             if (!before.Remove((item.Form, id!), out var row))
             {
                 db.Software.Add(row = new() { SourceId = sourceId, Form = item.Form, ItemId = id! });
-                if (version is not null && (knewStore || item.Form != SoftwareForm.StoreApp))
+                if (version is not null && !IsPrivate(item.Form) && (knewStore || item.Form != SoftwareForm.StoreApp))
                     added.Add(name);
             }
-            else if (row.Version != version)
+            else if (row.Version != version && !IsPrivate(item.Form))
                 updated.Add($"{name} to {version}");
             (row.Name, row.Version, row.Source, row.SourceVersion) = (name, version, AgentRequest.Clean(item.Source), AgentRequest.Clean(item.SourceVersion));
             (row.Available, row.IsSecurity, row.IsManaged) = (AgentRequest.Clean(item.Available), item.IsSecurity, item.IsManaged);
+            row.User = AgentRequest.Clean(item.User);
         }
         db.Software.RemoveRange(before.Values);
 
-        var removed = before.Values.Where(i => i.Version is not null).Select(i => i.Name).ToList();
+        var removed = before.Values.Where(i => i.Version is not null && !IsPrivate(i.Form)).Select(i => i.Name).ToList();
         if (!isFirst && added.Count + updated.Count + removed.Count > 0)
         {
             var device = await db.Records.Where(r => r.SourceId == sourceId && r.Key == "host").Join(db.Devices, r => r.DeviceId, d => (Guid?)d.Id, (r, d) => d).FirstOrDefaultAsync(ct);
@@ -51,6 +52,8 @@ internal static class SoftwareOfAgent
         await db.SaveChangesAsync(ct);
         await VulnerabilityMatcher.MatchAsync(db, sourceId, ct);
 
+        // Viewers can read the history, but not what one user has.
+        static bool IsPrivate(SoftwareForm form) => form == SoftwareForm.UserApplication;
         static string Some(string what, List<string> names) => names.Count == 0 ? "" : $"{what}: {string.Join(", ", names.Take(4))}{(names.Count > 4 ? $" and {names.Count - 4} more" : "")}";
     }
 

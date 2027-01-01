@@ -35,6 +35,9 @@ public sealed class SoftwareItem
     public string? Available { get; set; }
     public bool IsSecurity { get; set; }
     public bool IsManaged { get; set; }
+
+    /// <summary>The account that it is installed for. Null when that is the whole machine, or not known. Not for the history, which more people can read.</summary>
+    public string? User { get; set; }
 }
 
 /// <summary>

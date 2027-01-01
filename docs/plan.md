@@ -698,6 +698,8 @@ Something installable is useful much earlier: the release workflow can be moved 
 - [ ] The same for Windows
 - [ ] A trial on a throwaway Windows machine: installing updates, and winget as SYSTEM
 - [x] Apps from the Microsoft Store in the inventory, such as Minecraft
+- [x] Programs on Windows that one user installed for themselves, with the name of the account
+- [ ] Updating those through winget in the session of that user, after a trial
 - [ ] A trial on a throwaway Windows machine with `dev/try-store-updates.ps1`: whether SYSTEM can update apps from the Store
 - [ ] Updating apps from the Store with a preview, only if that trial works
 - [ ] Other systems: dnf, and what else turns out to be needed
@@ -716,6 +718,7 @@ Something installable is useful much earlier: the release workflow can be moved 
 - **winget as SYSTEM** doesn't get the folders of the packages it needs from Windows, and ends with `0xC0000135` where nobody installed the runtime of Visual C++. The agent reads them from the manifest of winget and puts them on its path. When winget still fails, the updates of Windows go on without it, and the preview says so. A machine without winget, such as Server Core, only gets the updates of Windows, and that is no problem to report.
 - **Apps from the Microsoft Store** are read from Windows, for all users, without saying whose they are. The Store itself is never asked while collecting: looking for updates may already start them. So Nexus doesn't know which have an update, and says so. An app that winget knows too is listed as a program of winget.
 - **Updating apps from the Store** is not built. Windows has no supported way for it as SYSTEM, and others report that it hangs or fails silently. The Store doesn't tell the new version beforehand either, so the preview will say "newest in the Store", and the versions are read again afterwards. Never by a rule: the Store mostly updates its apps by itself.
+- **Programs of one user** are in the registry of that user, which Windows only has at hand while they are signed in. After that, the last list stays, as long as they have a profile on the machine. Operators and Admins see the account. Viewers can read the history, so these programs are never in it. Whether they have an update isn't known: winget as SYSTEM doesn't see them. Programs that a user installed from an MSI may be missing, because Windows can keep those elsewhere.
 - **Several machines at once** is one `SoftwareJob` per machine with the same `BatchId`. Each machine makes and checks its own preview, as always. The confirmation counts for exactly the previews that were on the page, and is only possible when none is still to come. A machine that can't take part is left out with the reason, and doesn't stop the others.
 - **A host is not restarted together with what runs in it**, or it could cut off a guest in the middle of an update. Its updates go on without the restart.
 - **Rules:** an Admin confirms the rule, with the password unless it was entered shortly before, and again after every change to it. It starts once per window, by the clock of the machine. An update that would remove something is refused, and gives an alert.
@@ -1141,6 +1144,7 @@ This repository is public. Answers that describe a real installation, such as mo
 
 On 2027-01-01:
 
+- Programs that one user installed are listed with the name of the account.
 - For apps from the Microsoft Store, a preview may say "newest in the Store" instead of a version. They are listed first, and updating follows only if the trial shows that it works.
 - Nexus shows updates that wait on devices without an agent, and doesn't install them. The end of support of Junos is entered by hand, not read from a web page.
 

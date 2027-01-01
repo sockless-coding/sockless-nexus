@@ -1,5 +1,8 @@
+using System.ComponentModel;
 using System.Runtime.InteropServices;
 using System.Runtime.Versioning;
+using System.Security;
+using System.Security.Principal;
 using System.Text;
 using System.Text.Json;
 using System.Text.RegularExpressions;
@@ -13,13 +16,18 @@ namespace Sockless.Nexus.Agent;
 /// <summary>What the worker found, kept for the agent: only an administrator can ask for all of it.</summary>
 /// <param name="Problem">With Windows Update.</param>
 /// <param name="PackagesProblem">With winget. The updates of Windows don't need it.</param>
+/// <param name="Users">Also of users who are signed out now, from when they were last signed in.</param>
 /// <param name="StoreApps">Null when an older agent wrote this, or when they were never read.</param>
 internal sealed record FoundOnWindows(DateTimeOffset At, List<WindowsUpdate> Updates, List<WingetPackage> Packages, string? Problem, string? PackagesProblem = null,
-    List<StoreApp>? StoreApps = null, string? StoreProblem = null);
+    List<StoreApp>? StoreApps = null, string? StoreProblem = null, List<UserPrograms>? Users = null);
 
 /// <summary>As the script below writes it.</summary>
 internal sealed record WindowsUpdate(string Id, string Title, string Kb, bool Security);
 internal sealed record UpdateAnswer(List<WindowsUpdate> Updates, List<string> Failed);
+
+/// <param name="Key">What Windows calls it in the list of this user.</param>
+internal sealed record UserProgram(string Key, string Name, string Version);
+internal sealed record UserPrograms(string Sid, string Account, List<UserProgram> Programs);
 
 /// <param name="Id">The family name of its package, which stays the same with every version.</param>
 internal sealed record StoreApp(string Id, string Name, string Version);
@@ -243,7 +251,7 @@ internal sealed partial class WindowsSoftware(Tool.Runner run, Action<string>? s
         var (storeApps, storeProblem) = Try(ReadStoreApps);
         // What can't be read now is not gone.
         var known = storeProblem is null ? storeApps : Found()?.StoreApps;
-        File.WriteAllText(FoundPath, JsonSerializer.Serialize(new(DateTimeOffset.UtcNow, updates, packages, problem, packagesProblem, known, storeProblem), AgentJson.Default.FoundOnWindows));
+        File.WriteAllText(FoundPath, JsonSerializer.Serialize(new(DateTimeOffset.UtcNow, updates, packages, problem, packagesProblem, known, storeProblem, OperatingSystem.IsWindows() ? ReadUsers(Found()?.Users ?? []) : null), AgentJson.Default.FoundOnWindows));
     }
 
     private static FoundOnWindows? Found()
@@ -258,6 +266,60 @@ internal sealed partial class WindowsSoftware(Tool.Runner run, Action<string>? s
         }
     }
 
+    /// <summary>Windows only has the registry of a user at hand while they are signed in.</summary>
+    [SupportedOSPlatform("windows")]
+    private static List<UserPrograms> ReadUsers(List<UserPrograms> before)
+    {
+        List<UserPrograms> now = [];
+        foreach (var sid in Registry.Users.GetSubKeyNames().Where(s => UserSid().IsMatch(s)))
+        {
+            try
+            {
+                using var list = Registry.Users.OpenSubKey($@"{sid}\SOFTWARE\{Uninstall}");
+                // Users write this themselves, so there is an end to how much of it is taken.
+                now.Add(new(sid, AccountOf(sid), [.. Programs(list).Take(500).Select(p => new UserProgram(Short(p.Key), Short(p.Name), Short(p.Version)))]));
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException or SecurityException)
+            {
+                // They signed out just now. What was known stays.
+            }
+        }
+        using var profiles = Registry.LocalMachine.OpenSubKey(CurrentVersion + @"\ProfileList");
+        return Merge(now, before, profiles?.GetSubKeyNames() ?? []);
+        static string Short(string text) => text.Length > 200 ? text[..200] : text;
+    }
+
+    /// <summary>Keeps what is known of who is signed out, as long as they have a profile on this machine.</summary>
+    internal static List<UserPrograms> Merge(List<UserPrograms> now, List<UserPrograms> before, IReadOnlyCollection<string> profiles) =>
+        [.. now.Concat(before.Where(b => !now.Exists(n => n.Sid == b.Sid) && profiles.Contains(b.Sid))).OrderBy(u => u.Sid, StringComparer.Ordinal)];
+
+    [SupportedOSPlatform("windows")]
+    private static string AccountOf(string sid)
+    {
+        try
+        {
+            return new SecurityIdentifier(sid).Translate(typeof(NTAccount)).Value;
+        }
+        catch (Exception e) when (e is IdentityNotMappedException or Win32Exception or UnauthorizedAccessException)
+        {
+            // Without its domain at hand, Windows only knows the folder of the profile.
+            using var profile = Registry.LocalMachine.OpenSubKey($@"{CurrentVersion}\ProfileList\{sid}");
+            return Path.GetFileName(profile?.GetValue("ProfileImagePath") as string) is { Length: > 0 } folder ? folder : sid;
+        }
+    }
+
+    [SupportedOSPlatform("windows")]
+    private static IEnumerable<(string Key, string Name, string Version)> Programs(RegistryKey? list)
+    {
+        foreach (var key in list?.GetSubKeyNames() ?? [])
+        {
+            using var program = list!.OpenSubKey(key);
+            // What Windows itself hides in its list: parts of programs, and updates of them.
+            if (program?.GetValue("DisplayName") is string name && name.Trim() != "" && program.GetValue("SystemComponent") is not 1 && program.GetValue("ParentKeyName") is null)
+                yield return (key, name.Trim(), program.GetValue("DisplayVersion") as string ?? "");
+        }
+    }
+
     [SupportedOSPlatform("windows")]
     private static (string Name, string Version)[] Programs()
     {
@@ -265,13 +327,7 @@ internal sealed partial class WindowsSoftware(Tool.Runner run, Action<string>? s
         foreach (var part in (string[])[@"SOFTWARE\", @"SOFTWARE\WOW6432Node\"])
         {
             using var list = Registry.LocalMachine.OpenSubKey(part + Uninstall);
-            foreach (var key in list?.GetSubKeyNames() ?? [])
-            {
-                using var program = list!.OpenSubKey(key);
-                // What Windows itself hides in its list: parts of programs, and updates of them.
-                if (program?.GetValue("DisplayName") is string name && name.Trim() != "" && program.GetValue("SystemComponent") is not 1 && program.GetValue("ParentKeyName") is null)
-                    programs.Add((name.Trim(), program.GetValue("DisplayVersion") as string ?? ""));
-            }
+            programs.AddRange(Programs(list).Select(p => (p.Name, p.Version)));
         }
         return [.. programs.Distinct()];
     }
@@ -301,6 +357,8 @@ internal sealed partial class WindowsSoftware(Tool.Runner run, Action<string>? s
                 // winget knows some of them too, and then it can change them.
                 .. from a in found?.StoreApps ?? [] where !packages.Contains(a.Name) select new SoftwareItemReport(a.Id, a.Name, SoftwareForm.StoreApp) { Version = a.Version },
                 .. from u in found?.Updates ?? [] select new SoftwareItemReport(u.Id, u.Title, SoftwareForm.SystemUpdate) { Available = u.Kb, IsSecurity = u.Security, IsManaged = true },
+                // Last, because users decide what is in it, and Nexus only takes so many.
+                .. from u in found?.Users ?? [] from p in u.Programs select new SoftwareItemReport($"{u.Sid}|{p.Key}", p.Name, SoftwareForm.UserApplication) { Version = p.Version, User = u.Account },
             ],
         };
     }
@@ -402,6 +460,10 @@ internal sealed partial class WindowsSoftware(Tool.Runner run, Action<string>? s
 
     private static string Checked(string id) => WingetId().IsMatch(id) ? id : throw new AgentException($"\"{id}\" is not an id of winget.");
     private static string CheckedVersion(string version) => WingetVersion().IsMatch(version) ? version : throw new AgentException($"\"{version}\" is not a version.");
+
+    /// <summary>People, of this machine, a domain or Entra. Not services.</summary>
+    [GeneratedRegex(@"^S-1-(?:5-21|12-1)(?:-[0-9]+)+\z")]
+    private static partial Regex UserSid();
 
     [GeneratedRegex(@"^[A-Za-z0-9][A-Za-z0-9._+\-]{0,127}\z")]
     private static partial Regex WingetId();

@@ -239,7 +239,7 @@ public sealed partial class SoftwareChanger(NexusDbContext db, TopologyReader to
         foreach (var target in targets)
         {
             var item = known.Find(i => i.ItemId == target.Id && i.Form == target.Form);
-            if (action == WorkAction.Install && (!ItemId().IsMatch(target.Id) || target.Form is SoftwareForm.SystemUpdate or SoftwareForm.StoreApp))
+            if (action == WorkAction.Install && (!ItemId().IsMatch(target.Id) || target.Form is not (SoftwareForm.Package or SoftwareForm.Application)))
                 throw new ChangeRefusedException("That is not the name of a package, or an id of winget.");
             if (action == WorkAction.Install && item is not null)
                 throw new ChangeRefusedException($"{target.Id} is installed already.");

@@ -111,6 +111,15 @@ public sealed class SoftwareAgentTests
     }
 
     [Fact]
+    public void Programs_of_a_user_stay_known_while_they_are_signed_out()
+    {
+        static UserPrograms User(string sid, string version) => new(sid, $"PC\\{sid}", [new("Key", "Program", version)]);
+        var merged = WindowsSoftware.Merge([User("b", "2")], [User("a", "1"), User("b", "1"), User("gone", "1")], ["a", "b"]);
+        Assert.Equal([("a", "1"), ("b", "2")], merged.Select(u => (u.Sid, u.Programs.Single().Version)));
+        Assert.Empty(WindowsSoftware.Merge([new("a", "PC\\a", [])], [User("a", "1")], ["a"]).Single().Programs); // signed in, and removed it
+    }
+
+    [Fact]
     public void Apps_from_the_store_get_the_name_that_people_know()
     {
         var folder = Directory.CreateTempSubdirectory("nexus-store-").FullName;
@@ -689,6 +698,30 @@ public sealed class SoftwareTests(PostgresFixture postgres) : IAsyncDisposable
         foreach (var handler in (string[])["Update", "Remove"])
             Assert.Contains("change Store app 0 by itself", await (await admin.SubmitAsync(Page, new() { ["targets"] = "StoreApp|Example.App0_abc" }, $"?handler={handler}")).TextAsync());
         Assert.Null((await AskAsync()).Order);
+    }
+
+    [Fact]
+    public async Task Programs_of_one_user_are_listed_with_their_account_but_not_in_the_history()
+    {
+        await SetUpAsync();
+        static SoftwareReport With(params (string Sid, string Account, string Version)[] users) => Software() with { System = "windows", Items = [.. Software().Items, .. users.Select(u => new SoftwareItemReport($"{u.Sid}|Chat", "Chat program", SoftwareForm.UserApplication) { Version = u.Version, User = u.Account })] };
+
+        await AskAsync(software: With(("S-1-5-21-1", "PC\\anna", "1.0"), ("S-1-5-21-2", "PC\\b<b>ert", "2.0")));
+        var admin = await AdminAsync();
+        foreach (var page in (string[])[Page, "/software?q=chat"])
+        {
+            var html = await admin.GetStringAsync(page, Ct);
+            Assert.Contains("Only for PC\\anna", html);
+            Assert.Contains("Only for PC\\b&lt;b&gt;ert", html);
+            Assert.DoesNotContain("UserApplication|", html); // no button
+            Assert.Equal("/access-denied", (await (await _app.SignedInAsync(Role.Viewer)).GetAsync(page, Ct)).Headers.Location?.AbsolutePath);
+        }
+        foreach (var handler in (string[])["Update", "Remove"])
+            Assert.Contains("change Chat program by itself", await (await admin.SubmitAsync(Page, new() { ["targets"] = "UserApplication|S-1-5-21-1|Chat" }, $"?handler={handler}")).TextAsync());
+
+        await AskAsync(software: With(("S-1-5-21-1", "PC\\anna", "1.1")));
+        Assert.Equal(("PC\\anna", "1.1"), await QueryAsync(async db => await db.Software.Where(i => i.Form == SoftwareForm.UserApplication).Select(i => ValueTuple.Create(i.User, i.Version)).SingleAsync(Ct)));
+        Assert.DoesNotContain(await QueryAsync(db => db.Events.Select(e => e.Text).ToListAsync(Ct)), e => e.Contains("Chat program") || e.Contains("anna"));
     }
 
     [Fact]

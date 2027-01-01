@@ -79,6 +79,7 @@ Last updated: 2027-01-01. Read this first when picking the work up again, and up
 - Added to phase 3 after release 2027.1.1: devices that are only seen on the network, or only reserved in DHCP, say whether they are online and when they were last seen. Each address says its network, its VLAN and whether it is in use
 - Phase 29: updates that wait on devices without an agent, from Proxmox VE, Proxmox Backup Server, UniFi and pfSense, when the support of both Proxmox ends, and a date for that on every other device. After release 2027.1.1
 - Added to phase 15 after release 2027.1.2: apps from the Microsoft Store are listed, such as Minecraft. Updating them waits for a trial. Agents need the release after that too
+- Added to phase 15 after release 2027.1.2: programs on Windows that one user installed for themselves are listed, with the account. Agents need the release after that too
 - Release 2027.1.2, with phase 29, the port to the internet, whether devices that are only seen or reserved are online, and more icons
 - Phase 13, except for the trial: the first release (2026.12.1), release workflow, backup and restore, README with setup per vendor, and a security review
 
@@ -138,6 +139,7 @@ The security review looked at role checks, secrets, certificates and host keys, 
 - Software on Linux: installing, removing and 35 updates at once worked on Debian 12 with systemd in a container, with the real agent. Never on Ubuntu, on Proxmox or on a real machine. Restarting was never tried
 - Software on Windows: reading updates and the list of winget was tried. Installing an update, winget as SYSTEM, and restarting were not. The CI only checks that the worker runs and asks. On a real machine winget as SYSTEM failed with `0xC0000135`. The agent now gives it the folders it needs, which was only checked against the list of what winget loads
 - Apps from the Microsoft Store: read on a real machine for one user. For all users, as SYSTEM, only in the CI. The trial script was only checked, never run
+- Programs of one user on Windows: read as SYSTEM only in the CI, with a made-up program. Never with several users, or with an account of a domain or Entra
 - Several machines at once: only in the tests, and in a browser with made-up machines
 - Machines that come and go: only in the tests. Look after a week whether the right ones show as "Away"
 - Update rules: only in the tests, not through a night on a machine
