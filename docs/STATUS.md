@@ -74,6 +74,7 @@ Last updated: 2027-01-01. Read this first when picking the work up again, and up
 - Release 2026.12.16, with things side by side in a rack, on a shelf, or on top of something else
 - Release 2026.12.17, with the real height of what stands on a shelf
 - Release 2027.1.1, with phase 28: Nexus on a phone, as an app, and passkeys
+- Added to phase 22 after release 2027.1.1: more icons for types of your own, such as a tablet, washing machine, robot vacuum and heat pump
 - Phase 13, except for the trial: the first release (2026.12.1), release workflow, backup and restore, README with setup per vendor, and a security review
 
 The security review looked at role checks, secrets, certificates and host keys, commands and scripts, what agents and devices send, uploads, CSV, logs, the containers and known problems in packages. It found one thing: on Windows, any local user could prepare the folder for the agent's credential and read it later. It is in Program Files now.
@@ -198,4 +199,4 @@ The security review looked at role checks, secrets, certificates and host keys, 
 - After a change that makes a source bring more than before, such as another network to scan, set `Source.SettledAt` to later. Otherwise everything it adds counts as a new device, and gives an alert.
 - A `<form>` with its own `action` has no antiforgery token unless it says `asp-antiforgery="true"`. `SubmitAsync` in the tests checks for that.
 - A form field named `item`, `length` or `submit` can't be reached through `form.elements` or the form in JavaScript: those are built-in names.
-- `wwwroot/icons.svg` only has the icons in use. Copy a new one from Heroicons 2.2.0 outline.
+- `wwwroot/icons.svg` only has the icons in use. Copy a new one from Heroicons 2.2.0 outline. Only draw one when that set has nothing like it, as the guidelines say under Iconography.
