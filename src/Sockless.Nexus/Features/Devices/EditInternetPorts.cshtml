@@ -1,0 +1,32 @@
+@page "/devices/{id:guid}/internet"
+@model EditInternetPortsModel
+@using Sockless.Nexus.Features.Devices
+@{ ViewData["Title"] = "Internet port"; ViewData["Section"] = "Devices"; }
+<p class="breadcrumbs"><a href="/devices">Devices</a> / <a href="/devices/@Model.Id">@Model.Device.Name</a> / Internet port</p>
+<div class="page-header"><div><h1>Internet port</h1><p>Mark the port that your provider is on. A switch also sees equipment of the provider there, and sometimes of other customers. Nexus then no longer adds that as devices. Nothing changes on the switch.</p></div></div>
+<form method="post" class="form">
+    <partial name="/Common/Layout/_Errors.cshtml" />
+    <section class="card">
+        <fieldset>
+            <legend>Leads to the internet</legend>
+            @foreach (var port in Model.Choices) { <div class="check"><input id="port-@port.Id" name="ports" type="checkbox" value="@port.Id" checked="@port.LeadsToInternet"><label for="port-@port.Id">@port.Name@(port.Description is null ? "" : $" ({port.Description})")</label></div> }
+        </fieldset>
+    </section>
+    <div class="actions"><button class="btn primary" type="submit">Save</button><a class="btn" href="/devices/@Model.Id">Back to @Model.Device.Name</a></div>
+</form>
+@if (Model.Strangers.Count > 0)
+{
+    <section class="card">
+        <h2>Only seen on the internet port</h2>
+        <p>These are in the inventory because of that port, and nobody entered anything about them. Edit one to keep it, such as your own modem.</p>
+        <ul class="notes">@foreach (var device in Model.Strangers) { <li><a href="/devices/@device.Id">@device.Name</a>@(device.Manufacturer is null ? "" : $", {device.Manufacturer}")</li> }</ul>
+        <details class="confirm">
+            <summary class="btn danger">Delete them…</summary>
+            <form method="post" class="callout danger">
+                @foreach (var device in Model.Strangers) { <input type="hidden" name="devices" value="@device.Id"> }
+                <p>Delete @(Model.Strangers.Count == 1 ? "this device" : $"these {Model.Strangers.Count} devices")? This can't be undone.</p>
+                <button class="btn danger" type="submit" asp-page-handler="Delete">Delete</button>
+            </form>
+        </details>
+    </section>
+}

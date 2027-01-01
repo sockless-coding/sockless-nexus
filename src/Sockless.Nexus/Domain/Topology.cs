@@ -35,6 +35,7 @@ public sealed class Topology
     private readonly Dictionary<Guid, (Guid Uplink, bool IsWireless)> _controllers = [];
     private readonly Dictionary<Guid, Link> _entered;
     private readonly Dictionary<LinkEnd, LinkEnd> _enteredAt = [];
+    private readonly HashSet<PhysicalAddress> _outside;
     private readonly List<Connection> _connections = [];
     private readonly ILookup<Guid, Connection> _byDevice;
 
@@ -50,7 +51,9 @@ public sealed class Topology
         foreach (var link in _entered.Values)
             if (link.UplinkInterfaceId is not null)
                 _enteredAt.TryAdd(new(link.UplinkId, link.UplinkInterfaceId), new(link.DeviceId, link.InterfaceId));
-        Read([.. records.Where(r => r is { MissingSince: null, DeviceId: not null } && _devices.ContainsKey(r.DeviceId.Value))]);
+        List<SourceRecord> live = [.. records.Where(r => r is { MissingSince: null, DeviceId: not null } && _devices.ContainsKey(r.DeviceId.Value))];
+        _outside = Outside(_devices.Values, live);
+        Read(live);
 
         foreach (var (port, neighbour) in _neighbours)
             Add(new(neighbour, port, LinkOrigin.Lldp));
@@ -67,6 +70,23 @@ public sealed class Topology
             if (!_connections.Exists(c => (c.Device.InterfaceId is not null && (c.Device == port || c.Device == host)) || (c.Uplink.InterfaceId is not null && (c.Uplink == port || c.Uplink == host))))
                 Add(new(host, port, LinkOrigin.Host));
         _byDevice = _connections.SelectMany(c => new[] { (c.Device.DeviceId, c), (c.Uplink.DeviceId, c) }).ToLookup(x => x.DeviceId, x => x.c);
+    }
+
+    /// <summary>
+    /// The addresses behind ports that lead to the internet: equipment of the provider, and of its other customers. One that the same
+    /// switch also sees on another port is inside. Other switches may see them too, on the way to that port.
+    /// </summary>
+    public static HashSet<PhysicalAddress> Outside(IEnumerable<Device> devices, IEnumerable<SourceRecord> records)
+    {
+        var marked = devices.Where(d => d.Status != DeviceStatus.Retired && d.Interfaces.Exists(i => i.LeadsToInternet)).ToDictionary(d => d.Id);
+        var outside = new HashSet<PhysicalAddress>();
+        foreach (var same in records.Where(r => r is { MissingSince: null, DeviceId: not null } && marked.ContainsKey(r.DeviceId.Value)).GroupBy(r => r.DeviceId!.Value))
+        {
+            var device = marked[same.Key];
+            var ports = same.SelectMany(r => r.Facts.Interfaces).Where(f => f.Behind.Count > 0).ToLookup(f => Find(device, f) is { } id && device.Interfaces.Exists(i => i.Id == id && i.LeadsToInternet), f => f.Behind);
+            outside.UnionWith(ports[true].SelectMany(b => b).Select(b => b.Mac).Except(ports[false].SelectMany(b => b).Select(b => b.Mac)));
+        }
+        return outside;
     }
 
     /// <summary>A virtual machine is where its host is. Its address shows up on the port of the host.</summary>
@@ -145,7 +165,8 @@ public sealed class Topology
     {
         if (!_ports.TryGetValue(port, out var view))
             _ports[port] = view = new();
-        foreach (var seen in fact.Behind)
+        var isInternet = _devices[port.DeviceId].Interfaces.Exists(i => i.Id == port.InterfaceId && i.LeadsToInternet);
+        foreach (var seen in fact.Behind.Where(b => !isInternet && !_outside.Contains(b.Mac)))
             if (!owners.TryGetValue(seen.Mac, out var owner))
                 view.Unknown += MacAddress.IsShared(seen.Mac) ? 0 : 1;
             else if (HostOf(owner) is var host && host != port.DeviceId)

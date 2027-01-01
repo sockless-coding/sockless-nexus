@@ -39,14 +39,25 @@ public sealed class Reconciler(NexusDbContext db)
             foreach (var record in own.Values.Where(r => !seen.Contains(r.Key)))
                 record.MissingSince ??= now;
 
+        var outside = Topology.Outside(_devices, _records);
         // Those that know the whole device first: the others then find it.
         foreach (var record in own.Values.Where(r => r.DeviceId is null && r.MissingSince is null).OrderBy(r => !r.Facts.IsWhole).ThenBy(r => r.Key, StringComparer.Ordinal))
-            record.DeviceId = Matching.Match(record.Facts, source.Id, Identities()) switch
+        {
+            var match = Matching.Match(record.Facts, source.Id, Identities());
+            if (match is NewDevice && IsOutside(record.Facts))
+            {
+                // Somebody else's. It isn't kept at all, or it would wait in the review list.
+                _records.Remove(record);
+                db.Records.Remove(record);
+                continue;
+            }
+            record.DeviceId = match switch
             {
                 SameDevice same => same.DeviceId,
                 NewDevice => Add(new Device { CreatedAt = now, NewSince = source.IsSettled(now) ? now : null }).Id,
                 Unclear => null,
             };
+        }
         Absorb(own.Values.Where(r => r is { Facts.IsWhole: true, MissingSince: null, DeviceId: not null }).Select(r => r.DeviceId!.Value).Distinct());
         Rebuild(own.Values.Select(r => r.DeviceId), now);
         await ApplyNetworksAsync(source, snapshot, ct);
@@ -57,6 +68,8 @@ public sealed class Reconciler(NexusDbContext db)
             Remember(own.Values.Select(r => r.DeviceId).Distinct(), before, source, now);
         else if (source.SettledAt is null && snapshot.IsComplete)
             db.Events.Add(new() { At = now, Kind = EventKind.Found, Subject = source.Name, Text = $"Read completely for the first time, with {snapshot.Summary}" });
+
+        bool IsOutside(DeviceFact fact) => !fact.IsWhole && fact.Interfaces.Exists(i => i.Mac is not null) && fact.Interfaces.All(i => i.Mac is null || outside.Contains(i.Mac));
     }
 
     /// <summary>Puts what is different now in the history. The first time a source is read, everything would be.</summary>
@@ -159,7 +172,7 @@ public sealed class Reconciler(NexusDbContext db)
         if (from.NewSince is null || to.NewSince is null)
             to.NewSince = null;
 
-        foreach (var item in from.Interfaces.Where(i => i.SourceId is null).ToList())
+        foreach (var item in from.Interfaces.Where(i => i.SourceId is null || i.LeadsToInternet).ToList())
         {
             from.Interfaces.Remove(item);
             item.DeviceId = to.Id;
