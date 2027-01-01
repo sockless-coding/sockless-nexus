@@ -24,7 +24,7 @@
         <table>
             <thead><tr><th>Program</th><th>Machine</th><th>Version</th><th>Update</th></tr></thead>
             <tbody>
-            @foreach (var (item, machine) in Model.Hits) { <tr><td>@item.Name @if (item.Form == SoftwareForm.StoreApp) { <span class="badge">Store</span> }</td><td><a href="/software/machines/@item.SourceId">@machine</a></td><td class="mono">@item.Version</td><td class="mono">@(item.Available ?? (item.Form == SoftwareForm.StoreApp ? "Not known" : "–"))</td></tr> }
+            @foreach (var (item, machine) in Model.Hits) { <tr><td>@item.Name @if (item.Form == SoftwareForm.StoreApp) { <span class="badge">Store</span> } @if (item.User is { } user) { <div class="secondary small">Only for @user</div> }</td><td><a href="/software/machines/@item.SourceId">@machine</a></td><td class="mono">@item.Version</td><td class="mono">@(item.Available ?? (item.Form is SoftwareForm.StoreApp or SoftwareForm.UserApplication ? "Not known" : "–"))</td></tr> }
             @if (Model.Hits.Count == 0) { <tr><td colspan="4">No machine has it.</td></tr> }
             </tbody>
         </table>
