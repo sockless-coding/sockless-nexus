@@ -35,6 +35,16 @@ public sealed class FakeProxmox : FakeHttps
     public string? ClusterId { get; set; } = "00000000000000000000000000000001";
     public HashSet<string> Privileges { get; } = ["Sys.Audit", "VM.Audit", "VM.GuestAgent.Audit"];
 
+    /// <summary>Package, old version and new version, the same on every node.</summary>
+    public List<(string Name, string? Old, string New)> Updates { get; } = [];
+
+    /// <summary>Lists updates only for who may change the host, as before pve-manager 9.2.31.</summary>
+    public bool HidesUpdates { get; set; }
+
+    /// <summary>The list of updates can't be made.</summary>
+    public bool FailsToListUpdates { get; set; }
+    public List<string> Changes { get; } = [];
+
     /// <summary>From this path on it stops answering, as when it goes down during a run.</summary>
     public string? FailsAt { get; set; }
     private bool _down;
@@ -56,6 +66,7 @@ public sealed class FakeProxmox : FakeHttps
         }
         if (context.Request.Method != "GET")
         {
+            Changes.Add(path);
             context.Response.StatusCode = mayChange ? Change(context.Request.Method, path.Replace("/api2/json/nodes/", "", StringComparison.Ordinal).Split('/'), await context.Request.ReadFormAsync()) : 403;
             if (LosesAnswers)
                 context.Abort();
@@ -63,7 +74,9 @@ public sealed class FakeProxmox : FakeHttps
                 await context.Response.WriteAsJsonAsync(new { data = "UPID:pve1:0000:0000:0000:task:100:nexus@pve!changes:" });
             return;
         }
-        if (Answer(path.Replace("/api2/json", "", StringComparison.Ordinal).Trim('/').Split('/')) is { } data)
+        if (path.EndsWith("/apt/update", StringComparison.Ordinal) && (HidesUpdates || !Privileges.Contains("Sys.Audit")))
+            context.Response.StatusCode = 403;
+        else if (Answer(path.Replace("/api2/json", "", StringComparison.Ordinal).Trim('/').Split('/')) is { } data)
             await context.Response.WriteAsJsonAsync(new Dictionary<string, object> { ["data"] = data });
         else
             context.Response.StatusCode = 500;
@@ -120,6 +133,7 @@ public sealed class FakeProxmox : FakeHttps
             case ["nodes", var node, ..] when !Nodes.ContainsKey(node) || Offline.Contains(node): return null;
             case ["nodes", var node, "network"]:
                 return new object[] { new { iface = "nic0", type = "eth", active = 1 }, new { iface = "vmbr0", type = "bridge", address = Nodes[node], cidr = Nodes[node] + "/24", gateway = "192.0.2.1" } };
+            case ["nodes", _, "apt", "update"]: return FailsToListUpdates ? null : Updates.Select(FakePackage.Describe);
             case ["nodes", _, "tasks", _, "status"]: return new { status = "stopped", exitstatus = _exit };
             case ["nodes", _, var type, var id, .. var rest] when Guests.Find(g => g.Type == type && g.Id.ToString(CultureInfo.InvariantCulture) == id) is { } guest:
                 return (type, rest) switch

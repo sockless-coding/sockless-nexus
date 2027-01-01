@@ -8,6 +8,7 @@ public static class Lab
         var proxmox = new FakeProxmox { Cluster = "homelab" };
         proxmox.Nodes["pve2"] = "192.0.2.6";
         proxmox.Guests.AddRange([new(100, "web") { Ip = "192.0.2.20" }, new(101, "database") { Ip = "192.0.2.21" }, new(102, "build") { Node = "pve2", Status = "stopped" }, new(103, "dns") { Type = "lxc", Node = "pve2", Ip = "192.0.2.53" }]);
+        proxmox.Updates.AddRange([("pve-manager", "9.2.31", "9.3.1"), ("proxmox-kernel-7.0", null, "7.0.2-1"), ("zlib1g", "1:1.3.1-1", "1:1.3.1-2")]);
         await proxmox.StartAsync(18006);
         Console.WriteLine($"Proxmox VE   {proxmox.Address}   token {FakeProxmox.Token}   secret {FakeProxmox.Secret}   for changes {FakeProxmox.ChangeToken}   {FakeProxmox.ChangeSecret}");
 
@@ -59,6 +60,7 @@ public static class Lab
         var pbs = new FakeProxmoxBackup();
         var now = DateTimeOffset.UtcNow;
         pbs.Stores["main"].AddRange([new("vm", "100", now.AddHours(-8), Verified: "ok", Comment: "web"), new("vm", "101", now.AddDays(-20), Comment: "database"), new("host", "laptop", now.AddDays(-1))]);
+        pbs.Updates.Add(("proxmox-backup-server", "4.1.2-1", "4.2.0-1"));
         await pbs.StartAsync(18007);
         Console.WriteLine($"Backup Serv. {pbs.Address}   token {FakeProxmoxBackup.Token}   secret {FakeProxmoxBackup.Secret}");
 

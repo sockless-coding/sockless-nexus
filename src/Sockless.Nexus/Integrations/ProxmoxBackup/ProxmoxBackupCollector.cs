@@ -3,6 +3,7 @@ using System.Text.Json;
 using Sockless.Nexus.Common;
 using Sockless.Nexus.Common.Collection;
 using Sockless.Nexus.Domain;
+using Sockless.Nexus.Integrations.Proxmox;
 
 namespace Sockless.Nexus.Integrations.ProxmoxBackup;
 
@@ -63,6 +64,8 @@ public sealed class ProxmoxBackupCollector : ICollector
         {
             IsWhole = true, Kind = DeviceKind.Server, Name = await ReadNameAsync(Get) ?? HostOf(connection.Address) ?? Product,
             Software = $"{Product} {string.Join('.', new[] { version.Text("version"), version.Text("release") }.OfType<string>())}".TrimEnd(),
+            System = version.Text("version") is { } number ? new(SystemRelease.ProxmoxBackup, number.Split('.')[0]) : null,
+            Updates = await ProxmoxUpdates.ReadAsync("localhost", "The token lacks Sys.Audit on / with propagate, so Nexus can't see which updates are waiting.", Get),
             Interfaces = await ReadInterfacesAsync(Get, snapshot),
             BackupServer = new(Product) { Stores = stores, Items = items, Jobs = await ReadJobsAsync(Get) },
         });

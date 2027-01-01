@@ -36,6 +36,7 @@
         <p class="secondary">Discovered, but replaced by what was entered: @string.Join("; ", overruled.Select(o => $"{o.Field.ToLowerInvariant()} \"{o.Value}\""))</p>
     }
 </section>
+@if (Model.Updates is { } updates) { <partial name="/Features/Devices/_Updates.cshtml" model="updates" /> }
 @if (Model.Ups is { } ups) { <partial name="/Features/Devices/_Ups.cshtml" model="ups" /> }
 @if (Model.Meter is { } meter) { <partial name="/Features/Devices/_Meter.cshtml" model="meter" /> }
 @if (Model.Switches.Count > 0)

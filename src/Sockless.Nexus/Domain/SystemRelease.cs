@@ -3,10 +3,10 @@ namespace Sockless.Nexus.Domain;
 /// <summary>A release of an operating system, from the list of who makes it. Only those that are out, or have a date for it.</summary>
 public sealed class SystemRelease
 {
-    public const string Debian = "debian", Ubuntu = "ubuntu", Proxmox = "proxmox";
+    public const string Debian = "debian", Ubuntu = "ubuntu", Proxmox = "proxmox", ProxmoxBackup = "proxmox-backup";
 
     /// <summary>All of them are always read, so that it shows nothing about what is here.</summary>
-    public static readonly string[] Systems = [Debian, Ubuntu, Proxmox];
+    public static readonly string[] Systems = [Debian, Ubuntu, Proxmox, ProxmoxBackup];
 
     /// <summary>The name in <see cref="VulnerabilityFeed"/>, which remembers when each list was read.</summary>
     public static string FeedOf(string system) => $"releases:{system}";
@@ -47,6 +47,7 @@ public sealed record ReleaseState(SystemRelease Current, SystemRelease? Next, Da
         SystemRelease.Debian => $"https://www.debian.org/releases/{Next.Key}/releasenotes",
         SystemRelease.Ubuntu => "https://ubuntu.com/server/docs/how-to/software/upgrade-your-release/",
         SystemRelease.Proxmox => $"https://pve.proxmox.com/wiki/Upgrade_from_{Current.Key}_to_{Next.Key}",
+        SystemRelease.ProxmoxBackup => $"https://pbs.proxmox.com/wiki/Upgrade_from_{Current.Key}_to_{Next.Key}",
         _ => null,
     };
 }
@@ -54,15 +55,22 @@ public sealed record ReleaseState(SystemRelease Current, SystemRelease? Next, Da
 public static class SystemReleases
 {
     /// <summary>Packages that make a Debian into something else, which has releases of its own.</summary>
-    public const string ProxmoxVe = "pve-manager";
-    public static readonly string[] Makers = [ProxmoxVe, "proxmox-backup-server", "pmg-api"];
+    public const string ProxmoxVe = "pve-manager", ProxmoxBackup = "proxmox-backup-server";
+    public static readonly string[] Makers = [ProxmoxVe, ProxmoxBackup, "pmg-api"];
 
     /// <param name="makers">Those of <see cref="Makers"/> that are installed, with their versions.</param>
     /// <returns>Null when Nexus knows nothing about the release, such as one that isn't out yet.</returns>
     public static ReleaseState? Of(MachineSoftware machine, IReadOnlyDictionary<string, string> makers, IEnumerable<SystemRelease> all, DateOnly today)
     {
         // Proxmox says that it is Debian, but upgrading it like one breaks it.
-        var (system, key) = makers.TryGetValue(ProxmoxVe, out var version) ? (SystemRelease.Proxmox, version.Split('.')[0]) : makers.Count > 0 ? ("", "") : (machine.System, machine.Release);
+        var (system, key) = makers.TryGetValue(ProxmoxVe, out var version) ? (SystemRelease.Proxmox, version.Split('.')[0])
+            : makers.TryGetValue(ProxmoxBackup, out version) ? (SystemRelease.ProxmoxBackup, version.Split('.')[0]) : makers.Count > 0 ? ("", "") : (machine.System, machine.Release);
+        return Of(system, key, all, today);
+    }
+
+    /// <param name="key">As in <see cref="SystemRelease.Key"/>.</param>
+    public static ReleaseState? Of(string system, string key, IEnumerable<SystemRelease> all, DateOnly today)
+    {
         var releases = all.Where(r => r.System == system && r.ReleasedOn <= today).OrderBy(r => r.ReleasedOn).ToList();
         if (releases.Find(r => r.Key == key) is not { } current)
             return null;

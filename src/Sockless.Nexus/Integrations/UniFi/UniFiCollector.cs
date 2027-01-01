@@ -168,6 +168,8 @@ public sealed class UniFiCollector : ICollector
             IsWhole = true, Name = overview.Text("name"), Manufacturer = "Ubiquiti", Model = overview.Text("model"),
             Kind = features.Contains("gateway") ? DeviceKind.Router : features.Contains("accessPoint") ? DeviceKind.AccessPoint : features.Contains("switching") ? DeviceKind.Switch : null,
             Software = overview.Text("firmwareVersion") is { } version ? "Firmware " + version : null,
+            Updates = overview.Field("firmwareUpdatable") is not { ValueKind: JsonValueKind.True or JsonValueKind.False } isBehind ? new(UpdateAnswer.NotTold, []) { Reason = "This version of UniFi Network doesn't say it." }
+                : new(UpdateAnswer.Known, isBehind.GetBoolean() ? [new("Firmware", overview.Text("firmwareVersion"), null)] : []),
             UplinkKey = details.Field("uplink")?.Text("deviceId") is { } uplink ? keys.GetValueOrDefault(uplink) : null, Vlans = vlans, Interfaces = interfaces,
         };
     }

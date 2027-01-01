@@ -44,7 +44,7 @@ public sealed class FindProblems(NexusDbContext db, BackupReader backups)
         return
         [
             .. await NewDevicesAsync(now, ct), .. await MissingDevicesAsync(ct), .. await SourcesAsync(sources, ct), .. Backups(sources), .. await AgentsAsync(now, ct),
-            .. await ConflictsAsync(sources, now, ct), .. await ChangesAsync(now, ct), .. await WarrantiesAsync(now, ct), .. await SoftwareAsync(now, ct), .. await VulnerabilitiesAsync(ct), .. await EndOfSupportAsync(now, ct), .. await StorageAsync(ct),
+            .. await ConflictsAsync(sources, now, ct), .. await ChangesAsync(now, ct), .. await WarrantiesAsync(now, ct), .. await SoftwareAsync(now, ct), .. await VulnerabilitiesAsync(ct), .. await EndOfSupportAsync(now, ct), .. await DeviceUpdatesAsync(now, ct), .. await StorageAsync(ct),
             .. await HomeAssistantAsync(ct), .. await ZigbeeAsync(ct), .. await UpsAsync(ct), .. (await BackupServersAsync(ct)).Select(p => p.Problem).OfType<Problem>(),
         ];
     }
@@ -64,7 +64,9 @@ public sealed class FindProblems(NexusDbContext db, BackupReader backups)
         AlertKind.AddressConflict => true,
         AlertKind.Vulnerability => await db.Machines.AnyAsync(m => m.SourceId == alert.SubjectId, ct) && !await db.Findings.AnyAsync(f => f.SourceId == alert.SubjectId && f.IsExploited && f.Fixed != null, ct),
         // It isn't found any more after an upgrade, or when its makers moved the date.
-        AlertKind.EndOfSupport => await db.Machines.AnyAsync(m => m.SourceId == alert.SubjectId, ct),
+        AlertKind.EndOfSupport => await db.Machines.AnyAsync(m => m.SourceId == alert.SubjectId, ct) || (await db.ReadUpdatesAsync(now, ct, alert.SubjectId)).Exists(u => u.Release is not null),
+        // Only when its source still says so. One that got an agent, or whose source may not see updates any more, isn't solved.
+        AlertKind.DeviceUpdate => (await db.ReadUpdatesAsync(now, ct, alert.SubjectId)).Exists(u => u.Facts.IsKnown),
         // Only when that very part is fine again. One that was taken out is not solved, and neither is one that nobody asks about any more.
         AlertKind.Storage => (await HardwareAsync(ct)).SelectMany(h => Parts(h.Device, h.Hardware, h.What, _ => false)).Any(p => p.Key == alert.Key && p.IsGood),
         // Only when Home Assistant still answers for itself, and knows about every update.
@@ -367,9 +369,25 @@ public sealed class FindProblems(NexusDbContext db, BackupReader backups)
     {
         var states = await db.ReadReleasesAsync(now, ct);
         var names = await db.Sources.Where(s => s.Kind == SourceKind.Agent).ToDictionaryAsync(s => s.Id, s => s.Name, ct);
-        return [.. states.Where(s => s.Value.HasEnded || s.Value.EndsSoon).Select(s => (Id: s.Key, State: s.Value, On: s.Value.Current.EndsOn!.Value.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)))
-            .Select(x => new Problem(AlertKind.EndOfSupport, x.Id, x.Id, $"The support of {x.State.Current.Label} on {Name(names[x.Id])} {(x.State.HasEnded ? "has ended" : "ends soon")}",
+        // The same device can't be in both: one with an agent is left out of the second.
+        var all = states.Select(s => (Subject: (object)s.Key, Id: s.Key, Name: names[s.Key], State: s.Value))
+            .Concat((await db.ReadUpdatesAsync(now, ct)).Where(u => u.Release is not null).Select(u => (Subject: (object)$"device/{u.Device.Id}", u.Device.Id, u.Device.Name, State: u.Release!)));
+        return [.. all.Where(s => s.State.HasEnded || s.State.EndsSoon).Select(s => (s.Subject, s.Id, s.Name, s.State, On: s.State.Current.EndsOn!.Value.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)))
+            .Select(x => new Problem(AlertKind.EndOfSupport, x.Subject, x.Id, $"The support of {x.State.Current.Label} on {Name(x.Name)} {(x.State.HasEnded ? "has ended" : "ends soon")}",
                 $"{(x.State.HasEnded ? $"It got its last free security updates on {x.On}." : $"It gets security updates until {x.On}.")}{(x.State.Next is { } next ? $" {next.Label} is available." : "")}", Stage: x.State.HasEnded ? 1 : 0))];
+    }
+
+    /// <summary>One for each device, for all its updates together. Viewers see alerts too, so it doesn't name the packages.</summary>
+    private async Task<List<Problem>> DeviceUpdatesAsync(DateTimeOffset now, CancellationToken ct)
+    {
+        var known = await db.Alerts.Where(a => a.Kind == AlertKind.DeviceUpdate).ToDictionaryAsync(a => a.SubjectId, ct);
+        List<Problem> found = [];
+        foreach (var (device, facts, _, _, _) in await db.ReadUpdatesAsync(now, ct))
+            if (facts.Waiting.Count > 0)
+                found.Add(new(AlertKind.DeviceUpdate, device.Id, device.Id, $"{Name(device.Name)} has updates waiting", $"{facts.Waiting.Count} in all. Nexus doesn't install {(facts.Waiting.Count == 1 ? "it" : "them")}: update the device itself."));
+            else if (facts.Answer == UpdateAnswer.Failed && known.TryGetValue(device.Id, out var before))
+                found.Add(new(AlertKind.DeviceUpdate, device.Id, device.Id, before.Title, before.Message)); // it couldn't be asked, so what was true still counts
+        return found;
     }
 
     private async Task<List<Problem>> WarrantiesAsync(DateTimeOffset now, CancellationToken ct)

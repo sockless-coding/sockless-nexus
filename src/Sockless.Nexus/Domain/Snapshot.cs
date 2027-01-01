@@ -64,6 +64,12 @@ public sealed record DeviceFact(string Key)
     /// <summary>For an electricity meter.</summary>
     public MeterFact? Meter { get; init; }
 
+    /// <summary>Updates that wait on it. Null for a source that never says anything about them.</summary>
+    public UpdatesFact? Updates { get; init; }
+
+    /// <summary>The system that it runs, when that has releases whose support ends.</summary>
+    public SystemFact? System { get; init; }
+
     /// <summary>For a server that is in a cluster of hypervisors.</summary>
     public ClusterFact? Cluster { get; init; }
 
@@ -82,6 +88,35 @@ public sealed record DeviceFact(string Key)
     /// <summary>For a box with radios for Zigbee or Thread.</summary>
     public List<RadioFact> Radios { get; init; } = [];
 }
+
+/// <summary>Whether a source could say which updates wait. The best answer comes first.</summary>
+public enum UpdateAnswer
+{
+    Known,
+
+    /// <summary>It didn't work this time.</summary>
+    Failed,
+
+    /// <summary>It doesn't tell this account, or not in this version.</summary>
+    NotTold,
+}
+
+/// <summary>The updates that wait on a device, as its source knows them. Not knowing is never the same as having none.</summary>
+public sealed record UpdatesFact(UpdateAnswer Answer, List<WaitingUpdateFact> Waiting)
+{
+    /// <summary>Why it isn't known, for people.</summary>
+    public string? Reason { get; init; }
+    public bool IsKnown => Answer == UpdateAnswer.Known;
+    public string Summary => Waiting.Count == 1 ? $"{Waiting[0].Name} has an update" : $"{Waiting.Count} updates";
+}
+
+/// <param name="Installed">Null for something that would be new.</param>
+/// <param name="Available">Null when it only says that there is a newer one.</param>
+public sealed record WaitingUpdateFact(string Name, string? Installed, string? Available);
+
+/// <param name="System">One of <see cref="SystemRelease.Systems"/>.</param>
+/// <param name="Release">As in <see cref="SystemRelease.Key"/>.</param>
+public sealed record SystemFact(string System, string Release);
 
 /// <summary>The cluster that a hypervisor is in.</summary>
 /// <param name="Id">Its own id for itself. Null when it is too old to have one.</param>

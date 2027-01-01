@@ -66,6 +66,7 @@ public static partial class Labels
         AlertKind.Storage => "Disks, RAID groups, fans, power supplies and sensors of a NAS or server that fail, and volumes that are nearly full",
         AlertKind.HomeAssistant => "Problems that Home Assistant found in itself",
         AlertKind.HomeAssistantUpdate => "Updates that are waiting in Home Assistant",
+        AlertKind.DeviceUpdate => "Updates that are waiting on devices without an agent",
         AlertKind.ZigbeeOffline => "Zigbee and Thread devices that are offline",
         AlertKind.Ups => "A UPS that runs on its battery, needs a new one, is overloaded or can't be read",
         AlertKind.BackupServer => "Backup jobs that fail, backups that are damaged, and stores for backups that fail or are nearly full",

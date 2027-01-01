@@ -10,6 +10,7 @@ public sealed class FakeProxmoxBackup : FakeHttps
 
     public Dictionary<string, List<FakeBackup>> Stores { get; } = new() { ["main"] = [] };
     public HashSet<string> Privileges { get; } = ["Sys.Audit", "Datastore.Audit", "Remote.Audit"];
+    public List<(string Name, string? Old, string New)> Updates { get; } = [];
     public string? Maintenance { get; set; }
     public string MountStatus { get; set; } = "nonremovable";
     public string? Error { get; set; }
@@ -36,6 +37,8 @@ public sealed class FakeProxmoxBackup : FakeHttps
             context.Response.StatusCode = 400;
         else if (IsOld && path is ["admin", "gc"])
             context.Response.StatusCode = 404;
+        else if (path is ["nodes", "localhost", "apt", "update"] && !Privileges.Contains("Sys.Audit"))
+            context.Response.StatusCode = 403;
         else if (Answer(path, context.Request.Query["ns"].ToString()) is { } data)
             await context.Response.WriteAsJsonAsync(new Dictionary<string, object> { ["data"] = data });
         else
@@ -67,6 +70,7 @@ public sealed class FakeProxmoxBackup : FakeHttps
             case ["admin", "prune"]:
                 return new[] { new Dictionary<string, object?> { ["id"] = "p-1", ["store"] = "main", ["schedule"] = "daily", ["disable"] = true, ["last-run-upid"] = "UPID:pbs1:2", ["last-run-state"] = "some old error", ["last-run-endtime"] = ran } };
             case ["admin", "gc"]: return Stores.Keys.Select(s => new Dictionary<string, object?> { ["store"] = s }); // nobody planned it
+            case ["nodes", "localhost", "apt", "update"]: return Updates.Select(FakePackage.Describe);
             case ["nodes", "localhost", "tasks"]: return new[] { new { node = "pbs1" } };
             case ["nodes", "localhost", "network"]: return new object[] { new { name = "lo", type = "loopback", cidr = "127.0.0.1/8" }, new { name = "nic0", type = "eth", cidr = "192.0.2.9/24" } };
             default: return null;

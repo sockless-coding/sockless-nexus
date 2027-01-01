@@ -14,6 +14,9 @@ public sealed class ProxmoxCollector : ICollector
 {
     internal const string ChangeToken = "changeToken", ChangeSecret = "changeSecret";
 
+    /// <summary>Never ask for the right to change the host, only to read this.</summary>
+    private const string NoUpdates = "This version of Proxmox VE doesn't tell a token that can only read which updates are waiting. Version 9.2.31 and newer do, and so does an agent on the host.";
+
     public SourceKind Kind => SourceKind.Proxmox;
     public string Label => "Proxmox VE";
     public string AddressHint => "pve.example.com. Port 8006 is used when there is none. One node of a cluster is enough.";
@@ -46,6 +49,8 @@ public sealed class ProxmoxCollector : ICollector
         foreach (var guest in resources.Where(r => r.Text("type") is "qemu" or "lxc" && !r.Flag("template")).OrderBy(r => r.Number("vmid")))
             if (await ReadGuestAsync(guest, Get, snapshot) is { } device)
                 snapshot.Devices.Add(device);
+        if (snapshot.Devices.Exists(d => d.Updates?.Answer == UpdateAnswer.NotTold))
+            snapshot.Notes.Add(NoUpdates);
         return snapshot;
     }
 
@@ -85,11 +90,11 @@ public sealed class ProxmoxCollector : ICollector
 
     private static async Task<DeviceFact> ReadNodeAsync(string name, bool online, string release, Func<string, Task<JsonElement>> get, Snapshot snapshot)
     {
-        var fact = new DeviceFact("node/" + name) { IsWhole = true, Name = name, Kind = DeviceKind.Server, Software = "Proxmox VE " + release };
+        var fact = new DeviceFact("node/" + name) { IsWhole = true, Name = name, Kind = DeviceKind.Server, Software = "Proxmox VE " + release, System = new(SystemRelease.Proxmox, release.Split('.')[0]) };
         if (!online)
         {
             snapshot.Problems.Add($"Node {name} is offline.");
-            return fact;
+            return fact with { Updates = new(UpdateAnswer.Failed, []) { Reason = "The node is offline." } };
         }
         try
         {
@@ -104,7 +109,7 @@ public sealed class ProxmoxCollector : ICollector
         {
             snapshot.Problems.Add($"Node {name}: {e.Message}");
         }
-        return fact;
+        return fact with { Updates = await ProxmoxUpdates.ReadAsync(name, NoUpdates, get) };
     }
 
     private static async Task<DeviceFact?> ReadGuestAsync(JsonElement guest, Func<string, Task<JsonElement>> get, Snapshot snapshot)
