@@ -1,0 +1,2 @@
+@model UpdatesFact
+@if (!Model.IsKnown) { <span class="badge">Unknown</span> } else if (Model.Waiting.Count > 0) { <span class="badge warning">@Model.Summary</span> } else { <span class="badge success">Nothing waiting</span> }

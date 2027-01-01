@@ -1,0 +1,19 @@
+@model UpdateReader.Entry
+@{ var facts = Model.Facts; }
+<section class="card" id="updates">
+    <div class="card-header"><h2>Updates</h2><a href="/software/devices">All devices without an agent</a></div>
+    <p><partial name="/Features/Software/_Waiting.cshtml" model="facts" /> @if (Model.Release is { } release) { <partial name="/Features/Software/_Release.cshtml" model="release" /> }</p>
+    @if (facts.Reason is not null) { <p class="secondary">@facts.Reason</p> }
+    @if (facts.Waiting.Count > 0)
+    {
+        <details open="@(facts.Waiting.Count <= 10)"><summary>What is waiting</summary>
+            <table>
+                <thead><tr><th>Name</th><th>Now</th><th>Update</th></tr></thead>
+                <tbody>@foreach (var item in facts.Waiting) { <tr><td>@item.Name</td><td class="mono">@(item.Installed ?? "–")</td><td class="mono">@(item.Available ?? "A newer one")</td></tr> }</tbody>
+            </table>
+        </details>
+        <p class="hint">Nexus doesn't install these. Update it on the device itself.@(Model.By.Kind is SourceKind.Proxmox or SourceKind.ProxmoxBackup ? " Proxmox doesn't say which ones are for security." : "")</p>
+    }
+    <p class="secondary">@Model.By.Name said so at <span class="mono">@Labels.Time(Model.ReadAt)</span>.</p>
+    @if (Model.Release?.Guide is { } guide) { <p><a href="@guide" rel="noreferrer">How to go to @Model.Release.Next!.Label</a></p> }
+</section>

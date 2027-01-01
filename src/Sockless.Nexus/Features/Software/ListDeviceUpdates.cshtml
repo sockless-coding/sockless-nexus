@@ -1,0 +1,29 @@
+@page "/software/devices"
+@model ListDeviceUpdatesModel
+@using Sockless.Nexus.Features.Software
+@{ ViewData["Title"] = "Devices without an agent"; ViewData["Section"] = "Software"; }
+<p class="breadcrumbs"><a href="/software">Software</a> / Devices without an agent</p>
+<div class="page-header"><div><h1>Devices without an agent</h1><p>What their source says about updates. Nexus doesn't install these: update them on the device itself.</p></div></div>
+<partial name="/Features/Software/_Views.cshtml" model="@("Devices")" />
+@if (Model.Rows.Count == 0)
+{
+    <section class="card empty"><svg class="icon" aria-hidden="true"><use href="/icons.svg#archive-box"/></svg><p>No devices yet</p><p>Proxmox VE, Proxmox Backup Server and UniFi say which updates wait. It shows after the next time that Nexus reads them.</p></section>
+    return;
+}
+<div class="table-card">
+    <table>
+        <thead><tr><th>Device</th><th>Software</th><th>Updates</th><th>Read</th></tr></thead>
+        <tbody>
+        @foreach (var row in Model.Rows)
+        {
+            <tr>
+                <td><a href="/devices/@row.Device.Id#updates">@row.Device.Name</a></td>
+                <td>@(row.Device.Software ?? "–") @if (row.Release is { } release) { <partial name="/Features/Software/_Release.cshtml" model="release" /> }</td>
+                <td><partial name="/Features/Software/_Waiting.cshtml" model="row.Facts" />@if (row.Facts.Reason is { } reason) { <div class="secondary small">@reason</div> }</td>
+                <td><span class="mono nowrap">@Labels.Time(row.ReadAt)</span><div class="secondary small">@row.By.Name</div></td>
+            </tr>
+        }
+        </tbody>
+    </table>
+</div>
+<p class="secondary">A machine with an agent is under Machines instead.</p>

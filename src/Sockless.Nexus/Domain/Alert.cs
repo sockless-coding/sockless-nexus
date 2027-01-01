@@ -1,7 +1,7 @@
 namespace Sockless.Nexus.Domain;
 
 /// <summary>What messages can be turned on and off by. Stored by name.</summary>
-public enum AlertKind { NewDevice, NewPrivateDevice, MissingDevice, Source, Agent, AddressConflict, Identity, Change, Warranty, Software, Vulnerability, Backup, EndOfSupport, Storage, HomeAssistant, HomeAssistantUpdate, ZigbeeOffline, ZigbeeBattery, Ups, BackupServer, OldBackup }
+public enum AlertKind { NewDevice, NewPrivateDevice, MissingDevice, Source, Agent, AddressConflict, Identity, Change, Warranty, Software, Vulnerability, Backup, EndOfSupport, Storage, HomeAssistant, HomeAssistantUpdate, ZigbeeOffline, ZigbeeBattery, Ups, BackupServer, OldBackup, DeviceUpdate }
 
 /// <summary>A problem that is going on. Kept in the database, so a restart neither forgets nor repeats it.</summary>
 public sealed class Alert
@@ -35,6 +35,7 @@ public sealed class Alert
         AlertKind.Change => $"/changes/{SubjectId}",
         AlertKind.Software => user.Can(Capabilities.RunCollections) ? $"/software/jobs/{SubjectId}" : null,
         AlertKind.Vulnerability => user.Can(Capabilities.RunCollections) ? $"/software/vulnerabilities?machine={SubjectId}" : null,
+        AlertKind.EndOfSupport when Key == KeyFor(Kind, $"device/{SubjectId}") => $"/devices/{SubjectId}",
         AlertKind.EndOfSupport => user.Can(Capabilities.RunCollections) ? $"/software/machines/{SubjectId}" : null,
         AlertKind.BackupServer => Key.Contains("/job/") ? "/backups?view=jobs" : Key.Contains("/store/") ? "/backups?view=stores" : "/backups",
         AlertKind.OldBackup => "/backups",

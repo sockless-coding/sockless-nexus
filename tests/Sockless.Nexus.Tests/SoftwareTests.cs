@@ -432,7 +432,12 @@ public sealed class VulnerabilityTests(PostgresFixture postgres)
         var proxmox = Of("debian", "bookworm", makers: ("pve-manager", "8.4.1"))!;
         Assert.Equal(("Proxmox VE 8", "Proxmox VE 9", "https://pve.proxmox.com/wiki/Upgrade_from_8_to_9"), (proxmox.Current.Label, proxmox.Next!.Label, proxmox.Guide));
         Assert.Null(Of("debian", "trixie", makers: ("pve-manager", "9.3.1"))!.Next);
-        Assert.Null(Of("debian", "bookworm", makers: ("proxmox-backup-server", "3.4-1")));
+        Assert.Null(Of("debian", "bookworm", makers: ("pmg-api", "8.2-1")));
+        Assert.Null(Of("debian", "bookworm", makers: ("proxmox-backup-server", "3.4-1"))); // never taken for a Debian, also without a list
+        all.AddRange(VulnerabilityLists.ReadCycles("""[{"cycle":"4","releaseDate":"2025-08-06","eol":false},{"cycle":"3","releaseDate":"2023-06-28","eol":"2026-08-31"}]""", SystemRelease.ProxmoxBackup, "Proxmox Backup Server"));
+        var backup = Of("debian", "bookworm", makers: ("proxmox-backup-server", "3.4-1"))!;
+        Assert.Equal(("Proxmox Backup Server 3", "https://pbs.proxmox.com/wiki/Upgrade_from_3_to_4", true), (backup.Current.Label, backup.Guide, backup.EndsSoon));
+        Assert.Equal("Proxmox VE 8", Of("debian", "bookworm", makers: [("proxmox-backup-server", "3.4-1"), ("pve-manager", "8.4.1")])!.Current.Label);
         Assert.Throws<InvalidDataException>(() => VulnerabilityLists.ReadTable("<html>", "debian", null));
         Assert.Throws<InvalidDataException>(() => VulnerabilityLists.ReadCycles("{}"));
     }
@@ -498,6 +503,7 @@ public sealed class VulnerabilityTests(PostgresFixture postgres)
             _ when url.EndsWith("/ubuntu.csv") => new StringContent(UbuntuTable),
             _ when url.EndsWith("/meta-release-lts") => new StringContent("Dist: noble"),
             _ when url.EndsWith("/proxmox-ve.json") => new StringContent(isBroken ? ProxmoxList : "[]"),
+            _ when url.EndsWith("/proxmox-backup-server.json") => new StringContent("""[{"cycle":"4","releaseDate":"2025-08-06","eol":false}]"""),
             _ when url.Contains("known_exploited") => new StringContent("""{"vulnerabilities":[]}"""),
             _ when url.EndsWith("-2011.json.gz") && isBroken => new ByteArrayContent(Packed(Rated).ToArray()[..60]), // breaks off halfway
             _ when url.EndsWith("-2027.json.gz") => null,
@@ -512,7 +518,7 @@ public sealed class VulnerabilityTests(PostgresFixture postgres)
         await refresh.RefreshAsync(now, Ct);
         Assert.Equal([("CVE-2026-0001", Severity.High), ("CVE-2026-0009", Severity.Low)], (await QueryAsync(db => db.Findings.OrderBy(f => f.Cve).ToListAsync(Ct))).Select(f => (f.Cve, f.Severity)));
         Assert.DoesNotContain(sites.Asked, url => url.Contains("CVE-2026") || url.Contains("openssl") || url.Contains("bookworm"));
-        Assert.Equal(4, sites.Asked.Count(url => url.EndsWith(".csv") || url.EndsWith("-lts") || url.EndsWith("proxmox-ve.json"))); // also about what is not here
+        Assert.Equal(5, sites.Asked.Count(url => url.EndsWith(".csv") || url.EndsWith("-lts") || url.Contains("endoflife.date"))); // also about what is not here
         Assert.Equal((3, 6, 2), await QueryAsync(async db => (await db.SystemReleases.CountAsync(r => r.System == "debian", Ct), await db.SystemReleases.CountAsync(r => r.System == "ubuntu", Ct), await db.SystemReleases.CountAsync(r => r.System == "proxmox", Ct))));
         var ratings = await QueryAsync(db => db.VulnerabilityFeeds.SingleAsync(f => f.Name == VulnerabilityFeed.Ratings, Ct));
         Assert.Equal((24, false, true), (ratings.Items.Count, ratings.Items.Contains("2011"), ratings.Problem is not null)); // 2002 to 2026 without that one

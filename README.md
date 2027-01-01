@@ -75,6 +75,8 @@ A switch with old software may need **Allow old encryption**.
 
 One source is enough for a whole cluster.
 
+From version 9.2.31 on, Nexus also sees which updates are waiting on each host. Older versions only tell that to a token that may change the host, so don't give it that right: install an agent on the host instead.
+
 ### Servers and computers
 
 Under **Agents**, press **Add agent**. It shows one command each for Linux, Windows and a container. The agent reports serial numbers, disks, addresses and, with `lldpd` on Linux, the switch port. When a UPS is connected to the machine, it reports that too, through NUT or Eaton UPS Companion, and tells at once when the power fails. It also reports installed software and waiting updates. It takes no commands, except which version of itself to install, and changes to software after you allow them. It can also scan its own network, after you choose that on its page.
@@ -306,7 +308,9 @@ Under **Software**, open a machine and press **Allow changes**. The agent needs 
 
 Nexus compares versions with public lists of vulnerabilities. It downloads them once a day from Debian, Ubuntu, Microsoft, CISA and NVD, always as whole lists. They can see which systems you have, but not which software. The first time, NVD is some 250 MB. **Container images** shows what Sockless Port found when it scanned them, and **Advisories** has the news of CERT-EU and CERT-SE. To turn it off, set `NEXUS_VULNERABILITY_FEEDS=false` in `.env`. Applications on Windows are not compared.
 
-Nexus also says when a newer release of Debian, Ubuntu or Proxmox VE is available, and warns 90 days before the support of a release ends. The lists come from Debian, Ubuntu and endoflife.date, and are always read for all three. Going to another release is up to you: Nexus only links to the guide.
+**Devices without an agent** lists the updates that wait on Proxmox VE, Proxmox Backup Server and UniFi devices, as their sources know them. Nexus only shows these and gives an alert for each device. You install them on the device itself.
+
+Nexus also says when a newer release of Debian, Ubuntu, Proxmox VE or Proxmox Backup Server is available, and warns 90 days before the support of a release ends. The lists come from Debian, Ubuntu and endoflife.date, and are always read for all of them. Going to another release is up to you: Nexus only links to the guide.
 
 ### Shut down and wake
 

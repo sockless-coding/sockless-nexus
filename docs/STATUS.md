@@ -77,6 +77,7 @@ Last updated: 2027-01-01. Read this first when picking the work up again, and up
 - Added to phase 22 after release 2027.1.1: more icons for types of your own, such as a tablet, washing machine, robot vacuum and heat pump
 - Added to phase 5 after release 2027.1.1: a port of a switch can be marked as the one to the internet, and what is behind it is no longer added as devices
 - Added to phase 3 after release 2027.1.1: devices that are only seen on the network, or only reserved in DHCP, say whether they are online and when they were last seen. Each address says its network, its VLAN and whether it is in use
+- Phase 29 for Proxmox VE, Proxmox Backup Server and UniFi: updates that wait on devices without an agent, and when the support of both Proxmox ends. After release 2027.1.1
 - Phase 13, except for the trial: the first release (2026.12.1), release workflow, backup and restore, README with setup per vendor, and a security review
 
 The security review looked at role checks, secrets, certificates and host keys, commands and scripts, what agents and devices send, uploads, CSV, logs, the containers and known problems in packages. It found one thing: on Windows, any local user could prepare the folder for the agent's credential and read it later. It is in Program Files now.
@@ -97,13 +98,14 @@ The security review looked at role checks, secrets, certificates and host keys, 
 12. Add Proxmox Backup Server as a source, compare its list with what is really there, and merge it with its machine
 13. Add the smart meter as a source, and compare its phases with what the meter itself shows
 14. Install Nexus on a phone, add a passkey there, and sign in with it. It needs HTTPS with a trusted certificate
-15. Phase 29, proposed and not built: waiting updates of devices without an agent, from Proxmox, UniFi and pfSense. Open question 7 in the plan comes first
+15. The rest of phase 29: what pfSense last found itself, and a date for the end of support of Junos, entered by hand
 
 ## Not proven yet
 
 - Nexus behind Sockless Gate, with TLS and a hostname of its own
 - Apart from reading a Juniper switch, the inventory of a QNAP NAS, a server over Redfish and a computer with Intel AMT, nothing was tried against a real device. "What each source gives" in the plan comes from documentation, and for UniFi from the published schema for Network 10.1.68
 - Proxmox: the collector has only seen the fake in `dev/Sockless.Nexus.Fakes`
+- Waiting updates from Proxmox VE, Proxmox Backup Server and UniFi: only read from the fakes
 - pfSense: the scripts run against its real PHP code in a container, but never on a real firewall. Open: `sudo` there, what can be read without it, and the undo timer
 - OpenID Connect: only against the small provider in the tests, not against a real one
 - Changes: only against the containers in `dev/`. Before using them for real, try a reservation on a pfSense VM and the description of an unused switch port

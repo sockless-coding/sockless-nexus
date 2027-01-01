@@ -6,12 +6,12 @@
     <div><h1>Software</h1><p>What is installed on the machines with an agent, what has an update, and what has a known vulnerability.</p></div>
     <div class="actions"><a class="btn" href="/software/vulnerabilities">Vulnerabilities</a><a class="btn" href="/software/images">Container images</a><a class="btn" href="/software/advisories">Advisories</a><a class="btn" href="/software/rules">Update rules</a></div>
 </div>
+<partial name="/Features/Software/_Views.cshtml" model="@("Machines")" />
 @if (Model.Rows.Count == 0)
 {
     <section class="card empty"><svg class="icon" aria-hidden="true"><use href="/icons.svg#archive-box"/></svg><p>No software yet</p><p>It comes from agents on Debian, Ubuntu, Proxmox and Windows. They have to be as new as this version of Nexus. <a href="/agents">Agents</a></p></section>
     return;
 }
-<partial name="/Features/Software/_Views.cshtml" model="@("Machines")" />
 <partial name="/Common/Layout/_Errors.cshtml" />
 <form method="get" class="filters">
     <div class="field"><label for="q">Find a program on all machines</label><input id="q" name="q" type="search" value="@Model.Q" placeholder="openssl" autocomplete="off" spellcheck="false" maxlength="100"></div>

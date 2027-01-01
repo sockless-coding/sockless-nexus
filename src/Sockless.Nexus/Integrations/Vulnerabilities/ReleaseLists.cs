@@ -19,6 +19,7 @@ public sealed partial class VulnerabilityLists
         {
             SystemRelease.Debian => ReadTable(await TextAsync(Tables + "debian.csv", ct), system, null),
             SystemRelease.Ubuntu => ReadTable(await TextAsync(Tables + "ubuntu.csv", ct), system, ReadOffered(await TextAsync("https://changelogs.ubuntu.com/meta-release-lts", ct))),
+            SystemRelease.ProxmoxBackup => ReadCycles(await TextAsync("https://endoflife.date/api/proxmox-backup-server.json", ct), system, "Proxmox Backup Server"),
             _ => ReadCycles(await TextAsync("https://endoflife.date/api/proxmox-ve.json", ct)),
         };
         // An empty answer must not wipe out what was known.
@@ -62,7 +63,7 @@ public sealed partial class VulnerabilityLists
     public static HashSet<string> ReadOffered(string text) =>
         [.. text.Split('\n', StringSplitOptions.TrimEntries).Where(l => l.StartsWith("Dist:", StringComparison.Ordinal)).Select(l => l[5..].Trim())];
 
-    public static List<SystemRelease> ReadCycles(string json)
+    public static List<SystemRelease> ReadCycles(string json, string system = SystemRelease.Proxmox, string label = "Proxmox VE")
     {
         using var document = JsonDocument.Parse(json);
         if (document.RootElement.ValueKind != JsonValueKind.Array)
@@ -71,7 +72,7 @@ public sealed partial class VulnerabilityLists
         return [.. from cycle in document.RootElement.EnumerateArray() where cycle.ValueKind == JsonValueKind.Object
                    let key = Text(cycle, "cycle") where key.Length is > 0 and < 4 && key.All(char.IsAsciiDigit)
                    let released = Day(Text(cycle, "releaseDate")) where released is not null
-                   select new SystemRelease { System = SystemRelease.Proxmox, Key = key, Label = $"Proxmox VE {key}", ReleasedOn = released.Value, EndsOn = Day(Text(cycle, "eol")) }]; // false as long as nobody said
+                   select new SystemRelease { System = system, Key = key, Label = $"{label} {key}", ReleasedOn = released.Value, EndsOn = Day(Text(cycle, "eol")) }]; // false as long as nobody said
     }
 
     private static DateOnly? Day(string text) => DateOnly.TryParseExact(text, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var date) ? date : null;

@@ -709,7 +709,7 @@ Something installable is useful much earlier: the release workflow can be moved 
 - **An order is given once.** When it got lost, or the machine stopped halfway, Nexus says "failed" or "unknown" and never repeats it.
 - **There is no undo.** The pages say so.
 - **Live:** the worker sends what apt, Windows Update or winget says to `POST /api/agents/work/progress`, about once a second. Nexus keeps the last 500 lines with the job. Over SignalR (`/live/software`) it only tells open pages that something moved. They load their part again, with the usual checks. The work never waits for this, and what was said while Nexus restarted follows later.
-- **Releases of systems** are only shown, never installed: that changes the package sources, asks questions and can remove packages. The next one is always one step further, and for an Ubuntu with long support only once Ubuntu itself offers it. The end of Debian is that of its long term support. Proxmox VE says that it is Debian, so it is known by its package `pve-manager`; its list comes from endoflife.date, because Proxmox publishes none for programs. Nothing is shown for Proxmox Backup Server and Mail Gateway.
+- **Releases of systems** are only shown, never installed: that changes the package sources, asks questions and can remove packages. The next one is always one step further, and for an Ubuntu with long support only once Ubuntu itself offers it. The end of Debian is that of its long term support. Proxmox VE says that it is Debian, so it is known by its package `pve-manager`; its list comes from endoflife.date, because Proxmox publishes none for programs. Proxmox Backup Server was added in phase 29, in the same way. Nothing is shown for Mail Gateway.
 - **winget as SYSTEM** doesn't get the folders of the packages it needs from Windows, and ends with `0xC0000135` where nobody installed the runtime of Visual C++. The agent reads them from the manifest of winget and puts them on its path. When winget still fails, the updates of Windows go on without it, and the preview says so. A machine without winget, such as Server Core, only gets the updates of Windows, and that is no problem to report.
 - **Several machines at once** is one `SoftwareJob` per machine with the same `BatchId`. Each machine makes and checks its own preview, as always. The confirmation counts for exactly the previews that were on the page, and is only possible when none is still to come. A machine that can't take part is left out with the reason, and doesn't stop the others.
 - **A host is not restarted together with what runs in it**, or it could cut off a guest in the middle of an update. Its updates go on without the restart.
@@ -1043,18 +1043,19 @@ Something installable is useful much earlier: the release workflow can be moved 
 
 ### Phase 29: Updates that sources know about
 
-**Status: proposed, not built.** Open question 7 comes first.
+**Status: built for Proxmox VE, Proxmox Backup Server and UniFi.** Only read from fakes. pfSense is next. For Junos, its end of support is a date that a person enters, and that isn't built either.
 
 Software in phase 15 needs an agent. A device that is only read through a source shows its version, and nothing says that an update is waiting. Only Home Assistant (phase 20) and Zigbee devices (phase 21) do. This phase adds the same for other sources. It only shows: **nothing here installs anything**, and firmware updates of network devices stay left out.
 
-- [ ] Waiting updates as a fact of a source: what, installed version, new version when known, and when that was checked
-- [ ] Proxmox VE and Proxmox Backup Server: the packages that wait
-- [ ] UniFi: which devices have newer firmware
-- [ ] On the page of the device, and under Software → Updates, marked as "update it on the device itself"
-- [ ] One alert per device, for all its waiting updates together
-- [ ] When the support of Proxmox Backup Server ends, with the alert that Proxmox VE already has
+- [x] Waiting updates as a fact of a source: what, installed version, new version when known, and when Nexus read it
+- [x] Proxmox VE and Proxmox Backup Server: the packages that wait
+- [x] UniFi: which devices have newer firmware
+- [x] On the page of the device, and under Software → Devices without an agent, marked as "update it on the device itself"
+- [x] One alert per device, for all its waiting updates together
+- [x] When the support of Proxmox Backup Server ends, with the alert that Proxmox VE already has. For both also without an agent
 - [ ] pfSense: what it found itself when it last looked
-- [ ] Junos: when the support of a release ends
+- [ ] Junos: a field for the date when its support ends, with an alert
+- [ ] Tried on a real Proxmox VE, Proxmox Backup Server and UniFi
 
 **Done when:** a Proxmox host without an agent and an access point with old firmware both show that an update is waiting, and stop showing it once it is installed.
 
@@ -1075,12 +1076,15 @@ Notes:
 - **Never run the update check of pfSense.** `pfSense-upgrade -c` and `-C` refresh the package lists, and can upgrade `pkg` itself on the firewall. `get_system_pkg_version()` runs it too when its stored result is old. So the script only reads the two files, and shows their age. Without them it says "unknown".
 - **Unknown isn't up to date.** A missing right, a failed request or no stored result never solves an alert and never shows as "no updates".
 - **Security updates can't be told apart.** Neither Proxmox says which updates are for security, so they aren't marked, and the page says so.
+- **When the device itself last looked for updates isn't known.** Neither Proxmox says it, so the page shows when Nexus read the list.
+- **A request that fails keeps the alert** as it was. When the right to see updates is taken away, the alert ends without "solved".
+- **An alert only gives the number.** Viewers see alerts, and may not see installed software.
 - **The agent wins.** When a machine has an agent that reports its software, what the source says about updates is not shown or counted, and gives no alert.
 - **No vulnerabilities from this.** A source only names packages with an update, not all that is installed.
 - **Proxmox Backup Server** is in the same list of endoflife.date that Proxmox VE comes from, as `proxmox-backup-server`.
 - **Left out:** TP-Link, other switches over SNMP, and Veeam. Nothing was found or looked up for them yet.
 
-**Order:** both Proxmox and UniFi first, then pfSense. Junos last, because a web page is a weak source and the dates change rarely.
+**Order:** both Proxmox and UniFi first, then pfSense. Junos last, and by hand: a web page is a weak source, and the dates change rarely.
 
 ## Design guideline work
 
@@ -1123,11 +1127,14 @@ The guidelines cover the shell, tables, forms, badges and charts. They say nothi
 4. Are Windows agents needed from the start, or is Linux enough?
 5. Which brands of smart devices on Wi-Fi should Nexus read by itself? Needed for the rest of phase 22.
 6. Is Kubernetes wanted as a source, and which kind (k3s, Talos, or through Sockless Port)? Pods come and go like containers, so they wouldn't be devices either. Needed for the rest of phase 26.
-7. Should Nexus show updates that wait on devices without an agent, without installing them, as in [phase 29](#phase-29-updates-that-sources-know-about)? And is the end of support of Junos worth reading from a web page, or is a date entered by hand enough?
 
 This repository is public. Answers that describe a real installation, such as models, versions and addresses, don't go in here.
 
 ### Answered
+
+On 2027-01-01:
+
+- Nexus shows updates that wait on devices without an agent, and doesn't install them. The end of support of Junos is entered by hand, not read from a web page.
 
 On 2026-12-31:
 
