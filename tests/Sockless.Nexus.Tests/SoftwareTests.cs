@@ -720,7 +720,8 @@ public sealed class SoftwareTests(PostgresFixture postgres) : IAsyncDisposable
             Assert.Contains("change Chat program by itself", await (await admin.SubmitAsync(Page, new() { ["targets"] = "UserApplication|S-1-5-21-1|Chat" }, $"?handler={handler}")).TextAsync());
 
         await AskAsync(software: With(("S-1-5-21-1", "PC\\anna", "1.1")));
-        Assert.Equal(("PC\\anna", "1.1"), await QueryAsync(async db => await db.Software.Where(i => i.Form == SoftwareForm.UserApplication).Select(i => ValueTuple.Create(i.User, i.Version)).SingleAsync(Ct)));
+        var left = await QueryAsync(db => db.Software.AsNoTracking().SingleAsync(i => i.Form == SoftwareForm.UserApplication, Ct));
+        Assert.Equal(("PC\\anna", "1.1"), (left.User, left.Version));
         Assert.DoesNotContain(await QueryAsync(db => db.Events.Select(e => e.Text).ToListAsync(Ct)), e => e.Contains("Chat program") || e.Contains("anna"));
     }
 
