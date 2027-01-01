@@ -304,7 +304,7 @@ Under **Software**, open a machine and press **Allow changes**. The agent needs 
 - The machine works out what will change, and Nexus shows it. Nothing happens before you confirm it. Nexus asks for your password then, unless you entered it in the last 30 minutes.
 - To update several machines at once, choose them under **Software**, or choose a program under **Updates by program**. You see the previews of all of them on one page, can leave machines out, and confirm once.
 - Under **Update rules**, you choose machines, days and hours. You confirm a rule once, and from then on it updates by itself. It never installs or removes other programs, and only restarts when you allow that.
-- Programs come from the package sources that the machine already has, or from winget on Windows.
+- Programs come from the package sources that the machine already has, or from winget on Windows. Apps from the Microsoft Store are listed with their version, but Nexus can't update them, and doesn't know whether they have an update.
 - **There is no undo.** Have a backup or a snapshot.
 - **Whoever takes over Nexus can change software on every machine with an agent**, also where you didn't allow it, because that is stored in Nexus.
 

@@ -1,7 +1,8 @@
 namespace Sockless.Nexus.Protocol;
 
-/// <summary>Package: from the package manager of Linux. Application: a program on Windows. SystemUpdate: one that Windows Update offers.</summary>
-public enum SoftwareForm { Package, Application, SystemUpdate }
+/// <summary>Package: from the package manager of Linux. Application: a program on Windows. SystemUpdate: one that Windows Update offers.
+/// StoreApp: an app from the Microsoft Store, which is only listed.</summary>
+public enum SoftwareForm { Package, Application, SystemUpdate, StoreApp }
 
 public sealed record SoftwareReport
 {
