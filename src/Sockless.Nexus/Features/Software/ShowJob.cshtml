@@ -58,6 +58,7 @@
     }
     else if (job.Action == WorkAction.ShutDown) { <p class="callout warning">@job.Machine goes off, and stays off until somebody turns it on. Programs are asked to stop, so save what is open there.</p> }
     else {
+    <partial name="/Features/Software/_Caution.cshtml" model="new[] { job }" />
     <p class="callout">Nexus can't undo this. Going back to an old version is up to a person, so have a backup of what matters. Programs that are updated may restart. @(job.MayRestart ? "The machine restarts when an update needs it." : job.Action == WorkAction.Restart ? "" : "The machine doesn't restart.")</p>
     }
     @if (Model.MayConfirm)

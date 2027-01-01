@@ -54,6 +54,7 @@
     </div>
     @if (ready.Count > 0 && preparing.Count == 0)
     {
+        <partial name="/Features/Software/_Caution.cshtml" model="Model.Jobs.Where(j => j.State == JobState.Planned)" />
         <p class="callout">Nexus can't undo this, so have a backup of what matters. All of these machines start within a minute or two of each other, and programs that are updated may restart. When some depend on others, leave those out and do them later.</p>
         @if (!Model.MayConfirm) { <p class="secondary">Only @first.By can confirm these previews.</p> }
     }

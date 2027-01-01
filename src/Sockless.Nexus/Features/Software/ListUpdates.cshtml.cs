@@ -19,7 +19,7 @@ public sealed class ListUpdatesModel(NexusDbContext db, SoftwareChanger changer)
     /// <param name="Obstacle">Why it can't be updated from here now. Null when it can.</param>
     public sealed record Place(Guid SourceId, string Machine, string? Version, string Available, string? Obstacle);
 
-    public sealed record Row(string Value, string Name, bool IsSecurity, List<Place> Places)
+    public sealed record Row(string Value, string Name, string? User, bool IsSecurity, List<Place> Places)
     {
         public bool CanUpdate => Places.Exists(p => p.Obstacle is null);
     }
@@ -72,8 +72,8 @@ public sealed class ListUpdatesModel(NexusDbContext db, SoftwareChanger changer)
             items = items.Where(i => i.Name.ToLower().Contains(words) || i.ItemId.ToLower().Contains(words) || i.Source!.ToLower().Contains(words)); // vulnerabilities go by what it was built from
         var groups = (await items.ToListAsync(ct)).GroupBy(i => (i.Form, i.ItemId)).Where(g => !Security || g.Any(i => i.IsSecurity)).ToList();
         Total = groups.Count;
-        Rows = [.. groups.Select(g => new Row(GetMachineModel.ValueOf(g.First()), g.First().Name, g.Any(i => i.IsSecurity),
-                [.. g.Select(i => new Place(i.SourceId, sources[i.SourceId].Name, i.Version, i.Available!, i.IsManaged ? ListSoftwareModel.ObstacleOf(sources[i.SourceId], asked.GetValueOrDefault(i.SourceId)) : "Only by hand"))
+        Rows = [.. groups.Select(g => new Row(GetMachineModel.ValueOf(g.First()), g.First().Name, g.First().User, g.Any(i => i.IsSecurity),
+                [.. g.Select(i => new Place(i.SourceId, sources[i.SourceId].Name, i.Version, i.Available!, i.IsManaged ? ListSoftwareModel.ObstacleOf(sources[i.SourceId], asked.GetValueOrDefault(i.SourceId)) : i.Form == SoftwareForm.UserApplication ? "Only while this user is signed in" : "Only by hand"))
                     .OrderBy(p => Labels.SortKey(p.Machine), StringComparer.Ordinal)]))
             .OrderByDescending(r => r.IsSecurity).ThenByDescending(r => r.Places.Count).ThenBy(r => r.Name, StringComparer.OrdinalIgnoreCase).Take(MaxRows)];
     }

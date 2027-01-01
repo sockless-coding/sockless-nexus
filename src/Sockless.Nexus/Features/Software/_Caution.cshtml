@@ -1,0 +1,5 @@
+@model IEnumerable<SoftwareJob>
+@using Sockless.Nexus.Protocol
+@{ var changes = Model.SelectMany(j => j.Changes).ToList(); }
+@if (changes.Exists(c => c.Form == SoftwareForm.StoreApp)) { <p class="callout">The Microsoft Store doesn't say beforehand which version it brings, or whether there is a newer one. Nexus shows it afterwards. The Store may also update parts that an app needs, and an app that is open may close or not be updated.</p> }
+@if (changes.Exists(c => c.Form == SoftwareForm.UserApplication)) { <p class="callout warning">Programs of one user are updated in their session, while they are signed in. A program that is open may close, or its update may fail. Ask them to save their work and close it first.</p> }

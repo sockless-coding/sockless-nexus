@@ -5,7 +5,7 @@
     <tbody>
     @foreach (var change in Model.Changes)
     {
-        <tr><td>@change.Name @if (change.IsSecurity) { <span class="badge warning">Security</span> }</td><td class="mono nowrap">@if (change.From is null) { <span class="secondary">Not installed</span> } else { <del>@change.From</del> }</td><td class="mono nowrap">@if (change.To is null) { <span class="secondary">Removed</span> } else { <ins>@change.To</ins> }</td></tr>
+        <tr><td>@change.Name @if (change.IsSecurity) { <span class="badge warning">Security</span> } @if (change.User is { } user) { <div class="secondary small">Only for @user</div> }</td><td class="mono nowrap">@if (change.From is null) { <span class="secondary">Not installed</span> } else { <del>@change.From</del> }</td><td class="mono nowrap">@if (change.To is null) { <span class="secondary">Removed</span> } else { <ins>@change.To</ins> }</td></tr>
     }
     </tbody>
 </table>

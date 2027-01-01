@@ -75,7 +75,7 @@ public sealed class ListSoftwareModel(NexusDbContext db, SoftwareChanger changer
     {
         var sources = await db.Sources.AsNoTracking().Where(s => s.Kind == SourceKind.Agent).ToDictionaryAsync(s => s.Id, ct);
         var asked = await db.Agents.AsNoTracking().ToDictionaryAsync(a => a.SourceId, a => a.WorkAskedAt, ct);
-        var counts = await db.Software.GroupBy(i => i.SourceId).Select(g => new { g.Key, Installed = g.Count(i => i.Version != null), Updates = g.Count(i => i.Available != null), Security = g.Count(i => i.Available != null && i.IsSecurity) }).ToDictionaryAsync(c => c.Key, ct);
+        var counts = await db.Software.GroupBy(i => i.SourceId).Select(g => new { g.Key, Installed = g.Count(i => i.Version != null), Updates = g.Count(i => i.Available != null && i.Form != SoftwareForm.UserApplication), Security = g.Count(i => i.Available != null && i.IsSecurity) }).ToDictionaryAsync(c => c.Key, ct);
         var findings = await db.Findings.Where(f => f.Fixed != null).GroupBy(f => f.SourceId).Select(g => new { g.Key, All = g.Select(f => f.Cve).Distinct().Count(), Exploited = g.Where(f => f.IsExploited).Select(f => f.Cve).Distinct().Count() }).ToDictionaryAsync(c => c.Key, ct);
         var feeds = await db.VulnerabilityFeeds.Where(f => f.ReadAt != null).Select(f => f.Name).ToListAsync(ct);
         var open = (await db.SoftwareJobs.AsNoTracking().Where(j => j.SourceId != null && (j.State == JobState.Asked || j.State == JobState.Planned || j.State == JobState.Confirmed || j.State == JobState.Running)).ToListAsync(ct)).ToLookup(j => j.SourceId);

@@ -6,6 +6,7 @@ using Microsoft.Extensions.Options;
 using Sockless.Nexus.Common;
 using Sockless.Nexus.Common.DeviceChange;
 using Sockless.Nexus.Domain;
+using Sockless.Nexus.Protocol;
 
 namespace Sockless.Nexus.Features.Software;
 
@@ -80,7 +81,7 @@ public sealed class ShowRuleModel(NexusDbContext db, PasswordCheck passwords, IO
             return false;
         Rule = rule;
         var sources = await db.Sources.AsNoTracking().Where(s => rule.Machines.Contains(s.Id)).OrderBy(s => s.Name).ToListAsync(ct);
-        var updates = await db.Software.Where(i => rule.Machines.Contains(i.SourceId) && i.Available != null && i.IsManaged && (!rule.SecurityOnly || i.IsSecurity)).GroupBy(i => i.SourceId).Select(g => new { g.Key, Count = g.Count() }).ToDictionaryAsync(g => g.Key, g => g.Count, ct);
+        var updates = await db.Software.Where(i => rule.Machines.Contains(i.SourceId) && i.Available != null && i.IsManaged && i.Form != SoftwareForm.UserApplication && (!rule.SecurityOnly || i.IsSecurity)).GroupBy(i => i.SourceId).Select(g => new { g.Key, Count = g.Count() }).ToDictionaryAsync(g => g.Key, g => g.Count, ct);
         var jobs = await db.SoftwareJobs.AsNoTracking().Where(j => j.RuleId == Id).GroupBy(j => j.SourceId).Select(g => g.OrderByDescending(j => j.AskedAt).First()).ToListAsync(ct);
         Rows = [.. sources.Select(s => new Row(s, updates.GetValueOrDefault(s.Id), jobs.Find(j => j.SourceId == s.Id)))];
         return true;

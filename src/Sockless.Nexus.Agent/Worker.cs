@@ -129,7 +129,7 @@ internal static class Worker
             problem ??= "The package manager reported no problem, but not everything is there.";
         return new(order.Id, problem is null ? WorkOutcome.Applied : WorkOutcome.Partial)
         {
-            Message = problem is null ? manager.LeftOut(order) : $"{done.Count} of {changes.Count} were done. {problem}", Changes = problem is null ? changes : done,
+            Message = problem is null ? manager.LeftOut(order) : $"{done.Count} of {changes.Count} were done. {problem}", Changes = [.. (problem is null ? changes : done).Select(manager.Outcome)],
             Restarting = problem is null && order.MayRestart && (order.Until is null || order.Until > DateTimeOffset.UtcNow) && manager.RestartNeeded(),
         };
     }

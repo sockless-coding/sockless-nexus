@@ -26,8 +26,12 @@ internal sealed record WindowsUpdate(string Id, string Title, string Kb, bool Se
 internal sealed record UpdateAnswer(List<WindowsUpdate> Updates, List<string> Failed);
 
 /// <param name="Key">What Windows calls it in the list of this user.</param>
-internal sealed record UserProgram(string Key, string Name, string Version);
-internal sealed record UserPrograms(string Sid, string Account, List<UserProgram> Programs);
+/// <param name="Package">Its id in winget. Null when winget doesn't know it.</param>
+internal sealed record UserProgram(string Key, string Name, string Version, string? Package = null, string? Available = null);
+
+/// <param name="IsSignedIn">When this was read. Only then something can be changed for them.</param>
+/// <param name="Problem">With winget in their session.</param>
+internal sealed record UserPrograms(string Sid, string Account, List<UserProgram> Programs, bool IsSignedIn = false, string? Problem = null);
 
 /// <param name="Id">The family name of its package, which stays the same with every version.</param>
 internal sealed record StoreApp(string Id, string Name, string Version);
@@ -36,11 +40,16 @@ internal sealed record StoreApp(string Id, string Name, string Version);
 /// <param name="Package">Its name without the publisher.</param>
 internal sealed record StorePackage(string Id, string Package, string Version, string? Folder);
 internal sealed record StoreAnswer(List<StorePackage> Apps);
+
+/// <summary>What became of updating an app, as the script below writes it.</summary>
+/// <param name="State">Completed, Nothing when there is no newer version, or another word of the Store.</param>
+internal sealed record StoreOutcome(string Id, string State, string? Problem);
+internal sealed record StoreOutcomes(List<StoreOutcome> Apps);
 internal sealed record WingetPackage(string Id, string Name, string Version, string? Available);
 
 /// <summary>
 /// Windows Update for the system, and winget for applications. As SYSTEM, winget only knows what is installed for everyone on the
-/// machine. That is all that is managed here.
+/// machine. What one user has is updated in their session, and apps from the Store through the Store, both only when somebody named them.
 /// </summary>
 /// <param name="say">Gets what is going on, while it is.</param>
 internal sealed partial class WindowsSoftware(Tool.Runner run, Action<string>? say = null) : ISoftwareManager
@@ -103,6 +112,73 @@ internal sealed partial class WindowsSoftware(Tool.Runner run, Action<string>? s
         }
         [pscustomobject]@{ Apps = $apps } | ConvertTo-Json -Depth 4 -Compress
         """;
+
+    /// <summary>
+    /// Updates apps one by one, and only those on its standard input. Other ways to ask the Store may start updates that nobody asked for.
+    /// The Store can leave a call without an answer, so none is waited for without an end.
+    /// </summary>
+    private const string StoreUpdateScript = """
+        $ErrorActionPreference = 'Stop'
+        $ProgressPreference = 'SilentlyContinue'
+        [Console]::OutputEncoding = New-Object Text.UTF8Encoding $false
+        $ids = @(([Console]::In.ReadToEnd() | ConvertFrom-Json).Update)
+        Add-Type -AssemblyName System.Runtime.WindowsRuntime
+        $null = [Windows.ApplicationModel.Store.Preview.InstallControl.AppInstallManager, Windows.ApplicationModel.Store.Preview, ContentType = WindowsRuntime]
+        $item = 'Windows.ApplicationModel.Store.Preview.InstallControl.AppInstallItem' -as [type]
+        $asTask = ([WindowsRuntimeSystemExtensions].GetMethods() | Where-Object { $_.Name -eq 'AsTask' -and $_.GetParameters().Count -eq 1 -and $_.GetParameters()[0].ParameterType.Name -eq 'IAsyncOperation`1' } | Select-Object -First 1).MakeGenericMethod($item)
+        $manager = New-Object 'Windows.ApplicationModel.Store.Preview.InstallControl.AppInstallManager'
+        $apps = @()
+        foreach ($id in $ids) {
+            $state = 'Error'; $problem = $null
+            try {
+                $asking = $asTask.Invoke($null, @($manager.UpdateAppByPackageFamilyNameAsync($id)))
+                if (-not $asking.Wait(180000)) { throw 'The Store gave no answer.' }
+                $one = $asking.Result
+                if (-not $one) { $state = 'Nothing' }
+                else {
+                    $last = ''; $end = [DateTime]::Now.AddMinutes(15)
+                    while ($true) {
+                        $status = $one.GetCurrentStatus()
+                        $state = "$($status.InstallState)"
+                        $line = "${id}: $state, $([int]$status.PercentComplete)%"
+                        if ($line -ne $last) { [Console]::Error.WriteLine($line); $last = $line }
+                        if ($status.ErrorCode) { $problem = "$($status.ErrorCode.Message)" }
+                        if ($state -in 'Completed', 'Error', 'Canceled') { break }
+                        if ([DateTime]::Now -gt $end) { $problem = 'It is not ready after 15 minutes, and may still go on.'; break }
+                        Start-Sleep 2
+                    }
+                }
+            }
+            catch {
+                $state = 'Error'; $exception = $_.Exception
+                while ($exception.InnerException) { $exception = $exception.InnerException }
+                $problem = "$($exception.Message)"
+            }
+            $apps += [pscustomobject]@{ Id = $id; State = $state; Problem = $problem }
+        }
+        [pscustomobject]@{ Apps = $apps } | ConvertTo-Json -Depth 4 -Compress
+        """;
+
+    /// <summary>
+    /// For the session of a user, where winget is on the path. Without an id it only lists. The id and version come on its standard input.
+    /// </summary>
+    internal const string UserScript = """
+        $ErrorActionPreference = 'Stop'
+        $ProgressPreference = 'SilentlyContinue'
+        try {
+            [Console]::OutputEncoding = New-Object Text.UTF8Encoding $false
+            $ask = [Console]::In.ReadToEnd() | ConvertFrom-Json
+            $common = '--source', 'winget', '--scope', 'user', '--accept-source-agreements', '--disable-interactivity'
+            if ($ask.Id) { & winget.exe upgrade --id $ask.Id --exact --version $ask.Version --silent --accept-package-agreements @common }
+            else { & winget.exe list @common }
+            exit $LASTEXITCODE
+        }
+        catch { [Console]::Error.WriteLine("$($_.Exception.Message)"); exit 1 }
+        """;
+
+    /// <summary>Asked for in this run, and it went wrong. The version alone doesn't tell: an installer can write down the new one and then fail.</summary>
+    private readonly HashSet<(SoftwareForm, string)> _failed = [];
+    private readonly List<string> _newest = [];
 
     /// <summary>Installed in this run. Windows only finishes some of them with a restart, and until then still offers a few.</summary>
     private readonly HashSet<string> _installed = [];
@@ -226,6 +302,33 @@ internal sealed partial class WindowsSoftware(Tool.Runner run, Action<string>? s
             Refresh();
     }
 
+    /// <summary>As SYSTEM, and only what winget says about programs in the list of this user. Packaged apps are updated through the Store.</summary>
+    [SupportedOSPlatform("windows")]
+    private UserPrograms WithUpdates(UserPrograms user)
+    {
+        if (user.Programs.Count == 0 || !Environment.IsPrivilegedProcess)
+            return user;
+        try
+        {
+            var result = UserSession.Run(user.Sid, UserScript, "{}", TimeSpan.FromMinutes(3), null);
+            var packages = ParseWinget(result.Output);
+            return packages.Count == 0 && result.Code is not (0 or NoneInstalled) ? user with { Problem = $"winget could not be asked: {WhyNot(result)}" } : WithPackages(user, packages);
+        }
+        catch (AgentException e)
+        {
+            return user with { Problem = e.Message };
+        }
+    }
+
+    internal static UserPrograms WithPackages(UserPrograms user, List<WingetPackage> packages)
+    {
+        var known = packages.ToLookup(p => p.Name);
+        return user with { Programs = [.. user.Programs.Select(p => known[p.Name].FirstOrDefault() is { } package ? p with { Version = package.Version, Package = package.Id, Available = package.Available } : p)] };
+    }
+
+    /// <summary>APPINSTALLER_CLI_ERROR_NO_APPLICATIONS_FOUND</summary>
+    private const int NoneInstalled = unchecked((int)0x8A150014);
+
     public void Refresh()
     {
         static (List<T> Found, string? Problem) Try<T>(Func<List<T>> read)
@@ -251,7 +354,16 @@ internal sealed partial class WindowsSoftware(Tool.Runner run, Action<string>? s
         var (storeApps, storeProblem) = Try(ReadStoreApps);
         // What can't be read now is not gone.
         var known = storeProblem is null ? storeApps : Found()?.StoreApps;
-        File.WriteAllText(FoundPath, JsonSerializer.Serialize(new(DateTimeOffset.UtcNow, updates, packages, problem, packagesProblem, known, storeProblem, OperatingSystem.IsWindows() ? ReadUsers(Found()?.Users ?? []) : null), AgentJson.Default.FoundOnWindows));
+        List<UserPrograms>? users = null;
+        if (OperatingSystem.IsWindows())
+        {
+            say?.Invoke("Asking which programs of the users who are signed in have an update.");
+            users = ReadUsers(Found()?.Users ?? []);
+            for (var i = 0; i < users.Count; i++)
+                if (users[i].IsSignedIn)
+                    users[i] = WithUpdates(users[i]);
+        }
+        File.WriteAllText(FoundPath, JsonSerializer.Serialize(new(DateTimeOffset.UtcNow, updates, packages, problem, packagesProblem, known, storeProblem, users), AgentJson.Default.FoundOnWindows));
     }
 
     private static FoundOnWindows? Found()
@@ -277,7 +389,7 @@ internal sealed partial class WindowsSoftware(Tool.Runner run, Action<string>? s
             {
                 using var list = Registry.Users.OpenSubKey($@"{sid}\SOFTWARE\{Uninstall}");
                 // Users write this themselves, so there is an end to how much of it is taken.
-                now.Add(new(sid, AccountOf(sid), [.. Programs(list).Take(500).Select(p => new UserProgram(Short(p.Key), Short(p.Name), Short(p.Version)))]));
+                now.Add(new(sid, AccountOf(sid), [.. Programs(list).Take(500).Select(p => new UserProgram(Short(p.Key), Short(p.Name), Short(p.Version)))], IsSignedIn: true));
             }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException or SecurityException)
             {
@@ -291,7 +403,7 @@ internal sealed partial class WindowsSoftware(Tool.Runner run, Action<string>? s
 
     /// <summary>Keeps what is known of who is signed out, as long as they have a profile on this machine.</summary>
     internal static List<UserPrograms> Merge(List<UserPrograms> now, List<UserPrograms> before, IReadOnlyCollection<string> profiles) =>
-        [.. now.Concat(before.Where(b => !now.Exists(n => n.Sid == b.Sid) && profiles.Contains(b.Sid))).OrderBy(u => u.Sid, StringComparer.Ordinal)];
+        [.. now.Concat(before.Where(b => !now.Exists(n => n.Sid == b.Sid) && profiles.Contains(b.Sid)).Select(b => b with { IsSignedIn = false })).OrderBy(u => u.Sid, StringComparer.Ordinal)];
 
     [SupportedOSPlatform("windows")]
     private static string AccountOf(string sid)
@@ -355,10 +467,10 @@ internal sealed partial class WindowsSoftware(Tool.Runner run, Action<string>? s
                    select new SoftwareItemReport(managed?.Id ?? p.Name, p.Name, SoftwareForm.Application) { Version = managed?.Version ?? p.Version, Available = managed?.Available, IsManaged = managed is not null },
                 .. from p in packages.SelectMany(p => p) where !known.Contains(p.Name) select new SoftwareItemReport(p.Id, p.Name, SoftwareForm.Application) { Version = p.Version, Available = p.Available, IsManaged = true },
                 // winget knows some of them too, and then it can change them.
-                .. from a in found?.StoreApps ?? [] where !packages.Contains(a.Name) select new SoftwareItemReport(a.Id, a.Name, SoftwareForm.StoreApp) { Version = a.Version },
+                .. from a in found?.StoreApps ?? [] where !packages.Contains(a.Name) select new SoftwareItemReport(a.Id, a.Name, SoftwareForm.StoreApp) { Version = a.Version, IsManaged = StoreId().IsMatch(a.Id) },
                 .. from u in found?.Updates ?? [] select new SoftwareItemReport(u.Id, u.Title, SoftwareForm.SystemUpdate) { Available = u.Kb, IsSecurity = u.Security, IsManaged = true },
                 // Last, because users decide what is in it, and Nexus only takes so many.
-                .. from u in found?.Users ?? [] from p in u.Programs select new SoftwareItemReport($"{u.Sid}|{p.Key}", p.Name, SoftwareForm.UserApplication) { Version = p.Version, User = u.Account },
+                .. from u in found?.Users ?? [] from p in u.Programs select new SoftwareItemReport(IdOf(u, p), p.Name, SoftwareForm.UserApplication) { Version = p.Version, Available = p.Available, IsManaged = u.IsSignedIn && p.Package is not null, User = u.Account },
             ],
         };
     }
@@ -366,7 +478,9 @@ internal sealed partial class WindowsSoftware(Tool.Runner run, Action<string>? s
     // The last look, which is from just before a preview. Asking again takes minutes.
     public List<PlannedChange> Plan(WorkOrder order) => Plan(order, Found() ?? throw new AgentException("Updates were not looked up yet."));
 
-    public string? LeftOut(WorkOrder order) => order is { Action: WorkAction.UpdateAll, SecurityOnly: false } && Found()?.PackagesProblem is { } problem ? $"Without programs from winget: {problem}" : null;
+    private static string IdOf(UserPrograms user, UserProgram program) => $"{user.Sid}|{program.Key}";
+
+    public string? LeftOut(WorkOrder order) => _newest.Count > 0 ? $"The Store has nothing newer: {string.Join(", ", _newest)}." : order is { Action: WorkAction.UpdateAll, SecurityOnly: false } && Found()?.PackagesProblem is { } problem ? $"Without programs from winget: {problem}" : null;
 
     internal List<PlannedChange> Plan(WorkOrder order, FoundOnWindows found)
     {
@@ -379,12 +493,30 @@ internal sealed partial class WindowsSoftware(Tool.Runner run, Action<string>? s
         return [.. (order.Action switch
         {
             WorkAction.UpdateAll => [.. found.Updates.Where(u => u.Security || !order.SecurityOnly).Select(Update), .. found.Packages.Where(p => p.Available is not null && !order.SecurityOnly).Select(p => To(p, p.Available))],
-            WorkAction.Update => order.Targets.Select(t => t.Form == SoftwareForm.SystemUpdate ? Update(found.Updates.Find(u => u.Id == t.Id) ?? throw new AgentException("Windows Update doesn't offer this any more."))
-                : Installed(t) is { Available: { } version } package ? To(package, version) : throw new AgentException($"There is no update for {t.Id}.")),
-            WorkAction.Remove => order.Targets.Select(t => t.Form == SoftwareForm.SystemUpdate ? throw new AgentException("Updates of Windows can't be removed from here.") : To(Installed(t), null)),
+            WorkAction.Update => order.Targets.Select(t => t.Form switch
+            {
+                SoftwareForm.SystemUpdate => Update(found.Updates.Find(u => u.Id == t.Id) ?? throw new AgentException("Windows Update doesn't offer this any more.")),
+                SoftwareForm.StoreApp => found.StoreApps?.Find(a => a.Id == t.Id) is { } app ? new(app.Id, app.Name, t.Form, app.Version, PlannedChange.NewestInStore) : throw new AgentException("An app from the Store is not installed any more."),
+                SoftwareForm.UserApplication => OfUser(t, found),
+                _ => Installed(t) is { Available: { } version } package ? To(package, version) : throw new AgentException($"There is no update for {t.Id}."),
+            }),
+            WorkAction.Remove => order.Targets.Select(t => t.Form != SoftwareForm.Application ? throw new AgentException("Only programs that are installed for everyone can be removed from here.") : To(Installed(t), null)),
             WorkAction.Install => order.Targets.Select(Look),
             _ => throw new AgentException("This agent doesn't know how to do that."),
         }).OrderBy(c => c.Id, StringComparer.Ordinal)];
+    }
+
+    private static (UserPrograms User, UserProgram Program)? Find(string id, FoundOnWindows? found) =>
+        (from u in found?.Users ?? [] from p in u.Programs where IdOf(u, p) == id select ((UserPrograms, UserProgram)?)(u, p)).FirstOrDefault();
+
+    private static PlannedChange OfUser(WorkTarget target, FoundOnWindows found)
+    {
+        if (Find(target.Id, found) is not var (user, program))
+            throw new AgentException("A program of a user is not installed any more.");
+        if (!user.IsSignedIn)
+            throw new AgentException($"{program.Name} can only be updated while {user.Account} is signed in.");
+        return program is { Package: not null, Available: { } version } ? new(target.Id, program.Name, target.Form, program.Version, version) { User = user.Account }
+            : throw new AgentException(user.Problem is { } problem ? $"{program.Name} can't be updated. {problem}" : $"There is no update for {program.Name}.");
     }
 
     private PlannedChange Look(WorkTarget target)
@@ -423,10 +555,22 @@ internal sealed partial class WindowsSoftware(Tool.Runner run, Action<string>? s
             var result = run(Winget ?? throw new AgentException("winget is not there."), [.. what, "--id", Checked(change.Id), "--exact", "--source", "winget", "--silent", "--accept-source-agreements", "--disable-interactivity"]);
             if (result.Code != 0)
             {
+                _failed.Add((change.Form, change.Id));
                 problems.Add($"{change.Name}: winget ended with 0x{result.Code:X8}.");
                 say?.Invoke(problems[^1]);
             }
         }
+        if (OperatingSystem.IsWindows())
+            foreach (var change in changes.Where(c => c.Form == SoftwareForm.UserApplication))
+                if (UpdateOfUser(change) is { } problem)
+                {
+                    _failed.Add((change.Form, change.Id));
+                    problems.Add($"{change.Name}: {problem}");
+                    say?.Invoke(problems[^1]);
+                }
+        // Last, because one of them can be winget itself.
+        if (changes.Where(c => c.Form == SoftwareForm.StoreApp).ToList() is { Count: > 0 } apps)
+            problems.AddRange(TakeStore(apps, UpdateStoreApps(apps)));
         if (changes.Where(c => c.Form == SoftwareForm.SystemUpdate).Select(c => c.Id).ToList() is { Count: > 0 } updates)
         {
             var answer = WindowsUpdates(updates);
@@ -434,16 +578,73 @@ internal sealed partial class WindowsSoftware(Tool.Runner run, Action<string>? s
             _installed.UnionWith(updates.Where(u => !changes.Exists(c => c.Id == u && answer.Failed.Exists(f => f.StartsWith(c.Name, StringComparison.Ordinal)))));
         }
         Refresh();
+        foreach (var change in changes.Where(c => _failed.Contains((c.Form, c.Id)) && c.To is not null && VersionOf(c) == c.To))
+            problems.Add($"Windows lists {change.Name} with version {change.To} all the same. Look whether it works.");
         return problems.Count == 0 ? null : string.Join(" ", problems);
     }
+
+    /// <returns>What went wrong.</returns>
+    [SupportedOSPlatform("windows")]
+    private string? UpdateOfUser(PlannedChange change)
+    {
+        if (Find(change.Id, Found()) is not ({ } user, { Package: { } package }))
+            return "it is not installed any more.";
+        say?.Invoke($"Updating {change.Name} for {user.Account}");
+        try
+        {
+            var result = UserSession.Run(user.Sid, UserScript, $$"""{"Id":"{{Checked(package)}}","Version":"{{CheckedVersion(change.To!)}}"}""", TimeSpan.FromMinutes(30), say);
+            return result.Code == 0 ? null : $"winget ended with 0x{result.Code:X8}. It may have been open, or busy updating itself.";
+        }
+        catch (AgentException e)
+        {
+            return e.Message;
+        }
+    }
+
+    private List<StoreOutcome> UpdateStoreApps(List<PlannedChange> apps)
+    {
+        var ids = apps.Select(a => StoreId().IsMatch(a.Id) ? $"\"{a.Id}\"" : throw new AgentException($"\"{a.Id}\" is not an app from the Store."));
+        say?.Invoke($"Asking the Store for {string.Join(", ", apps.Select(a => a.Name))}");
+        var result = PowerShell(StoreUpdateScript, new($$"""{"Update":[{{string.Join(",", ids)}}]}""", Error: say));
+        return result.Code == 0 && result.Output.IndexOf('{') is var start and >= 0 ? JsonSerializer.Deserialize(result.Output[start..], AgentJson.Default.StoreOutcomes)!.Apps
+            : [.. apps.Select(a => new StoreOutcome(a.Id, "Error", $"The Store could not be used: {result.Reason()}"))];
+    }
+
+    /// <returns>What went wrong.</returns>
+    internal List<string> TakeStore(List<PlannedChange> apps, List<StoreOutcome> outcomes)
+    {
+        List<string> problems = [];
+        foreach (var app in apps)
+        {
+            var outcome = outcomes.Find(o => o.Id == app.Id) ?? new(app.Id, "Error", "The Store didn't say what became of it.");
+            if (outcome.State == "Nothing")
+                _newest.Add(app.Name);
+            else if (outcome.State != "Completed")
+            {
+                _failed.Add((app.Form, app.Id));
+                problems.Add($"{app.Name}: {outcome.Problem?.Trim() ?? $"the Store says {outcome.State}."}");
+            }
+        }
+        return problems;
+    }
+
+    private static string? VersionOf(PlannedChange change) => Found() is not { } found ? null : change.Form switch
+    {
+        SoftwareForm.StoreApp => found.StoreApps?.Find(a => a.Id == change.Id)?.Version,
+        SoftwareForm.UserApplication => Find(change.Id, found)?.Program.Version,
+        _ => found.Packages.Find(p => p.Id == change.Id)?.Version,
+    };
+
+    public PlannedChange Outcome(PlannedChange change) => change.Form == SoftwareForm.StoreApp && VersionOf(change) is { } version ? change with { To = version } : change;
 
     public bool IsDone(PlannedChange change)
     {
         if (change.Form == SoftwareForm.SystemUpdate)
             return _installed.Contains(change.Id);
-        if (Found() is not { } found)
+        if (Found() is null || _failed.Contains((change.Form, change.Id)))
             return false;
-        return found.Packages.Find(p => p.Id == change.Id)?.Version == change.To;
+        // What the Store says counts. Nobody knew the version before.
+        return change.Form == SoftwareForm.StoreApp ? VersionOf(change) is not null : VersionOf(change) == change.To;
     }
 
     public bool RestartNeeded()
@@ -460,6 +661,10 @@ internal sealed partial class WindowsSoftware(Tool.Runner run, Action<string>? s
 
     private static string Checked(string id) => WingetId().IsMatch(id) ? id : throw new AgentException($"\"{id}\" is not an id of winget.");
     private static string CheckedVersion(string version) => WingetVersion().IsMatch(version) ? version : throw new AgentException($"\"{version}\" is not a version.");
+
+    /// <summary>The name of a package, and a hash of its publisher.</summary>
+    [GeneratedRegex(@"^[A-Za-z0-9.\-]{3,50}_[a-z0-9]{13}\z")]
+    private static partial Regex StoreId();
 
     /// <summary>People, of this machine, a domain or Entra. Not services.</summary>
     [GeneratedRegex(@"^S-1-(?:5-21|12-1)(?:-[0-9]+)+\z")]

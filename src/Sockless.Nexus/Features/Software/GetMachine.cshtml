@@ -30,7 +30,7 @@
                     <tbody>
                     @foreach (var (at2, item) in Model.Updates.Index())
                     {
-                        <tr><td><div class="check"><input type="checkbox" id="update-@at2" name="targets" value="@GetMachineModel.ValueOf(item)"><label for="update-@at2">@item.Name @if (item.IsSecurity) { <span class="badge warning">Security</span> }</label></div></td><td class="mono">@(item.Version ?? "–")</td><td class="mono">@item.Available</td></tr>
+                        <tr><td><div class="check"><input type="checkbox" id="update-@at2" name="targets" value="@GetMachineModel.ValueOf(item)" disabled="@(!item.IsManaged)"><label for="update-@at2">@item.Name @if (item.IsSecurity) { <span class="badge warning">Security</span> } @if (item.User is { } user) { <span class="secondary small">Only for @user@(item.IsManaged ? "" : ", while they are signed in")</span> }</label></div></td><td class="mono">@(item.Version ?? "–")</td><td class="mono">@item.Available</td></tr>
                     }
                     </tbody>
                 </table>
@@ -47,7 +47,7 @@
                 <button class="btn danger" type="submit" asp-page-handler="Restart" disabled="@(Model.NoRestart is not null)">Restart the machine…</button>
                 <button class="btn danger" type="submit" asp-page-handler="ShutDown" disabled="@(Model.NoRestart is not null)">Shut down the machine…</button>
             </div>
-            <p class="hint">Nothing happens right away. The next page shows what would change, and you confirm it there.</p>
+            <p class="hint">Nothing happens right away. The next page shows what would change, and you confirm it there.@(isWindows ? " All updates means those for everyone on the machine. Programs of one user and apps from the Microsoft Store are only updated when you choose them." : "")</p>
             @if (Model.NoRestart is not null) { <p class="callout">Nexus can't restart or shut down this machine, but it can install updates. @Model.NoRestart <a href="/protection">Show what is protected</a></p> }
         </form>
     }
@@ -55,7 +55,7 @@
     {
         <table>
             <thead><tr><th>Program</th><th>Now</th><th>Update</th></tr></thead>
-            <tbody>@foreach (var item in Model.Updates) { <tr><td>@item.Name @if (item.IsSecurity) { <span class="badge warning">Security</span> }</td><td class="mono">@(item.Version ?? "–")</td><td class="mono">@item.Available</td></tr> }</tbody>
+            <tbody>@foreach (var item in Model.Updates) { <tr><td>@item.Name @if (item.IsSecurity) { <span class="badge warning">Security</span> } @if (item.User is { } user) { <span class="secondary small">Only for @user</span> }</td><td class="mono">@(item.Version ?? "–")</td><td class="mono">@item.Available</td></tr> }</tbody>
         </table>
     }
 </section>
@@ -69,6 +69,7 @@
 }
 <section class="card">
     <div class="card-header"><h2>Installed</h2><span class="mono">@Model.Total</span></div>
+    @if (canChange && Model.StoreApps > 0) { <form method="post" asp-page-handler="UpdateStore"><button class="btn" type="submit">Update all @Model.StoreApps apps from the Microsoft Store…</button></form> }
     <form method="get" class="filters">
         <div class="field"><label for="q">Find</label><input id="q" name="q" type="search" value="@Model.Q" autocomplete="off" spellcheck="false" maxlength="100"></div>
         <button class="btn" type="submit">Find</button>
@@ -79,13 +80,14 @@
         @foreach (var item in Model.Installed)
         {
             <tr><td>@item.Name @if (item.Form == SoftwareForm.StoreApp) { <span class="badge">Store</span> } @if (item.User is { } user) { <div class="secondary small">Only for @user</div> }</td><td class="mono">@item.Version</td>
-            @if (canChange) { <td class="row-actions">@if (item.IsManaged) { <form method="post" asp-page-handler="Remove"><input type="hidden" name="targets" value="@GetMachineModel.ValueOf(item)"><button class="btn danger" type="submit" aria-label="Remove @item.Name">Remove…</button></form> }</td> }</tr>
+            @if (canChange) { <td class="row-actions">@if (item is { IsManaged: true, Form: SoftwareForm.StoreApp }) { <form method="post" asp-page-handler="Update"><input type="hidden" name="targets" value="@GetMachineModel.ValueOf(item)"><button class="btn" type="submit" aria-label="Update @item.Name">Update…</button></form> }
+                else if (item is { IsManaged: true, Form: SoftwareForm.Package or SoftwareForm.Application }) { <form method="post" asp-page-handler="Remove"><input type="hidden" name="targets" value="@GetMachineModel.ValueOf(item)"><button class="btn danger" type="submit" aria-label="Remove @item.Name">Remove…</button></form> }</td> }</tr>
         }
         @if (Model.Installed.Count == 0) { <tr><td colspan="3">Nothing found.</td></tr> }
         </tbody>
     </table>
     @if (Model.Found > Model.Installed.Count) { <p class="secondary">The first @Model.Installed.Count of @Model.Found. Search to see others.</p> }
-    @if (isWindows) { <p class="secondary">Nexus can only change programs that are installed for everyone and that winget knows. It doesn't know whether apps from the Microsoft Store, or programs of one user, have an update. The list of a user is from when they were last signed in.</p> }
+    @if (isWindows) { <p class="secondary">Nexus can change programs that winget knows. Those of one user it can only update, while that user is signed in, and their list is from when they last were. It can update apps from the Microsoft Store too, but the Store doesn't tell beforehand whether there is anything newer.</p> }
 </section>
 @if (Model.Jobs.Count > 0)
 {

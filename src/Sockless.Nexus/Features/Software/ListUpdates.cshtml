@@ -28,7 +28,7 @@
                     <td>
                         <div class="@(canChange ? "check" : "")">
                             @if (canChange) { <input type="checkbox" id="update-@at" name="Targets" value="@row.Value" checked="@(row.CanUpdate && (Model.Choose || Model.Targets.Contains(row.Value)))" disabled="@(!row.CanUpdate)"> }
-                            <label for="update-@at">@row.Name @if (row.IsSecurity) { <span class="badge warning">Security</span> }</label>
+                            <label for="update-@at">@row.Name @if (row.IsSecurity) { <span class="badge warning">Security</span> } @if (row.User is { } user) { <span class="secondary small">Only for @user</span> }</label>
                         </div>
                     </td>
                     <td><ul class="plain">@foreach (var place in row.Places) { <li><a href="/software/machines/@place.SourceId">@place.Machine</a> @if (canChange && place.Obstacle is not null) { <span class="secondary small">@place.Obstacle</span> }</li> }</ul></td>

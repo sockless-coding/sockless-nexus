@@ -699,10 +699,11 @@ Something installable is useful much earlier: the release workflow can be moved 
 - [ ] A trial on a throwaway Windows machine: installing updates, and winget as SYSTEM
 - [x] Apps from the Microsoft Store in the inventory, such as Minecraft
 - [x] Programs on Windows that one user installed for themselves, with the name of the account
-- [ ] A trial on a throwaway Windows machine with `dev/try-user-updates.ps1`: whether SYSTEM can update them through winget in the session of that user
-- [ ] Updating those with a preview, only if that trial works
-- [ ] A trial on a throwaway Windows machine with `dev/try-store-updates.ps1`: whether SYSTEM can update apps from the Store
-- [ ] Updating apps from the Store with a preview, only if that trial works
+- [x] A trial on a throwaway Windows machine with `dev/try-user-updates.ps1`: whether SYSTEM can update them through winget in the session of that user
+- [x] Updating those with a preview
+- [x] A trial on a throwaway Windows machine with `dev/try-store-updates.ps1`: whether SYSTEM can update apps from the Store
+- [x] Updating apps from the Store with a preview
+- [ ] A trial of both with the real agent on a throwaway Windows machine
 - [ ] Other systems: dnf, and what else turns out to be needed
 
 **Done when:** a Debian and a Windows machine install their security updates at night by a rule, and the list of vulnerabilities gets shorter by it.
@@ -718,8 +719,12 @@ Something installable is useful much earlier: the release workflow can be moved 
 - **Releases of systems** are only shown, never installed: that changes the package sources, asks questions and can remove packages. The next one is always one step further, and for an Ubuntu with long support only once Ubuntu itself offers it. The end of Debian is that of its long term support. Proxmox VE says that it is Debian, so it is known by its package `pve-manager`; its list comes from endoflife.date, because Proxmox publishes none for programs. Proxmox Backup Server was added in phase 29, in the same way. Nothing is shown for Mail Gateway.
 - **winget as SYSTEM** doesn't get the folders of the packages it needs from Windows, and ends with `0xC0000135` where nobody installed the runtime of Visual C++. The agent reads them from the manifest of winget and puts them on its path. When winget still fails, the updates of Windows go on without it, and the preview says so. A machine without winget, such as Server Core, only gets the updates of Windows, and that is no problem to report.
 - **Apps from the Microsoft Store** are read from Windows, for all users, without saying whose they are. The Store itself is never asked while collecting: looking for updates may already start them. So Nexus doesn't know which have an update, and says so. An app that winget knows too is listed as a program of winget.
-- **Updating apps from the Store** is not built. Windows has no supported way for it as SYSTEM, and others report that it hangs or fails silently. The Store doesn't tell the new version beforehand either, so the preview will say "newest in the Store", and the versions are read again afterwards. Never by a rule: the Store mostly updates its apps by itself.
-- **Programs of one user** are in the registry of that user, which Windows only has at hand while they are signed in. After that, the last list stays, as long as they have a profile on the machine. Operators and Admins see the account. Viewers can read the history, so these programs are never in it. Whether they have an update isn't known: winget as SYSTEM doesn't see them. Programs that a user installed from an MSI may be missing, because Windows can keep those elsewhere.
+- **Updating apps from the Store** works as SYSTEM, one app at a time, although Windows doesn't support it officially. In the trial one app was updated and nothing else changed. The Store doesn't tell the new version beforehand, so the preview says "newest in the Store", and the versions are read again afterwards. Asking the Store what has an update isn't used, because in the trial one app was updated meanwhile, and nobody knows whether that came from asking. Neither is the scan for managed machines, which updates more than what was chosen.
+- **Updating programs of one user** runs winget in the session of that user, started by SYSTEM, without a window and without the rights of an administrator. The script for it never changes, and the id and version come on its standard input. What comes back may be anything that this user wants, so the id, the version and the amount are checked. Where everything that a user starts has the rights of an administrator, nothing is started for them.
+- **Neither is part of "all updates"** or of a rule. Somebody has to choose them. A rule mostly runs when nobody is signed in, and the Store mostly updates its apps by itself.
+- **An installer can fail and still leave the new version in the list of Windows.** That happened in the trial, with the program open. So when winget or the Store reports a failure, it counts as not done, whatever the version says, and the result mentions both.
+- **The history and alerts** only say "a program of one user". The audit log, which is for Admins, names it.
+- **Programs of one user** are in the registry of that user, which Windows only has at hand while they are signed in. After that, the last list stays, as long as they have a profile on the machine. Operators and Admins see the account. Viewers can read the history, so these programs are never in it. winget as SYSTEM doesn't see them, so it is asked in their session. Programs that a user installed from an MSI may be missing, because Windows can keep those elsewhere.
 - **Several machines at once** is one `SoftwareJob` per machine with the same `BatchId`. Each machine makes and checks its own preview, as always. The confirmation counts for exactly the previews that were on the page, and is only possible when none is still to come. A machine that can't take part is left out with the reason, and doesn't stop the others.
 - **A host is not restarted together with what runs in it**, or it could cut off a guest in the middle of an update. Its updates go on without the restart.
 - **Rules:** an Admin confirms the rule, with the password unless it was entered shortly before, and again after every change to it. It starts once per window, by the clock of the machine. An update that would remove something is refused, and gives an alert.
@@ -1146,7 +1151,7 @@ This repository is public. Answers that describe a real installation, such as mo
 On 2027-01-01:
 
 - Programs that one user installed are listed with the name of the account.
-- For apps from the Microsoft Store, a preview may say "newest in the Store" instead of a version. They are listed first, and updating follows only if the trial shows that it works.
+- For apps from the Microsoft Store, a preview may say "newest in the Store" instead of a version. After a trial, they can be updated, like programs of one user. Neither happens by a rule.
 - Nexus shows updates that wait on devices without an agent, and doesn't install them. The end of support of Junos is entered by hand, not read from a web page.
 
 On 2026-12-31:
