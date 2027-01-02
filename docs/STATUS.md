@@ -93,6 +93,7 @@ Last updated: 2027-01-02. Read this first when picking the work up again, and up
 - Fixed in phase 15: a web app that a browser installed is no longer taken for the program with the same name, and gets no update. After release 2027.1.5, in the agent
 - Added to phase 32: which open apps are in the way of an update. After release 2027.1.5, in the agent
 - Added to phase 32: removing an app from the Store or a program for one user, after a preview. After release 2027.1.5. Agents need the release after that too
+- Fixed in phase 3: when pfSense refuses a script at once, for example because sudo is missing, Nexus always says why. Sometimes it gave an error without an explanation. After release 2027.1.5
 - Phase 13, except for the trial: the first release (2026.12.1), release workflow, backup and restore, README with setup per vendor, and a security review
 
 The security review looked at role checks, secrets, certificates and host keys, commands and scripts, what agents and devices send, uploads, CSV, logs, the containers and known problems in packages. It found one thing: on Windows, any local user could prepare the folder for the agent's credential and read it later. It is in Program Files now.
