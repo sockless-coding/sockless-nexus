@@ -1,0 +1,4 @@
+@* A link to have something explained. It only shows when there is a language model, and sends nothing by itself. *@
+@model (QuestionAbout About, string Id, string What)
+@inject LanguageModel Language
+@if (User.Can(Capabilities.AskModel) && await Language.IsOnAsync(Context.RequestAborted)) { <a class="small no-print" href="/ask?about=@Model.About&amp;id=@Uri.EscapeDataString(Model.Id)" aria-label="Explain this: @Model.What">Explain this</a> }

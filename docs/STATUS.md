@@ -85,6 +85,7 @@ Last updated: 2027-01-02. Read this first when picking the work up again, and up
 - Phase 30, the status report: what happened in a period and how it is now, to print or keep, also every week or month by itself with a message. After release 2027.1.3
 - Added to phase 30: a language model over the API of OpenAI, Anthropic or Ollama, which writes a summary on top of a report. It is optional, and is never made to load a model. After release 2027.1.3
 - Added to phase 30: reports on risks, the lab on paper and an incident, and the difference with the report before. After release 2027.1.3
+- Phase 31: Ask Nexus, with lookups that only read, and "Explain this" on problems, failed software jobs, advisories and changed configurations. After release 2027.1.3
 - Phase 13, except for the trial: the first release (2026.12.1), release workflow, backup and restore, README with setup per vendor, and a security review
 
 The security review looked at role checks, secrets, certificates and host keys, commands and scripts, what agents and devices send, uploads, CSV, logs, the containers and known problems in packages. It found one thing: on Windows, any local user could prepare the folder for the agent's credential and read it later. It is in Program Files now.
@@ -107,11 +108,13 @@ The security review looked at role checks, secrets, certificates and host keys, 
 14. Install Nexus on a phone, add a passkey there, and sign in with it. It needs HTTPS with a trusted certificate
 15. Compare the waiting updates of a real Proxmox VE, Proxmox Backup Server, UniFi and pfSense with what they show themselves, and enter when the support of the switches ends
 16. On the throwaway Windows machine of the trials, with the agent of 2027.1.3: update an app from the Store and a program of one user, closed and open, and watch that no window appears
-17. Phase 31, Ask Nexus, is proposed and starts with a trial
+17. Ask Nexus real questions about the real lab, and compare the answers with the pages below them
 
 ## Not proven yet
 
 - Nexus behind Sockless Gate, with TLS and a hostname of its own
+- The language model: tried over all three APIs of LLM Router with one model, and only about the made-up lab. Not with a real Ollama, a service on the internet, or a smaller model
+- On one Windows computer, the test `Software_that_should_answer_and_does_not_is_a_problem` fails, also on older commits: a closed port doesn't answer in time there. It passes in CI
 - Apart from reading a Juniper switch, the inventory of a QNAP NAS, a server over Redfish and a computer with Intel AMT, nothing was tried against a real device. "What each source gives" in the plan comes from documentation, and for UniFi from the published schema for Network 10.1.68
 - Proxmox: the collector has only seen the fake in `dev/Sockless.Nexus.Fakes`
 - Waiting updates from Proxmox VE, Proxmox Backup Server and UniFi: only read from the fakes. From pfSense: with files made for the test. Open: whether its dashboard leaves them as expected

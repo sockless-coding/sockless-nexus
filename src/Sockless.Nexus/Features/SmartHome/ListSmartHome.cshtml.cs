@@ -100,7 +100,7 @@ public sealed class ListSmartHomeModel(NexusDbContext db) : PageModel
 
         var kind = View == SmartHomeView.Devices && Kind.OrNull() is { } text ? Kinds.Read(text) : null;
         var within = Location is { } id ? Tree.Within(id) : null;
-        var found = listed.Where(d => kind is null || kind.Fits(d)).Where(d => within is null || (d.LocationId is { } at && within.Contains(at))).Where(d => Devices.DeviceSearch.Matches(d, Q))
+        var found = listed.Where(d => kind is null || kind.Fits(d)).Where(d => within is null || (d.LocationId is { } at && within.Contains(at))).Where(d => DeviceSearch.Matches(d, Q))
             .Select(d => RowOf(d, [.. records[d.Id]])).Where(r => Connection is null || r.Connection == Connection)
             .OrderBy(r => !r.NeedsAttention).ThenBy(r => Labels.SortKey(r.Device.Name), StringComparer.CurrentCulture).ToList();
         (Found, Rows) = (found.Count, [.. found.Take(Most)]);

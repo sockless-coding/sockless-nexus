@@ -13,8 +13,6 @@ namespace Sockless.Nexus.Features.Backups;
 [Authorize(Capabilities.ManageSources)]
 public sealed class ShowBackupModel(NexusDbContext db, ConfigBackupRunner backups, SecretVault vault, PasswordCheck passwords) : PageModel
 {
-    private const int MaxLines = 2000;
-
     [BindProperty(SupportsGet = true)] public Guid Id { get; set; }
     [BindProperty(SupportsGet = true)] public Guid Backup { get; set; }
     public Source Source { get; private set; } = null!;
@@ -50,27 +48,9 @@ public sealed class ShowBackupModel(NexusDbContext db, ConfigBackupRunner backup
 
     private async Task<bool> LoadAsync(CancellationToken ct)
     {
-        if (await db.ConfigBackups.AsNoTracking().FirstOrDefaultAsync(b => b.Id == Backup && b.SourceId == Id, ct) is not { } copy)
+        if (await ConfigDifference.ReadAsync(db, vault, Backup, ct) is not { } found || found.Source.Id != Id)
             return false;
-        (Copy, Source) = (copy, await db.Sources.AsNoTracking().SingleAsync(s => s.Id == Id, ct));
-        Before = await db.ConfigBackups.AsNoTracking().Where(b => b.SourceId == Id && b.TakenAt < copy.TakenAt).OrderByDescending(b => b.TakenAt).FirstOrDefaultAsync(ct);
-        if (Before is null)
-            return true;
-        var left = MaxLines;
-        foreach (var hunk in ConfigText.Hunks(Lines(Before), Lines(copy)))
-        {
-            if (left <= 0)
-            {
-                IsCut = true;
-                break;
-            }
-            IsCut = hunk.Lines.Count > left;
-            Hunks.Add(hunk with { Lines = [.. hunk.Lines.Take(left)] });
-            left -= hunk.Lines.Count;
-        }
-        Changes = await db.Changes.AsNoTracking().Where(c => c.SourceId == Id && c.StartedAt >= Before.CheckedAt && c.StartedAt <= copy.TakenAt && c.Outcome != ChangeOutcome.Failed).OrderBy(c => c.StartedAt).ToListAsync(ct);
+        (Source, Copy, Before, Hunks, IsCut, Changes) = found;
         return true;
-
-        List<ConfigLine> Lines(ConfigBackup backup) => ConfigText.Lines(backup.Format, vault.RevealFile(backup.Content));
     }
 }

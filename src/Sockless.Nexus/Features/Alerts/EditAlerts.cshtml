@@ -29,7 +29,7 @@ else
             @foreach (var alert in Model.Current)
             {
                 <tr>
-                    <td>@if (alert.Link(User) is { } link) { <a href="@link">@alert.Title</a> } else { @alert.Title }<div class="secondary">@alert.Message</div></td>
+                    <td>@if (alert.Link(User) is { } link) { <a href="@link">@alert.Title</a> } else { @alert.Title }<div class="secondary">@alert.Message</div><partial name="/Common/Layout/_Explain.cshtml" model="(QuestionAbout.Alert, alert.Id.ToString(), alert.Title)" /></td>
                     <td class="mono nowrap">@alert.FirstSeen.UtcDateTime.ToString("yyyy-MM-dd HH:mm")</td>
                     <td><span class="badge @(alert.AnnouncedAt is null ? "" : "success")">@(alert.AnnouncedAt is null ? "Not sent" : "Sent")</span></td>
                 </tr>

@@ -16,6 +16,7 @@ using Sockless.Nexus.Features.Agents;
 using Sockless.Nexus.Features.Alerts;
 using Sockless.Nexus.Features.Api;
 using Sockless.Nexus.Features.Auth;
+using Sockless.Nexus.Features.Ask;
 using Sockless.Nexus.Features.Reports;
 using Sockless.Nexus.Features.Software;
 using Sockless.Nexus.Features.Zigbee;
@@ -104,6 +105,7 @@ services.AddSingleton(NexusVersion.OfThisBuild);
 services.AddSingleton<LanguageModel>().AddHostedService(provider => provider.GetRequiredService<LanguageModel>());
 services.AddScoped<StatusReport>().AddScoped<RiskReport>().AddScoped<LabReport>().AddScoped<IncidentReport>();
 services.AddScoped<SummariseReport>();
+services.AddScoped<Lookups>().AddScoped<Subjects>().AddScoped<AnswerQuestion>();
 services.AddSingleton<MakeReports>().AddHostedService(provider => provider.GetRequiredService<MakeReports>());
 services.AddSingleton<WatchForProblems>().AddHostedService(provider => provider.GetRequiredService<WatchForProblems>());
 

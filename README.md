@@ -17,7 +17,7 @@ A self-hosted inventory of every device in a home lab: what it is, what it is co
 - **Backups of machines:** what Proxmox Backup Server and Veeam have, how recent it is, which jobs fail, and which virtual machines have no backup at all.
 - **History and alerts** by webhook or email, for example for a device that nobody knows.
 - **Reports:** what happened and what needs attention now, risks, your lab on paper, and what went on during an incident. To print or save as PDF, also on a schedule.
-- **A language model, if you have one:** it writes a summary on top of a report. Optional, and your own server will do.
+- **A language model, if you have one:** ask questions about your network in your own words, have a problem explained, and get a summary on top of a report. Optional, and your own server will do.
 - **Roles and audit log:** Viewer, Operator and Admin, and a record of every change.
 
 What you enter yourself is never overwritten, and a device never disappears because a source was unreachable.
@@ -344,11 +344,19 @@ Status and risks also say what became more or less since the last one. Reports a
 
 ### With a language model
 
-Optional. An Admin sets one up under **Language model**: a server with the API of OpenAI, Anthropic or Ollama. LLM Router, llama.cpp, vLLM and LM Studio speak that of OpenAI. It then writes a summary on top of a report when you ask.
+Optional. An Admin sets one up under **Language model**: a server with the API of OpenAI, Anthropic or Ollama. LLM Router, llama.cpp, vLLM and LM Studio speak that of OpenAI. Then, for Operators and Admins:
+
+- **Ask Nexus** answers questions such as "What stops when I turn off this switch, and when were its machines last backed up?". It looks the answer up in what Nexus knows, and shows which pages it came from. Only you can see what you asked.
+- **Explain this** tells what a problem, a failed change of software, an advisory or a changed configuration means, and what to check first.
+- **Write a summary** puts a few lines on top of a report.
+
+Good to know:
 
 - **Nothing depends on it.** When the server is off or the model isn't loaded, its buttons say so and the rest works as always. Nexus never makes LLM Router or Ollama load a model. For a server that doesn't say what is loaded, such as a service on the internet, allow asking it anyway.
-- **It gets names, addresses and problems of your devices**, never passwords or configurations. Turn off the logging of whole requests on the server, and give Nexus a key of its own.
-- It can be wrong. Figures, tables and lists always come from Nexus.
+- **It can't change anything.** It can only look things up, and only what you may see yourself.
+- **It gets names, addresses and problems of your devices**, never passwords. An Admin can have a changed configuration explained. Then it gets the changed lines, with what looks like a secret hidden. Nexus can't know every secret, so read them first. Turn off the logging of whole requests on the server, and give Nexus a key of its own.
+- **It can be wrong.** Figures, tables and lists in reports always come from Nexus. For an answer that matters, open the pages below it.
+- A small model chooses the wrong things to look up. One of some 35B answered all 20 questions of our trial correctly.
 - Ollama cuts off long texts when its context is small. Give it at least 16,000 tokens (`OLLAMA_CONTEXT_LENGTH=16384`).
 
 ## On your phone

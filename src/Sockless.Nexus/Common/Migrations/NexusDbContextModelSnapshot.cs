@@ -19,7 +19,7 @@ partial class NexusDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20270102090619_ReportKinds";
+    public override string LastMigrationId => "20270102091732_Questions";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -1466,6 +1466,51 @@ partial class NexusDbContextModelSnapshot : ModelSnapshot
                 b.ToTable("Protections");
             });
 
+        modelBuilder.Entity("Sockless.Nexus.Domain.Question", b =>
+            {
+                b.Property<Guid>("Id")
+                    .HasColumnType("uuid");
+
+                b.Property<string>("About")
+                    .IsRequired()
+                    .HasColumnType("text");
+
+                b.Property<string>("AboutId")
+                    .HasColumnType("text");
+
+                b.Property<string>("Answer")
+                    .HasColumnType("text");
+
+                b.Property<DateTimeOffset>("AskedAt")
+                    .HasColumnType("timestamp with time zone");
+
+                b.Property<string>("By")
+                    .HasColumnType("text");
+
+                b.Property<DateTimeOffset?>("EndedAt")
+                    .HasColumnType("timestamp with time zone");
+
+                b.Property<string>("Problem")
+                    .HasColumnType("text");
+
+                b.Property<string>("Steps")
+                    .IsRequired()
+                    .HasColumnType("jsonb");
+
+                b.Property<string>("Text")
+                    .IsRequired()
+                    .HasColumnType("text");
+
+                b.Property<Guid>("UserId")
+                    .HasColumnType("uuid");
+
+                b.HasKey("Id");
+
+                b.HasIndex("UserId", "AskedAt");
+
+                b.ToTable("Questions");
+            });
+
         modelBuilder.Entity("Sockless.Nexus.Domain.Rack", b =>
             {
                 b.Property<Guid>("Id")
@@ -2430,6 +2475,15 @@ partial class NexusDbContextModelSnapshot : ModelSnapshot
                     .WithMany()
                     .HasForeignKey("InterfaceId")
                     .OnDelete(DeleteBehavior.Cascade);
+            });
+
+        modelBuilder.Entity("Sockless.Nexus.Domain.Question", b =>
+            {
+                b.HasOne("Sockless.Nexus.Domain.NexusUser", null)
+                    .WithMany()
+                    .HasForeignKey("UserId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
             });
 
         modelBuilder.Entity("Sockless.Nexus.Domain.Rack", b =>

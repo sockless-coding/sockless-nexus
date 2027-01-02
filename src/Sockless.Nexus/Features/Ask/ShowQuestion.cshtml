@@ -1,0 +1,34 @@
+@page "/ask/{id:guid}"
+@model ShowQuestionModel
+@using Sockless.Nexus.Features.Ask
+@{ var question = Model.Question; ViewData["Title"] = "Answer"; ViewData["Section"] = "Ask Nexus"; }
+<p class="breadcrumbs"><a href="/ask">Ask Nexus</a> / Answer</p>
+<div class="page-header"><div><h1 class="lines">@question.Text</h1><p>Asked at @Labels.Time(question.AskedAt) UTC</p></div><div class="actions"><a class="btn" href="/ask"><svg class="icon" aria-hidden="true"><use href="/icons.svg#chat-bubble-left-right"/></svg>Ask something else</a></div></div>
+<div id="answer" class="form">
+@if (Model.IsBusy)
+{
+    <p class="callout" role="status" data-live hx-get="/ask/@question.Id" hx-trigger="every 2s" hx-target="#answer" hx-select="#answer" hx-swap="outerHTML" hx-push-url="false" hx-sync="closest .shell:drop">@(question.Steps.Count == 0 ? "The language model is thinking." : "The language model looks things up.") That can take a few minutes, and you can leave this page.</p>
+}
+else if (question.Answer is { } answer)
+{
+    <section class="card">
+        <p class="lines">@answer</p>
+        <p class="secondary small">Written by the language model @question.By at @Labels.Time(question.EndedAt!.Value). It can be wrong, so check what matters on the pages below.</p>
+    </section>
+}
+else { <p class="callout warning" role="status">There is no answer. @(question.Problem ?? "Nexus was restarted in the meantime. Ask again.")</p> }
+@if (question.Steps.Count > 0)
+{
+    <section class="card">
+        <h2>What Nexus looked up for it</h2>
+        <ul class="notes">
+        @foreach (var step in question.Steps)
+        {
+            <li>@step.Words@if (step.Links.Count > 0) { <text>: </text> for (var i = 0; i < step.Links.Count; i++) { if (i > 0) { <text>, </text> } <a href="@step.Links[i].Url">@step.Links[i].Title</a> } }</li>
+        }
+        </ul>
+    </section>
+}
+else if (question.Answer is not null && question.About == QuestionAbout.Nothing) { <p class="callout warning">The model looked nothing up, so this doesn't come from what Nexus knows.</p> }
+</div>
+@if (!Model.IsBusy) { <div class="actions no-print"><partial name="/Common/Layout/_Delete.cshtml" model='"this question"' /></div> }

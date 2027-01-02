@@ -34,6 +34,7 @@
         <p class="callout" role="status">@job.Message</p>
         break;
 }
+@if (job.State is JobState.Failed or JobState.Partial or JobState.Unknown) { <div class="actions"><partial name="/Common/Layout/_Explain.cshtml" model="(QuestionAbout.Job, job.Id.ToString(), job.Summary)" /></div> }
 @if (isPreview && job.Message is not null) { <p class="callout warning">@job.Message</p> }
 @if (Model.Lines.Count > 0)
 {
