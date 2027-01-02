@@ -17,6 +17,19 @@ public sealed class Report
     /// <summary>Until when it is worth trying to send a message about it. Null when nobody has to hear of it, or has.</summary>
     public DateTimeOffset? SendUntil { get; set; }
 
+    /// <summary>What a language model made of it. Never a source of figures, and the report is complete without.</summary>
+    public string? Summary { get; set; }
+
+    /// <summary>The name of the model that wrote it.</summary>
+    public string? SummaryBy { get; set; }
+    public DateTimeOffset? SummaryAt { get; set; }
+
+    /// <summary>Since when one is being written. Null when none is.</summary>
+    public DateTimeOffset? SummaryAskedAt { get; set; }
+
+    /// <summary>Why the last try gave none.</summary>
+    public string? SummaryProblem { get; set; }
+
     public string Title => $"Status from {Day(From)} to {Day(To.AddTicks(-1))}";
     private static string Day(DateTimeOffset at) => at.UtcDateTime.ToString("yyyy-MM-dd");
 }
@@ -51,6 +64,9 @@ public sealed class ReportSchedule
     /// <summary>Tell the receivers of alerts about it.</summary>
     public bool Send { get; set; }
 
+    /// <summary>Ask the language model for a summary, when it can be asked at that moment.</summary>
+    public bool Summarise { get; set; }
+
     /// <summary>Where people open Nexus, for the link in the message. Nexus can't know it by itself.</summary>
     public string Address { get; set; } = "";
 
@@ -82,5 +98,5 @@ public sealed class ReportSchedule
         return (Cadence == ReportCadence.Monthly ? to.AddMonths(-1) : to.AddDays(-7), to);
     }
 
-    public object Snapshot() => new { Cadence = Cadence.ToString(), At = At.ToString("HH:mm"), Send, Address };
+    public object Snapshot() => new { Cadence = Cadence.ToString(), At = At.ToString("HH:mm"), Send, Summarise, Address };
 }

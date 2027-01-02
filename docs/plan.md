@@ -221,8 +221,8 @@ dev/                     run script, fake vendor APIs, sample data
 | Choose what can be switched, and switch what something depends on | no | no | yes |
 | Shut down and wake devices | no | no | yes |
 | Turn changes on for a source, edit protected paths | no | no | yes |
-| Make and read reports | no | yes | yes |
-| Schedule and delete reports | no | no | yes |
+| Make and read reports, ask the language model | no | yes | yes |
+| Schedule and delete reports, set up the language model | no | no | yes |
 | Users, settings, alerts, audit log | no | no | yes |
 
 Exceptions to sign-in: the sign-in pages, with a passkey too, first setup (with a one-time code), static files and what a browser needs to install Nexus as an app, `/health`, the agent endpoints, which check the agent's own credential, and `/api/v1`, which checks the read-only token of a program.
@@ -1106,7 +1106,7 @@ Notes:
 
 ### Phase 30: Reports, with a language model as an option
 
-**Status: the status report is built.** The connection to a model and the other reports are not. Its questions were [answered](#answered) on 2027-01-02.
+**Status: the status report and the connection to a model are built.** The other reports are not. Its questions were [answered](#answered) on 2027-01-02.
 
 Nexus puts together what it already knows into a report to read, print or send. **Nexus makes every figure, table and list itself.** A language model may add a summary at the top, and nothing else. The report is complete without one.
 
@@ -1119,12 +1119,12 @@ First the reports, which need no model:
 
 Then the connection to a model:
 
-- [ ] Settings for an Admin: kind of API (OpenAI, Anthropic or Ollama), address, API key and model. Off by default, with a button to test it
-- [ ] HTTP as an option that an Admin turns on for that server, with a warning. HTTPS otherwise
-- [ ] Whether the model can be used now, shown where it is needed
-- [ ] A summary at the top of a report: what stands out, and what to do first. Marked as written by a model, with its name and the time
-- [ ] A button to add the summary later, or to write it again
-- [ ] A fake model server in `dev/` for all three APIs, which can also be slow, have nothing loaded, and answer with nonsense
+- [x] Settings for an Admin: kind of API (OpenAI, Anthropic or Ollama), address, API key and model. Off by default, with a button to test it
+- [x] HTTP as an option that an Admin turns on for that server, with a warning. HTTPS otherwise
+- [x] Whether the model can be used now, shown where it is needed
+- [x] A summary at the top of a report: what stands out, and what to do first. Marked as written by a model, with its name and the time
+- [x] A button to add the summary later, or to write it again
+- [x] A fake model server in `dev/` for all three APIs, which can also be slow, have nothing loaded, and answer with nonsense
 
 Then more reports, each on its own:
 
@@ -1156,6 +1156,15 @@ Notes on the status report:
 - The schedule makes one every Monday or on the first of the month. When Nexus was off at that time, it makes only the last one that was due, afterwards.
 - The message only has numbers and a link. It goes where the alerts go, and is tried again for a day.
 - Only Admins delete reports. Nothing deletes them by itself.
+
+Notes on the connection:
+
+- The client speaks the three APIs itself, over the same pinned HTTPS as the sources. Field names come from the documentation of Anthropic and Ollama, and were tried on LLM Router over all three.
+- What the model is asked happens in the background, one thing at a time. After 15 minutes, or a restart, it counts as not coming any more.
+- A report on schedule doesn't wait for its summary, and the message about it never has the summary in it.
+- A server that says that a model isn't loaded is never asked, also when an Admin allowed asking one that doesn't say it.
+- Tried on a report about the made-up lab with a model of some 35B: everything it said was in the report. It took 12 seconds.
+- **Ollama cuts off a long text without saying so** when its context is small. The README says to give it 16,000 tokens.
 
 ### Phase 31: Ask Nexus
 

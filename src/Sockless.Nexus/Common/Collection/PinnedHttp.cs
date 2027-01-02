@@ -18,7 +18,7 @@ public sealed class PinnedHttp : IDisposable
     private readonly string? _pin;
 
     /// <param name="digest">For a device that asks for a digest of the password. It is never sent in another way.</param>
-    public PinnedHttp(string address, string? pin, NetworkCredential? digest = null)
+    public PinnedHttp(string address, string? pin, NetworkCredential? digest = null, TimeSpan? timeout = null)
     {
         _pin = pin;
         var handler = new SocketsHttpHandler
@@ -38,7 +38,7 @@ public sealed class PinnedHttp : IDisposable
         };
         if (digest is not null)
             handler.Credentials = new CredentialCache { { new Uri(address), "Digest", digest } };
-        _client = new(handler) { BaseAddress = new(address), Timeout = TimeSpan.FromSeconds(30), MaxResponseContentBufferSize = 32 * 1024 * 1024 };
+        _client = new(handler) { BaseAddress = new(address), Timeout = timeout ?? TimeSpan.FromSeconds(30), MaxResponseContentBufferSize = 32 * 1024 * 1024 };
     }
 
     /// <summary>With TryAddWithoutValidation, because some devices use forms that .NET doesn't accept.</summary>

@@ -69,6 +69,10 @@ public static class Lab
         await veeam.StartAsync(19419);
         Console.WriteLine($"Veeam        {veeam.Address}   user {FakeVeeam.User}, password {FakeVeeam.Password}");
 
+        var model = new FakeModel { Takes = TimeSpan.FromSeconds(4) };
+        await model.StartAsync(18447);
+        Console.WriteLine($"Model        {model.Address}   model {FakeModel.Name}, key {FakeModel.Key}");
+
         await Task.Delay(Timeout.Infinite);
     }
 }

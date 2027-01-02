@@ -71,6 +71,10 @@
             {
                 <a href="/alerts" aria-current="@Current("Alerts")"><svg class="icon" aria-hidden="true"><use href="/icons.svg#bell"/></svg>Alerts</a>
             }
+            @if (User.Can(Capabilities.ManageModel))
+            {
+                <a href="/language-model" aria-current="@Current("Language model")"><svg class="icon" aria-hidden="true"><use href="/icons.svg#sparkles"/></svg>Language model</a>
+            }
             @if (User.Can(Capabilities.ReadAudit))
             {
                 <a href="/audit" aria-current="@Current("Audit log")"><svg class="icon" aria-hidden="true"><use href="/icons.svg#clipboard-document-list"/></svg>Audit log</a>

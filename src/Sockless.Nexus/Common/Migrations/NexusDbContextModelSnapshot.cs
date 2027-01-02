@@ -19,7 +19,7 @@ partial class NexusDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20270102083359_Reports";
+    public override string LastMigrationId => "20270102085714_LanguageModels";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -1249,6 +1249,38 @@ partial class NexusDbContextModelSnapshot : ModelSnapshot
                 b.ToTable("MapRooms");
             });
 
+        modelBuilder.Entity("Sockless.Nexus.Domain.ModelServer", b =>
+            {
+                b.Property<int>("Id")
+                    .HasColumnType("integer");
+
+                b.Property<string>("Address")
+                    .IsRequired()
+                    .HasColumnType("text");
+
+                b.Property<string>("Api")
+                    .IsRequired()
+                    .HasColumnType("text");
+
+                b.Property<bool>("AskWhenUnknown")
+                    .HasColumnType("boolean");
+
+                b.Property<string>("Model")
+                    .IsRequired()
+                    .HasColumnType("text");
+
+                b.Property<string>("Pin")
+                    .HasColumnType("text");
+
+                b.Property<string>("ProtectedKey")
+                    .IsRequired()
+                    .HasColumnType("text");
+
+                b.HasKey("Id");
+
+                b.ToTable("ModelServers");
+            });
+
         modelBuilder.Entity("Sockless.Nexus.Domain.Network", b =>
             {
                 b.Property<Guid>("Id")
@@ -1548,6 +1580,21 @@ partial class NexusDbContextModelSnapshot : ModelSnapshot
                 b.Property<DateTimeOffset?>("SendUntil")
                     .HasColumnType("timestamp with time zone");
 
+                b.Property<string>("Summary")
+                    .HasColumnType("text");
+
+                b.Property<DateTimeOffset?>("SummaryAskedAt")
+                    .HasColumnType("timestamp with time zone");
+
+                b.Property<DateTimeOffset?>("SummaryAt")
+                    .HasColumnType("timestamp with time zone");
+
+                b.Property<string>("SummaryBy")
+                    .HasColumnType("text");
+
+                b.Property<string>("SummaryProblem")
+                    .HasColumnType("text");
+
                 b.Property<DateTimeOffset>("To")
                     .HasColumnType("timestamp with time zone");
 
@@ -1578,6 +1625,9 @@ partial class NexusDbContextModelSnapshot : ModelSnapshot
                     .HasColumnType("timestamp with time zone");
 
                 b.Property<bool>("Send")
+                    .HasColumnType("boolean");
+
+                b.Property<bool>("Summarise")
                     .HasColumnType("boolean");
 
                 b.HasKey("Id");
