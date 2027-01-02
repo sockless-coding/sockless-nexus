@@ -86,6 +86,7 @@ Last updated: 2027-01-02. Read this first when picking the work up again, and up
 - Added to phase 30: a language model over the API of OpenAI, Anthropic or Ollama, which writes a summary on top of a report. It is optional, and is never made to load a model. After release 2027.1.3
 - Added to phase 30: reports on risks, the lab on paper and an incident, and the difference with the report before. After release 2027.1.3
 - Phase 31: Ask Nexus, with lookups that only read, and "Explain this" on problems, failed software jobs, advisories and changed configurations. After release 2027.1.3
+- Release 2027.1.4, with reports, a language model for summaries and explanations, and Ask Nexus
 - Phase 13, except for the trial: the first release (2026.12.1), release workflow, backup and restore, README with setup per vendor, and a security review
 
 The security review looked at role checks, secrets, certificates and host keys, commands and scripts, what agents and devices send, uploads, CSV, logs, the containers and known problems in packages. It found one thing: on Windows, any local user could prepare the folder for the agent's credential and read it later. It is in Program Files now.
@@ -94,8 +95,8 @@ The security review looked at role checks, secrets, certificates and host keys, 
 
 1. The trial against the real lab, by its owner: read only at first. Started, with a Juniper switch
 2. OPNsense, and the template for Nexus in Port. Later perhaps the port forwards of pfSense under Exposures
-3. Update Gate (2027.1.1), Port (2027.1.0) and Nexus (2027.1.3) where they run, and add Gate and Port as sources. That also tries Exposures and the scans of container images for the first time
-4. Watch one older agent, from 2026.12.4 on, update itself to 2027.1.3
+3. Update Gate (2027.1.1), Port (2027.1.0) and Nexus (2027.1.4) where they run, and add Gate and Port as sources. That also tries Exposures and the scans of container images for the first time
+4. Watch one older agent, from 2026.12.4 on, update itself to 2027.1.4
 5. Software on a throwaway Windows machine, before allowing changes on a real one. Then a Debian VM with a snapshot
 6. Look at the health of a real NAS, and compare the words it uses for RAID groups and volumes with those that Nexus knows
 7. Add Home Assistant as a source, a test instance first, and merge it with its virtual machine
@@ -107,7 +108,7 @@ The security review looked at role checks, secrets, certificates and host keys, 
 13. Add the smart meter as a source, and compare its phases with what the meter itself shows
 14. Install Nexus on a phone, add a passkey there, and sign in with it. It needs HTTPS with a trusted certificate
 15. Compare the waiting updates of a real Proxmox VE, Proxmox Backup Server, UniFi and pfSense with what they show themselves, and enter when the support of the switches ends
-16. On the throwaway Windows machine of the trials, with the agent of 2027.1.3: update an app from the Store and a program of one user, closed and open, and watch that no window appears
+16. On the throwaway Windows machine of the trials, with the agent of 2027.1.3 or later: update an app from the Store and a program of one user, closed and open, and watch that no window appears
 17. Ask Nexus real questions about the real lab, and compare the answers with the pages below them
 
 ## Not proven yet
