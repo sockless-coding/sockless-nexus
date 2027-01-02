@@ -91,6 +91,7 @@ Last updated: 2027-01-02. Read this first when picking the work up again, and up
 - Phase 32, reading only: what keeps apps on Windows from being updated, such as a program installed twice or missing Gaming Services, with what to try. After release 2027.1.4. Agents need the release after that too
 - Release 2027.1.5, with Troubleshooting on Windows and the choice of a language model
 - Fixed in phase 15: a web app that a browser installed is no longer taken for the program with the same name, and gets no update. After release 2027.1.5, in the agent
+- Added to phase 32: which open apps are in the way of an update. After release 2027.1.5, in the agent
 - Phase 13, except for the trial: the first release (2026.12.1), release workflow, backup and restore, README with setup per vendor, and a security review
 
 The security review looked at role checks, secrets, certificates and host keys, commands and scripts, what agents and devices send, uploads, CSV, logs, the containers and known problems in packages. It found one thing: on Windows, any local user could prepare the folder for the agent's credential and read it later. It is in Program Files now.

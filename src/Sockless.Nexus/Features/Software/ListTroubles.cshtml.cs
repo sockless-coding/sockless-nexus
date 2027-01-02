@@ -75,9 +75,15 @@ public sealed class ListTroublesModel(NexusDbContext db, SoftwareChanger changer
         TroubleKind.OtherCopy => new($"Another copy is in the way of {t.Subject}", "Windows refused to install or update it, because a copy from elsewhere is installed already, for this user or for another one.",
             ["Look which copies there are, also for other users of this machine.", "Remove the copy that should not stay, signed in as the user who has it, and save its data first.", "Try the update again."], t.Subject),
         TroubleKind.Broken => new($"{t.Subject} is damaged", "Windows says that something is wrong with this app, and it may not start or update.", [AsUser, Repair, "When that doesn't help, save its data, remove it, and install it again from the Store."], t.Subject),
-        TroubleKind.Failed => new($"{t.Subject} could not be installed or updated", "Windows wrote this down in the last 14 days. It may have worked since then.", t.Code switch
+        TroubleKind.Failed => new($"{t.Subject} could not be installed or updated", $"{(IsShared(t.Subject) ? "This is no app, but a part of Windows that apps share. An app that needs a newer one can't be updated until this works. " : "")}Windows wrote this down in the last 14 days. It may have worked since then.", t.Code switch
         {
-            "0x80073D02" => ["Something still used it. Close the app, also next to the clock, and sign out other users who have it open.", "Then look for updates in the Store again. When it keeps failing, restart the machine and do that before starting the app."],
+            "0x80073D02" => 
+            [
+                "Save your work and close the apps that are named above, also next to the clock. Sign out other users who have them open.",
+                "Look for updates in the Store before opening any of them again, also not the Xbox app.",
+                "Some run all the time. Gaming Services stop when an administrator runs this in PowerShell: Stop-Service GamingServices, GamingServicesNet. They start again with the machine.",
+                "When it keeps failing, restart the machine, and do this before starting anything else.",
+            ],
             "0x80070070" => ["The drive is full. Make room first.", "Then look for updates in the Store again."],
             "0x80073CFB" or "0x80073CF3" => ["It conflicts with a copy or a part that is installed already. Look whether another user of this machine has another version, and let them update it first.", "Update everything in the Store, because apps share parts.", AsUser, Repair],
             _ => [AsUser, "Look for updates in the Store, on the page with the downloads or library.", Repair, "Run wsreset.exe as that user. It empties the cache of the Store and deletes no apps.", "When nothing helps, save its data, remove it, and install it again from the Store."],
@@ -99,6 +105,8 @@ public sealed class ListTroublesModel(NexusDbContext db, SoftwareChanger changer
         TroubleKind.DiskFull => new("The drive of Windows is almost full", "An update needs room for the old and the new version at the same time.", ["Make room, with Settings > System > Storage for a start."]),
         _ => new(t.Subject, "", []),
     };
+
+    private static bool IsShared(string package) => ((string[])["Microsoft.VCLibs.", "Microsoft.UI.Xaml.", "Microsoft.WindowsAppRuntime.", "Microsoft.NET."]).Any(p => package.StartsWith(p, StringComparison.OrdinalIgnoreCase));
 
     private static string[] Allow(string policy, string folder) =>
     [

@@ -19,7 +19,8 @@ internal sealed record BrokenApp(string Id, string Status);
 /// <param name="Event">Which event of Windows said so.</param>
 /// <param name="Package">Its full name, or only the name.</param>
 /// <param name="Code">An HRESULT. Null for a conflict between two copies.</param>
-internal sealed record FailedApp(int Event, string Package, int? Code, DateTimeOffset At);
+/// <param name="InUseBy">The full names of the apps that have to be closed first.</param>
+internal sealed record FailedApp(int Event, string Package, int? Code, DateTimeOffset At, List<string>? InUseBy = null);
 
 /// <summary>
 /// Why apps on Windows may not be updated. It only reads what Windows already knows: the state of its packages, its log of installations,
@@ -55,7 +56,10 @@ internal static partial class WindowsTroubles
                 $facts.Failures = @($events | ForEach-Object {
                     $isFailure = $_.Id -eq 404
                     $code = if ($isFailure) { [BitConverter]::ToInt32([BitConverter]::GetBytes([long]$_.Properties[2].Value), 0) } else { $null }
-                    [pscustomobject]@{ Event = $_.Id; Package = "$($_.Properties[[int]$isFailure].Value)"; Code = $code; At = $_.TimeCreated.ToUniversalTime().ToString('o') }
+                    $package = "$($_.Properties[[int]$isFailure].Value)"
+                    # The text is in the language of the machine, but the names in it are not.
+                    $users = @(if ($code -eq 0x80073D02) { [regex]::Matches("$($_.Properties[0].Value)", '[A-Za-z0-9.\-]+_[0-9.]+_[a-z0-9]+_[A-Za-z0-9.\-~]*_[a-z0-9]{13}') | ForEach-Object { $_.Value } | Where-Object { $_ -ne $package } | Select-Object -Unique })
+                    [pscustomobject]@{ Event = $_.Id; Package = $package; Code = $code; InUseBy = $users; At = $_.TimeCreated.ToUniversalTime().ToString('o') }
                 })
             }
         }
@@ -75,8 +79,8 @@ internal static partial class WindowsTroubles
 
     private const string Store = "Microsoft.WindowsStore_8wekyb3d8bbwe", GamingServices = "Microsoft.GamingServices_8wekyb3d8bbwe";
 
-    /// <summary>The launcher of Minecraft, Minecraft for Windows, and the Xbox app.</summary>
-    private static readonly string[] _games = ["Microsoft.4297127D64EC6_8wekyb3d8bbwe", "Microsoft.MinecraftUWP_8wekyb3d8bbwe", "Microsoft.GamingApp_8wekyb3d8bbwe"];
+    /// <summary>The launcher of Minecraft, Minecraft for Windows and its preview, and the Xbox app.</summary>
+    private static readonly string[] _games = ["Microsoft.4297127D64EC6_8wekyb3d8bbwe", "Microsoft.MinecraftUWP_8wekyb3d8bbwe", "Microsoft.MinecraftWindowsBeta_8wekyb3d8bbwe", "Microsoft.GamingApp_8wekyb3d8bbwe"];
 
     /// <summary>A newer version was there already, so nothing is wrong.</summary>
     private const int NewerThere = unchecked((int)0x80073D06);
@@ -87,15 +91,16 @@ internal static partial class WindowsTroubles
     /// <param name="account">The name of who has a SID.</param>
     public static List<SoftwareTrouble> Find(TroubleFacts facts, IEnumerable<(string Name, string Version)> programs, List<StoreApp> apps, List<UserPrograms> users, Func<string, string> account)
     {
-        var names = apps.ToDictionary(a => a.Id, a => a.Name);
+        // Windows doesn't always write a name with the same capitals.
+        var names = apps.DistinctBy(a => a.Id, StringComparer.OrdinalIgnoreCase).ToDictionary(a => a.Id, a => a.Name, StringComparer.OrdinalIgnoreCase);
         string NameOf(string id) => names.GetValueOrDefault(id) ?? id.Split('_')[0];
-        var owners = facts.Apps.GroupBy(a => a.Id).ToDictionary(g => g.Key, g => g.SelectMany(a => a.Users).Where(IsPerson).ToHashSet());
+        var owners = facts.Apps.GroupBy(a => a.Id, StringComparer.OrdinalIgnoreCase).ToDictionary(g => g.Key, g => g.SelectMany(a => a.Users).Where(IsPerson).ToHashSet(), StringComparer.OrdinalIgnoreCase);
         List<SoftwareTrouble> found = [.. Twice([.. programs], apps, users, owners).Distinct().Take(MaxOfKind)];
 
         found.AddRange(facts.Broken.Distinct().Take(MaxOfKind).Select(b => new SoftwareTrouble(TroubleKind.Broken, NameOf(b.Id)) { Detail = b.Status }));
         found.AddRange(facts.Failures.Where(f => f.Code != NewerThere).GroupBy(f => (Name: NameOf(FamilyOf(f.Package)), f.Code)).Select(g => new SoftwareTrouble(g.Key.Code is null ? TroubleKind.OtherCopy : TroubleKind.Failed, g.Key.Name)
         {
-            Code = g.Key.Code is { } code ? $"0x{code:X8}" : null, Detail = g.Key.Code is { } why ? new Win32Exception(why).Message : null, LastAt = g.Max(f => f.At), Times = g.Count(),
+            Code = g.Key.Code is { } code ? $"0x{code:X8}" : null, Detail = g.Key.Code is not { } why ? null : g.MaxBy(f => f.At)!.InUseBy is { Count: > 0 } users ? InUse(users.Select(u => NameOf(FamilyOf(u)))) : new Win32Exception(why).Message, LastAt = g.Max(f => f.At), Times = g.Count(),
         }).OrderByDescending(t => t.LastAt).Take(MaxOfKind));
         found.AddRange(facts.ServicesOff.Select(s => new SoftwareTrouble(TroubleKind.ServiceOff, s)));
         found.AddRange(facts.Policies.Select(p => new SoftwareTrouble(TroubleKind.Policy, p)));
@@ -107,6 +112,20 @@ internal static partial class WindowsTroubles
         if (facts.FreeGb < LittleGb)
             found.Add(new(TroubleKind.DiskFull, "Windows") { Detail = string.Create(CultureInfo.InvariantCulture, $"{facts.FreeGb:0.0} GB free") });
         return found;
+    }
+
+    /// <summary>Nexus cuts off long texts, so this ends before that.</summary>
+    private static string InUse(IEnumerable<string> apps)
+    {
+        var names = apps.Distinct().ToList();
+        var text = $"In use by {names[0]}";
+        for (var i = 1; i < names.Count; i++)
+        {
+            if (text.Length + names[i].Length > 170)
+                return $"{text} and {names.Count - i} more";
+            text += $", {names[i]}";
+        }
+        return text;
     }
 
     /// <summary>Not the accounts that Windows makes for itself, such as the guest.</summary>
