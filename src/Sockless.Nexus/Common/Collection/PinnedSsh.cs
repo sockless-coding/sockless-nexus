@@ -16,6 +16,9 @@ public sealed class PinnedSsh : IDisposable
 
     private PinnedSsh(SshClient client) => _client = client;
 
+    /// <summary>Only for tests: holds the input back, so that the command can end first.</summary>
+    public TimeSpan InputDelay { get; set; }
+
     public static async Task<PinnedSsh> ConnectAsync(SourceConnection connection, bool allowOldAlgorithms, CancellationToken ct)
     {
         var client = await ConnectAsync(connection, allowOldAlgorithms, info => new SshClient(info), ct);
@@ -71,18 +74,28 @@ public sealed class PinnedSsh : IDisposable
         }
     }
 
-    /// <summary>Runs a fixed command and gives it data on standard input. Values belong in the data, never in the command.</summary>
+    /// <summary>Runs a fixed command and gives it data on standard input. Values belong in the data, never in the command. The exit code alone doesn't prove that the command read the data.</summary>
     public async Task<(string Output, string Error, int Exit)> RunAsync(string fixedCommand, string input, CancellationToken ct)
     {
         using var command = _client.CreateCommand(fixedCommand);
         try
         {
             var running = command.ExecuteAsync(ct);
-            await using (var stream = command.CreateInputStream())
+            if (InputDelay > TimeSpan.Zero)
+                await Task.Delay(InputDelay, ct);
+            try
+            {
+                await using var stream = command.CreateInputStream();
                 await stream.WriteAsync(Encoding.UTF8.GetBytes(input), ct);
+            }
+            catch (Exception e) when (e is InvalidOperationException or SshException or IOException)
+            {
+                // A command that is refused can end before it read anything. What it said and its exit code explain that better. When the connection was lost, this throws.
+                await running.WaitAsync(TimeSpan.FromSeconds(10), ct);
+            }
             await running;
         }
-        catch (Exception e) when (e is SshException or IOException or ObjectDisposedException)
+        catch (Exception e) when (e is SshException or IOException or ObjectDisposedException or TimeoutException)
         {
             throw new SourceException("The connection was lost while a script was running.", e);
         }

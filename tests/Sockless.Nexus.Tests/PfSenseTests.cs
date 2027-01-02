@@ -124,6 +124,27 @@ public sealed class PfSenseTests(PfSenseFixture fixture)
         Assert.Contains("can't be reached", closed.Message);
     }
 
+    /// <summary>Like sudo that is missing or refuses: the command can be gone before the input is sent. Each on a connection of its own, as the scripts do.</summary>
+    [Fact]
+    public async Task A_command_that_ends_before_its_input_still_explains_itself()
+    {
+        await using var pfsense = await fixture.StartAsync(PfSenseFixture.New);
+        var connection = await pfsense.ConnectionAsync();
+        foreach (var delay in (int[])[0, 1, 2, 5, 10, 20, 50, 500])
+            foreach (var size in (int[])[10, 200_000])
+            {
+                using var ssh = await PinnedSsh.ConnectAsync(connection, allowOldAlgorithms: false, Ct);
+                ssh.InputDelay = TimeSpan.FromMilliseconds(delay);
+                var (_, error, exit) = await ssh.RunAsync("echo refused >&2; exit 3", new string('x', size), Ct);
+                Assert.Equal(("refused", 3), (error.Trim(), exit));
+            }
+
+        using var lost = await PinnedSsh.ConnectAsync(connection, allowOldAlgorithms: false, Ct);
+        lost.InputDelay = TimeSpan.FromMilliseconds(500);
+        var problem = await Assert.ThrowsAsync<SourceException>(() => lost.RunAsync("kill -9 $PPID; sleep 5", "x", Ct));
+        Assert.Contains("connection was lost", problem.Message);
+    }
+
     [Theory]
     [InlineData("fw.example.com", "ssh://fw.example.com:22/")]
     [InlineData("192.0.2.1:2222", "ssh://192.0.2.1:2222/")]
