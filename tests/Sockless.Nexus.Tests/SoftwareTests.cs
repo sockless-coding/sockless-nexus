@@ -137,8 +137,30 @@ public sealed class SoftwareAgentTests
         Assert.Contains("while PC\\bert is signed in", Refused(order with { Targets = [new("S-2|Chat", SoftwareForm.UserApplication)] }));
         Assert.Contains("no update for Own tool", Refused(order with { Targets = [new("S-1|Own", SoftwareForm.UserApplication)] }));
         Assert.Contains("not installed any more", Refused(order with { Targets = [new("S-3|Chat", SoftwareForm.UserApplication)] }));
-        foreach (var target in new[] { app, chat })
-            Assert.Contains("for everyone can be removed", Refused(order with { Action = WorkAction.Remove, Targets = [target] }));
+        Assert.Contains("doesn't have that app", Refused(order with { Action = WorkAction.Remove, Targets = [app] })); // for nobody in particular
+    }
+
+    [Fact]
+    public void An_app_or_a_program_is_removed_for_one_user()
+    {
+        const string app = "Example.App_abcdefghjkmnp", anna = "S-1-5-21-1-1001", bert = "S-1-5-21-1-1002";
+        var facts = new TroubleFacts([new(app, [anna, bert, "S-1-5-21-1-501"], CanRemove: true), new("Example.Fixed_abcdefghjkmnp", [anna]), new("Microsoft.WindowsStore_8wekyb3d8bbwe", [anna], CanRemove: true)], [], [], [], [], null, null, []);
+        var apps = WindowsTroubles.WithOwners([new(app, "Store app", "1.0"), new("Example.Fixed_abcdefghjkmnp", "Part of Windows", "1"), new("Microsoft.WindowsStore_8wekyb3d8bbwe", "Microsoft Store", "1")], facts, s => $"PC\\{s[^4..]}");
+        Assert.Equal([new(anna, "PC\\1001"), new(bert, "PC\\1002")], apps[0].Owners!);
+        Assert.Null(apps[1].Owners);
+        Assert.Null(apps[2].Owners); // without it, nobody gets anything back
+        Assert.Null(WindowsTroubles.WithOwners(apps, null, s => s)[0].Owners);
+
+        var found = new FoundOnWindows(DateTimeOffset.UtcNow, [], [], null, StoreApps: apps, Users: [new(anna, "PC\\anna", [new("Chat", "Chat", "1.0", "Example.Chat"), new("Own", "Own tool", "1.0")], IsSignedIn: true), new(bert, "PC\\bert", [new("Chat", "Chat", "1.0", "Example.Chat")])]);
+        var windows = new WindowsSoftware((_, _) => new(0, "", ""));
+        var order = new WorkOrder(Guid.NewGuid(), WorkStep.Plan, WorkAction.Remove);
+        WorkTarget store = new(SoftwareOwner.IdOf(bert, app), SoftwareForm.StoreApp), chat = new($"{anna}|Chat", SoftwareForm.UserApplication);
+        Assert.Equal([new(chat.Id, "Chat", chat.Form, "1.0", null) { User = "PC\\anna" }, new(store.Id, "Store app", store.Form, "1.0", null) { User = "PC\\1002" }], windows.Plan(order with { Targets = [store, chat] }, found));
+        string Refused(WorkTarget target) => Assert.Throws<AgentException>(() => windows.Plan(order with { Targets = [target] }, found)).Message;
+        Assert.Contains("doesn't have that app", Refused(new(SoftwareOwner.IdOf("S-1-5-21-1-1003", app), SoftwareForm.StoreApp)));
+        Assert.Contains("only be removed while PC\\bert is signed in", Refused(new($"{bert}|Chat", SoftwareForm.UserApplication)));
+        Assert.Contains("winget doesn't know Own tool", Refused(new($"{anna}|Own", SoftwareForm.UserApplication)));
+        Assert.Contains("can't be removed", Refused(new("x", SoftwareForm.SystemUpdate)));
     }
 
     [Fact]
@@ -821,7 +843,7 @@ public sealed class SoftwareTests(PostgresFixture postgres) : IAsyncDisposable
         Assert.DoesNotContain("StoreApp|", html); // no button
         Assert.Contains("Not known", await admin.GetStringAsync("/software?q=store+app", Ct));
         foreach (var handler in (string[])["Update", "Remove"])
-            Assert.Contains(handler == "Remove" ? "only update Store app 0" : "change Store app 0 by itself", await (await admin.SubmitAsync(Page, new() { ["targets"] = "StoreApp|Example.App0_abc" }, $"?handler={handler}")).TextAsync());
+            Assert.Contains(handler == "Remove" ? "remove Store app 0 for this user" : "change Store app 0 by itself", await (await admin.SubmitAsync(Page, new() { ["targets"] = "StoreApp|Example.App0_abc" }, $"?handler={handler}")).TextAsync());
         Assert.Null((await AskAsync()).Order);
     }
 
@@ -866,6 +888,51 @@ public sealed class SoftwareTests(PostgresFixture postgres) : IAsyncDisposable
         Assert.DoesNotContain(events, e => e.Contains("Chat program") || e.Contains("anna"));
         Assert.Equal("Update a program of one user on server-1", (await LastAsync()).PublicSummary);
         Assert.Equal("Update Chat program on server-1", (await LastAsync()).Summary);
+    }
+
+    [Fact]
+    public async Task An_app_from_the_store_is_removed_for_one_user_after_a_preview()
+    {
+        await SetUpAsync();
+        const string app = "Example.App_abcdefghjkmnp", anna = "S-1-5-21-1-1001", bert = "S-1-5-21-1-1002", chat = $"{anna}|Chat";
+        await AskAsync(software: Software() with { System = "windows", Items = [new(app, "Store app", SoftwareForm.StoreApp) { Version = "1.0", IsManaged = true, Owners = [new(anna, "PC\\anna"), new(bert, "PC\\b<b>ert"), new("\0", "nobody")] },
+            new(chat, "Chat program", SoftwareForm.UserApplication) { Version = "1.0", Available = "1.1", IsManaged = true, User = "PC\\anna" }] });
+        var admin = await AdminAsync();
+        var html = await admin.GetStringAsync(Page, Ct);
+        Assert.Contains($"StoreApp|{app}", html); // updating stays possible
+        Assert.Contains($"StoreApp|{anna}|{app}", html);
+        Assert.Contains("Remove for PC\\b&lt;b&gt;ert", html);
+        Assert.DoesNotContain("nobody", html);
+        Assert.DoesNotContain($"{anna}|{app}", await (await _app.SignedInAsync(Role.Operator)).GetStringAsync(Page, Ct));
+
+        // Not for everyone at once, and not for somebody who doesn't have it.
+        foreach (var target in (string[])[app, $"S-1-5-21-1-1003|{app}", $"{anna}|{app}|x"])
+            Assert.Contains("for this user", await (await admin.SubmitAsync(Page, new() { ["targets"] = $"StoreApp|{target}" }, "?handler=Remove")).TextAsync());
+
+        var url = await StartAsync(admin, Page, "Remove", new() { ["targets"] = $"StoreApp|{anna}|{app}" });
+        var plan = (await AskAsync()).Order!;
+        Assert.Equal((WorkAction.Remove, new WorkTarget($"{anna}|{app}", SoftwareForm.StoreApp)), (plan.Action, plan.Targets.Single()));
+        await AskAsync(new(plan.Id, WorkOutcome.Planned) { Changes = [new($"{anna}|{app}", "Store app", SoftwareForm.StoreApp, "1.0", null) { User = "PC\\anna" }] });
+        html = await admin.GetStringAsync(url, Ct);
+        foreach (var text in (string[])["Remove Store app from server-1, only for PC\\anna", "the worlds of a game", "btn danger"])
+            Assert.Contains(text, html);
+        Assert.DoesNotContain("say beforehand which version", html);
+        await ConfirmAsync(admin, url);
+        var apply = (await AskAsync()).Order!;
+        Assert.Null(apply.Expected!.Single().To);
+        await AskAsync(new(apply.Id, WorkOutcome.Applied) { Changes = apply.Expected! });
+
+        url = await StartAsync(admin, Page, "Remove", new() { ["targets"] = $"UserApplication|{chat}" });
+        plan = (await AskAsync()).Order!;
+        await AskAsync(new(plan.Id, WorkOutcome.Planned) { Changes = [new(chat, "Chat program", SoftwareForm.UserApplication, "1.0", null) { User = "PC\\anna" }] });
+        Assert.Contains("removed in their session", await admin.GetStringAsync(url, Ct));
+        await ConfirmAsync(admin, url);
+        apply = (await AskAsync()).Order!;
+        await AskAsync(new(apply.Id, WorkOutcome.Applied) { Changes = apply.Expected! });
+        var events = await QueryAsync(db => db.Events.Select(e => e.Text).ToListAsync(Ct));
+        Assert.Contains(events, e => e.Contains("Remove Store app from server-1"));
+        Assert.Contains(events, e => e.Contains("Remove a program of one user from server-1"));
+        Assert.DoesNotContain(events, e => e.Contains("anna") || e.Contains("Chat program"));
     }
 
     [Fact]
@@ -924,7 +991,7 @@ public sealed class SoftwareTests(PostgresFixture postgres) : IAsyncDisposable
             Assert.Equal("/access-denied", (await (await _app.SignedInAsync(Role.Viewer)).GetAsync(page, Ct)).Headers.Location?.AbsolutePath);
         }
         foreach (var handler in (string[])["Update", "Remove"])
-            Assert.Contains(handler == "Remove" ? "only update Chat program" : "anna is signed in", await (await admin.SubmitAsync(Page, new() { ["targets"] = "UserApplication|S-1-5-21-1|Chat" }, $"?handler={handler}")).TextAsync());
+            Assert.Contains(handler == "Remove" ? "only be removed while" : "anna is signed in", await (await admin.SubmitAsync(Page, new() { ["targets"] = "UserApplication|S-1-5-21-1|Chat" }, $"?handler={handler}")).TextAsync());
 
         await AskAsync(software: With(("S-1-5-21-1", "PC\\anna", "1.1")));
         var left = await QueryAsync(db => db.Software.AsNoTracking().SingleAsync(i => i.Form == SoftwareForm.UserApplication, Ct));

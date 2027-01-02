@@ -92,6 +92,7 @@ Last updated: 2027-01-02. Read this first when picking the work up again, and up
 - Release 2027.1.5, with Troubleshooting on Windows and the choice of a language model
 - Fixed in phase 15: a web app that a browser installed is no longer taken for the program with the same name, and gets no update. After release 2027.1.5, in the agent
 - Added to phase 32: which open apps are in the way of an update. After release 2027.1.5, in the agent
+- Added to phase 32: removing an app from the Store or a program for one user, after a preview. After release 2027.1.5. Agents need the release after that too
 - Phase 13, except for the trial: the first release (2026.12.1), release workflow, backup and restore, README with setup per vendor, and a security review
 
 The security review looked at role checks, secrets, certificates and host keys, commands and scripts, what agents and devices send, uploads, CSV, logs, the containers and known problems in packages. It found one thing: on Windows, any local user could prepare the folder for the agent's credential and read it later. It is in Program Files now.
@@ -116,7 +117,7 @@ The security review looked at role checks, secrets, certificates and host keys, 
 16. On the throwaway Windows machine of the trials, with the agent of 2027.1.3 or later: update an app from the Store and a program of one user, closed and open, and watch that no window appears
 17. Ask Nexus real questions about the real lab, and compare the answers with the pages below them
 18. Look at Troubleshooting for a real Windows machine with such a problem, and see whether the steps help
-19. Run `dev/try-repairs.ps1` on the throwaway Windows machine, with everything closed and again with it open. Then build the repairs of phase 32 by what it says
+19. Run `dev/try-repairs.ps1` on the throwaway Windows machine, with everything closed and again with it open. Then correct removing by what it says, and build registering an app again
 
 ## Not proven yet
 
@@ -158,7 +159,7 @@ The security review looked at role checks, secrets, certificates and host keys, 
 - Programs of one user on Windows: read as SYSTEM only in the CI, with a made-up program. Never with several users, or with an account of a domain or Entra
 - Updating apps from the Store and programs of one user: both worked as SYSTEM in scripts on a throwaway machine. The agent does it in the same way, except that it starts winget without a task and without a window. That was only tried with the token of one's own account, and only listing. Open: an app from the Store that is open, and one that has nothing newer
 - Troubleshooting on Windows: the log, services and policies were read on a real machine, without administrator rights. The state of the apps and who has them only in the CI. Open: whether it finds two copies of a real program, and whether the steps help
-- Repairing apps of one user: the trial script only ran with stand-ins for the commands of Windows
+- Removing an app or a program for one user: only in the tests, where Windows is played, and the trial script only ran with stand-ins. Open: whether SYSTEM may remove an app for somebody else, whether others keep theirs, whether an app with a waiting update can be removed, and whether a window appears
 - Several machines at once: only in the tests, and in a browser with made-up machines
 - Machines that come and go: only in the tests. Look after a week whether the right ones show as "Away"
 - Update rules: only in the tests, not through a night on a machine

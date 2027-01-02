@@ -42,6 +42,7 @@ public sealed class GetMachineModel(NexusDbContext db, SoftwareChanger changer, 
     public bool CanChange => Source.ChangesEnabled && User.Can(Capabilities.ChangeDevices);
 
     public static string ValueOf(SoftwareItem item) => $"{item.Form}|{item.ItemId}";
+    public static string ValueOf(SoftwareItem item, SoftwareOwner owner) => $"{item.Form}|{SoftwareOwner.IdOf(owner.Sid, item.ItemId)}";
 
     public async Task<IActionResult> OnGetAsync(CancellationToken ct) => await LoadAsync(ct) ? Page() : NotFound();
 

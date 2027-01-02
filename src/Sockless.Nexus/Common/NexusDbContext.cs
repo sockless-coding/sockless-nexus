@@ -341,6 +341,7 @@ public sealed class NexusDbContext(DbContextOptions<NexusDbContext> options) : I
         builder.Entity<SoftwareItem>(e =>
         {
             e.Property(i => i.Form).HasConversion<string>();
+            Json(e.Property(i => i.Owners).IsRequired(false));
             e.HasIndex(i => new { i.SourceId, i.Form, i.ItemId }).IsUnique();
             e.HasOne<Source>().WithMany().HasForeignKey(i => i.SourceId).OnDelete(DeleteBehavior.Cascade);
         });

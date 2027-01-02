@@ -67,7 +67,7 @@ td { padding: 0.75rem 1rem; vertical-align: top; border-bottom: 1px solid color-
 td:first-child { min-width: 11rem; }
 tr:last-child td { border-bottom: 0; }
 tbody tr:hover { background: color-mix(in srgb, var(--sl-accent) 4%, transparent); }
-td.row-actions, th.row-actions { text-align: right; white-space: nowrap; }
+td.row-actions, th.row-actions { text-align: right; white-space: nowrap; } td.row-actions .actions { justify-content: flex-end; }
 dl { display: grid; grid-template-columns: 10rem 1fr; gap: var(--sl-space-sm) var(--sl-space-md); margin: 0; }
 dt { color: var(--sl-text-secondary); }
 dd { margin: 0; min-width: 0; overflow-wrap: anywhere; }

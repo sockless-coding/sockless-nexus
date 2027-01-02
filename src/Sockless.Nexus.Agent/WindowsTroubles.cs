@@ -13,7 +13,8 @@ namespace Sockless.Nexus.Agent;
 internal sealed record TroubleFacts(List<AppState> Apps, List<BrokenApp> Broken, List<FailedApp> Failures, List<string> ServicesOff, List<string> Policies, double? FreeGb, bool? HasGamingService, List<string> Problems);
 
 /// <param name="Users">The SIDs of who has it installed.</param>
-internal sealed record AppState(string Id, List<string> Users);
+/// <param name="CanRemove">Windows lets users remove it.</param>
+internal sealed record AppState(string Id, List<string> Users, bool CanRemove = false);
 internal sealed record BrokenApp(string Id, string Status);
 
 /// <param name="Event">Which event of Windows said so.</param>
@@ -44,7 +45,7 @@ internal static partial class WindowsTroubles
                 $facts.Broken = @($all | Where-Object { "$($_.Status)" -match 'LicenseIssue|Modified|Tampered|Disabled|PackageOffline|DependencyIssue|DataOffline|NotAvailable|NeedsRemediation' } |
                     ForEach-Object { [pscustomobject]@{ Id = $_.PackageFamilyName; Status = "$($_.Status)" } })
                 $facts.Apps = @($all | Where-Object { -not $_.IsFramework } | ForEach-Object {
-                    [pscustomobject]@{ Id = $_.PackageFamilyName; Users = @($_.PackageUserInformation | Where-Object { "$($_.InstallState)" -like 'Installed*' } | ForEach-Object { "$($_.UserSecurityId.Sid)" }) }
+                    [pscustomobject]@{ Id = $_.PackageFamilyName; CanRemove = -not $_.NonRemovable; Users = @($_.PackageUserInformation | Where-Object { "$($_.InstallState)" -like 'Installed*' } | ForEach-Object { "$($_.UserSecurityId.Sid)" }) }
                 })
             }
         }
@@ -112,6 +113,20 @@ internal static partial class WindowsTroubles
         if (facts.FreeGb < LittleGb)
             found.Add(new(TroubleKind.DiskFull, "Windows") { Detail = string.Create(CultureInfo.InvariantCulture, $"{facts.FreeGb:0.0} GB free") });
         return found;
+    }
+
+    /// <summary>
+    /// Adds who has an app, as far as it can be removed for them. Without the Store or winget a user could hardly get anything back, so
+    /// those are never removed from here.
+    /// </summary>
+    public static List<StoreApp> WithOwners(List<StoreApp> apps, TroubleFacts? facts, Func<string, string> account)
+    {
+        var owners = (facts?.Apps ?? []).ToLookup(a => a.Id, StringComparer.OrdinalIgnoreCase);
+        return [.. apps.Select(a => a with
+        {
+            Owners = a.Id is Store or "Microsoft.DesktopAppInstaller_8wekyb3d8bbwe" || !owners[a.Id].Any() || owners[a.Id].Any(o => !o.CanRemove) ? null
+                : [.. owners[a.Id].SelectMany(o => o.Users).Where(IsPerson).Distinct().Order(StringComparer.Ordinal).Select(s => new SoftwareOwner(s, account(s)))],
+        })];
     }
 
     /// <summary>Nexus cuts off long texts, so this ends before that.</summary>

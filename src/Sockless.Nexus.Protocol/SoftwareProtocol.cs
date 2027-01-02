@@ -2,7 +2,7 @@ namespace Sockless.Nexus.Protocol;
 
 /// <summary>Package: from the package manager of Linux. Application: a program on Windows. SystemUpdate: one that Windows Update offers.
 /// StoreApp: an app from the Microsoft Store. UserApplication: a program on Windows that one user installed for themselves. Those two can
-/// only be updated, when somebody named them.</summary>
+/// only be updated or removed, when somebody named them.</summary>
 public enum SoftwareForm { Package, Application, SystemUpdate, StoreApp, UserApplication }
 
 public sealed record SoftwareReport
@@ -66,6 +66,9 @@ public sealed record SoftwareItemReport(string Id, string Name, SoftwareForm For
     /// <summary>The account that has it, for <see cref="SoftwareForm.UserApplication"/>.</summary>
     public string? User { get; init; }
 
+    /// <summary>For <see cref="SoftwareForm.StoreApp"/>: for whom it can be removed. Null when the machine can't do that, or doesn't know.</summary>
+    public List<SoftwareOwner>? Owners { get; init; }
+
     /// <summary>The machine can install, update or remove it by its id.</summary>
     public bool IsManaged { get; init; }
 }
@@ -105,7 +108,17 @@ public sealed record WorkOrder(Guid Id, WorkStep Step, WorkAction Action)
 /// <param name="Network">Where to send it. The worker refuses one that it isn't in.</param>
 public sealed record WakeTarget(string Mac, string Network);
 
+/// <param name="Id">To remove an app from the Store, this is <see cref="SoftwareOwner.IdOf"/>: it is only removed for one user.</param>
 public sealed record WorkTarget(string Id, SoftwareForm Form);
+
+/// <summary>Somebody who has an app from the Store. Each user has their own.</summary>
+public sealed record SoftwareOwner(string Sid, string Account)
+{
+    public static string IdOf(string sid, string app) => $"{sid}|{app}";
+
+    /// <summary>Null when it doesn't name a user.</summary>
+    public static (string Sid, string App)? Read(string id) => id.Split('|') is [{ Length: > 0 } sid, { Length: > 0 } app] ? (sid, app) : null;
+}
 
 /// <param name="From">Null when it is not installed yet.</param>
 /// <param name="To">Null when it is removed.</param>
@@ -113,7 +126,7 @@ public sealed record PlannedChange(string Id, string Name, SoftwareForm Form, st
 {
     public bool IsSecurity { get; init; }
 
-    /// <summary>The account that has it, for <see cref="SoftwareForm.UserApplication"/>.</summary>
+    /// <summary>The account that has it, when it is only changed for one user.</summary>
     public string? User { get; init; }
 
     /// <summary>Instead of a version in a preview: the Store doesn't tell it before.</summary>

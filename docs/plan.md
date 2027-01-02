@@ -1222,15 +1222,16 @@ Notes on what was built:
 
 ### Phase 32: Troubleshooting
 
-**Status: reading is built.** Repairing was decided on 2027-01-02, and waits for its trial.
+**Status: reading and removing are built.** Removing was built before its trial, as its owner decided on 2027-01-02. Registering an app again waits for the trial.
 
 Why apps on a Windows machine are not updated, such as a game from the Store, or a program that is there twice. Mostly for a user without administrator rights.
 
 - [x] What may be wrong, read by the worker: a program installed twice, damaged apps, failed installations of the last 14 days, services and policies that stop updates, missing Gaming Services, a user without the Store, and a full drive
 - [x] A page for each machine with what each of these means and what to try, and a button to look again
 - [ ] A trial with the real agent, on a machine with such a problem
-- [ ] A trial on a throwaway Windows machine with `dev/try-repairs.ps1`: whether both repairs below work from SYSTEM, and what happens to the data of the app
-- [ ] Removing one of two copies, for one user, with a preview
+- [ ] A trial on a throwaway Windows machine with `dev/try-repairs.ps1`: whether both repairs work from SYSTEM, and what happens to the data of the app
+- [x] Removing a program or an app from the Store for one user, with a preview. Also one of two copies. The button for an app from the Store is next to Update, and removing never asks for the update first. The preview says that the data of the app goes too, such as worlds
+- [ ] Proposed: a warning when a game has two folders with its files. Then Windows can have the new version registered while the old one starts, and the Store finds no update
 - [ ] Registering an app from the Store again for one user, with a preview
 - [ ] The same for Linux, such as a package that is only half installed
 
@@ -1244,6 +1245,8 @@ Notes:
 - **The same program** is recognised by its name: a program is a second copy when the app from the Store has the same name, or a longer one while its package starts with that name too. So some are missed. Copies of different users don't count.
 - **A failure in the log** can be solved since. Windows logs versions of bundles there, which can't be compared with what is installed, so the page says when it happened.
 - **Shared parts** such as VCLibs can't be updated while an app uses them, and then no app that needs the newer one can be updated. Windows names the apps that are in the way, and so does the page. Gaming Services are one of them, and always run.
+- **Removing an app from the Store** is always for one user, who is named in the order. SYSTEM asks Windows to do it, also for somebody who is signed out, and when that fails it is tried in the session of that user. Afterwards the list is read again, and only that says whether it is gone. What Windows doesn't let users remove has no button, and neither have the Store and winget.
+- **Removing a program of one user** goes through winget in their session, like updating it.
 - **Resetting an app is never offered as a button.** It deletes what the app kept, such as the worlds of a game. So does removing an app from the Store.
 - Accounts are on this page, so it is not for Viewers, and nothing of it is in the history.
 
