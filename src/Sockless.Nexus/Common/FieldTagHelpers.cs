@@ -46,3 +46,22 @@ public sealed class FieldErrorTagHelper : TagHelper
         output.Content.SetContent(string.Join(" ", ViewContext.ModelState[For.Name]!.Errors.Select(e => e.ErrorMessage)));
     }
 }
+
+/// <summary>
+/// A form without an address posts to that of the page. After "Test it" or "Delete" that failed, the address still names that handler, and
+/// Save would do it again instead of saving.
+/// </summary>
+[HtmlTargetElement("form", Attributes = "method")]
+public sealed class PlainFormTagHelper : TagHelper
+{
+    [HtmlAttributeNotBound, ViewContext] public ViewContext ViewContext { get; set; } = null!;
+
+    public override void Process(TagHelperContext context, TagHelperOutput output)
+    {
+        var request = ViewContext.HttpContext.Request;
+        if (!request.Query.ContainsKey("handler") || context.AllAttributes.Any(a => a.Name == "action" || a.Name.StartsWith("asp-page", StringComparison.Ordinal)))
+            return;
+        var rest = QueryString.Create(request.Query.Where(q => !q.Key.Equals("handler", StringComparison.OrdinalIgnoreCase)));
+        output.Attributes.SetAttribute("action", request.PathBase + request.Path + rest);
+    }
+}

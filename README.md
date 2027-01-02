@@ -344,7 +344,7 @@ Status and risks also say what became more or less since the last one. Reports a
 
 ### With a language model
 
-Optional. An Admin sets one up under **Language model**: a server with the API of OpenAI, Anthropic or Ollama. LLM Router, llama.cpp, vLLM and LM Studio speak that of OpenAI. Then, for Operators and Admins:
+Optional. An Admin sets one up under **Language model**: a server with the API of OpenAI, Anthropic or Ollama. LLM Router, llama.cpp, vLLM and LM Studio speak that of OpenAI. Nexus asks the server which models it has, so you can choose one. Then, for Operators and Admins:
 
 - **Ask Nexus** answers questions such as "What stops when I turn off this switch, and when were its machines last backed up?". It looks the answer up in what Nexus knows, and shows which pages it came from. Only you can see what you asked.
 - **Explain this** tells what a problem, a failed change of software, an advisory or a changed configuration means, and what to check first.

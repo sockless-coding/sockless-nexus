@@ -1164,6 +1164,7 @@ Notes on the connection:
 - The client speaks the three APIs itself, over the same pinned HTTPS as the sources. Field names come from the documentation of Anthropic and Ollama, and were tried on LLM Router over all three.
 - What the model is asked happens in the background, one thing at a time. After 15 minutes, or a restart, it counts as not coming any more.
 - A report on schedule doesn't wait for its summary, and the message about it never has the summary in it.
+- The form asks the server for its models, also before anything is saved. Asking loads nothing. The saved key only goes to the address it was entered for. Capitals in a name don't matter, as long as only one model fits.
 - A server that says that a model isn't loaded is never asked, also when an Admin allowed asking one that doesn't say it.
 - Tried on a report about the made-up lab with a model of some 35B: everything it said was in the report. It took 12 seconds.
 - **Ollama cuts off a long text without saying so** when its context is small. The README says to give it 16,000 tokens.

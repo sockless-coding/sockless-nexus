@@ -87,6 +87,7 @@ Last updated: 2027-01-02. Read this first when picking the work up again, and up
 - Added to phase 30: reports on risks, the lab on paper and an incident, and the difference with the report before. After release 2027.1.3
 - Phase 31: Ask Nexus, with lookups that only read, and "Explain this" on problems, failed software jobs, advisories and changed configurations. After release 2027.1.3
 - Release 2027.1.4, with reports, a language model for summaries and explanations, and Ask Nexus
+- Fixed after release 2027.1.4: the language model is chosen from what the server has, capitals in its name don't matter, and Save works after a failed test or a refused delete. Before, it did the test or the delete again
 - Phase 13, except for the trial: the first release (2026.12.1), release workflow, backup and restore, README with setup per vendor, and a security review
 
 The security review looked at role checks, secrets, certificates and host keys, commands and scripts, what agents and devices send, uploads, CSV, logs, the containers and known problems in packages. It found one thing: on Windows, any local user could prepare the folder for the agent's credential and read it later. It is in Program Files now.

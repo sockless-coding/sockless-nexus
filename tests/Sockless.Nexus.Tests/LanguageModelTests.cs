@@ -1,6 +1,7 @@
 using System.Net;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using System.Text.RegularExpressions;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Sockless.Nexus.Common;
@@ -104,6 +105,8 @@ public sealed class LanguageModelTests(PostgresFixture postgres) : IAsyncDisposa
     [InlineData(ModelApi.Ollama, false, true, FakeModel.Name, ModelState.Loaded)] // it adds ":latest" itself
     [InlineData(ModelApi.Ollama, false, false, FakeModel.Name, ModelState.NotLoaded)]
     [InlineData(ModelApi.Ollama, false, true, "nobody", ModelState.Missing)]
+    [InlineData(ModelApi.OpenAi, true, true, "SMALL-One", ModelState.Loaded)]
+    [InlineData(ModelApi.Ollama, false, true, "Small-One", ModelState.Loaded)]
     public async Task Finds_out_whether_it_is_loaded_without_loading_it(ModelApi api, bool says, bool isLoaded, string name, ModelState expected)
     {
         (_model.SaysWhatIsLoaded, _model.IsLoaded) = (says, isLoaded);
@@ -111,6 +114,76 @@ public sealed class LanguageModelTests(PostgresFixture postgres) : IAsyncDisposa
         using var talk = new ModelTalk(To(api, name: name));
         Assert.Equal(expected, await talk.StateAsync(Ct));
         Assert.Empty(_model.Asked);
+    }
+
+    [Theory]
+    [InlineData("qwen", "Qwen")]
+    [InlineData("QWEN", "Qwen")]
+    [InlineData("gemma", "gemma:latest")]
+    [InlineData("twin", "twin")]
+    [InlineData("TWIN", null)] // it could be either
+    [InlineData("qwe", null)]
+    public void Finds_the_model_that_was_meant(string name, string? expected) =>
+        Assert.Equal(expected, ModelTalk.Find([new("Qwen", null), new("gemma:latest", null), new("twin", null), new("Twin", null)], name)?.Name);
+
+    [Fact]
+    public async Task The_model_is_chosen_from_what_the_server_has()
+    {
+        await _model.StartAsync();
+        var admin = await _app.SignedInAsync(Role.Admin);
+        Dictionary<string, string> fields = new() { ["Input.Api"] = "OpenAi", ["Input.Address"] = _model.Address, ["Input.Key"] = FakeModel.Key };
+
+        // Before anything is saved: the certificate first, then the list.
+        var unknown = await (await admin.SubmitAsync("/language-model", fields, "?handler=Models")).TextAsync();
+        Assert.Contains(_model.Fingerprint, unknown);
+        Assert.Empty(_model.Requests);
+        fields["Input.AcceptedPin"] = _model.Fingerprint;
+        fields["Input.AcceptedFor"] = "https://elsewhere.example.com:443/"; // accepted for another server
+        Assert.DoesNotContain("<option value=\"other\"", await (await admin.SubmitAsync("/language-model", fields, "?handler=Models")).TextAsync());
+        fields["Input.AcceptedFor"] = Regex.Match(unknown, "name=\"Input.AcceptedFor\" value=\"([^\"]+)\"").Groups[1].Value;
+        var page = await (await admin.SubmitAsync("/language-model", fields, "?handler=Models")).TextAsync();
+        Assert.Contains("small-one (loaded now)", page);
+        Assert.Contains("<option value=\"other\"", page);
+        Assert.DoesNotContain(FakeModel.Key, page);
+        Assert.False(await QueryAsync(db => db.ModelServers.AnyAsync(Ct)));
+
+        // Typed with other capitals: it works, and the server gets its own spelling.
+        Assert.Equal("/language-model", (await admin.SubmitAsync("/language-model", new(fields) { ["Input.Model"] = "Small-ONE" })).Headers.Location?.ToString());
+        Assert.Equal("/language-model", (await admin.SubmitAsync("/language-model", [], "?handler=Test")).Headers.Location?.ToString());
+        using (var talk = await _app.Services.GetRequiredService<LanguageModel>().OpenAsync("", null, Ct))
+        {
+            talk.Say("Hello");
+            await talk.AnswerAsync(Ct);
+        }
+        Assert.All(_model.Asked, a => Assert.Equal(FakeModel.Name, a.GetProperty("model").GetString()));
+        Assert.Matches("<option value=\"small-one\" selected", await admin.GetStringAsync("/language-model", Ct));
+
+        // The saved key isn't sent to another address.
+        await using var other = new FakeModel { IsEncrypted = false };
+        await other.StartAsync();
+        Assert.Contains("refused the sign-in", await (await admin.SubmitAsync("/language-model", new() { ["Input.Api"] = "OpenAi", ["Input.Address"] = other.Address, ["Input.AllowHttp"] = "true" }, "?handler=Models")).TextAsync());
+
+        // Without the server, the name can still be typed.
+        await _model.DisposeAsync();
+        Assert.Matches("<input[^>]*name=\"Input.Model\"", await admin.GetStringAsync("/language-model", Ct));
+    }
+
+    [Fact]
+    public async Task After_a_failed_test_the_form_saves_again()
+    {
+        _model.IsLoaded = false;
+        await SetUpAsync();
+        var admin = await _app.SignedInAsync(Role.Admin);
+        var page = await (await admin.SubmitAsync("/language-model", [], "?handler=Test")).TextAsync();
+        Assert.Contains("isn't loaded now", page);
+        Assert.Equal("/language-model", Regex.Match(page, "<form[^>]*class=\"form\"[^>]*action=\"([^\"]*)\"").Groups[1].Value);
+    }
+
+    [Fact]
+    public async Task Only_an_admin_asks_a_server_for_its_models()
+    {
+        var @operator = await _app.SignedInAsync(Role.Operator);
+        Assert.NotEqual(HttpStatusCode.OK, (await @operator.PostAsync("/language-model?handler=Models", new FormUrlEncodedContent([]), Ct)).StatusCode);
     }
 
     [Fact]

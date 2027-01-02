@@ -23,7 +23,10 @@ public sealed class LanguageModel(IServiceScopeFactory scopes, SecretVault vault
     public static readonly TimeSpan Lifetime = TimeSpan.FromMinutes(15);
 
     private const int MaxWaiting = 20;
-    private static readonly TimeSpan Remembered = TimeSpan.FromSeconds(20), Look = TimeSpan.FromSeconds(3);
+    private static readonly TimeSpan Remembered = TimeSpan.FromSeconds(20);
+
+    /// <summary>How long a page waits for the server.</summary>
+    public static readonly TimeSpan Look = TimeSpan.FromSeconds(3);
 
     private readonly Channel<Func<IServiceProvider, CancellationToken, Task>> _work = Channel.CreateBounded<Func<IServiceProvider, CancellationToken, Task>>(MaxWaiting);
     private (ModelReady Ready, DateTimeOffset At)? _known;
@@ -73,7 +76,8 @@ public sealed class LanguageModel(IServiceScopeFactory scopes, SecretVault vault
         try
         {
             using var talk = new ModelTalk(ConnectionOf(server), patience: Look);
-            return new(true, ObstacleOf(await talk.StateAsync(ct), server), server.Model);
+            var obstacle = ObstacleOf(await talk.StateAsync(ct), server);
+            return new(true, obstacle, talk.Model);
         }
         catch (SourceException e)
         {
@@ -94,11 +98,12 @@ public sealed class LanguageModel(IServiceScopeFactory scopes, SecretVault vault
     public async Task<ModelTalk> OpenAsync(string system, IEnumerable<ModelTool>? tools, CancellationToken ct)
     {
         Forget();
-        if (await ReadyAsync(ct) is { Obstacle: { } obstacle })
+        var ready = await ReadyAsync(ct);
+        if (ready.Obstacle is { } obstacle)
             throw new SourceException(obstacle);
         if (await ServerAsync(ct) is not { } server)
             throw new SourceException("No language model is set up.");
-        return new(ConnectionOf(server), system, tools);
+        return new(ConnectionOf(server) with { Model = ready.Model }, system, tools);
     }
 
     public ModelConnection ConnectionOf(ModelServer server) => new(server.Api, server.Address, server.Model, server.ProtectedKey == "" ? null : vault.RevealText(server.ProtectedKey), server.Pin);
