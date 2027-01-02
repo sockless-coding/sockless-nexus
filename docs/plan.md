@@ -1243,6 +1243,7 @@ Notes:
 - **Looking again** is an order without a preview, because it changes nothing. It still needs an Admin and a machine where changes are allowed. Without it, the worker looks every six hours.
 - **The same program** is recognised by its name: a program is a second copy when the app from the Store has the same name, or a longer one while its package starts with that name too. So some are missed. Copies of different users don't count.
 - **A failure in the log** can be solved since. Windows logs versions of bundles there, which can't be compared with what is installed, so the page says when it happened.
+- **Shared parts** such as VCLibs can't be updated while an app uses them, and then no app that needs the newer one can be updated. Windows names the apps that are in the way, and so does the page. Gaming Services are one of them, and always run.
 - **Resetting an app is never offered as a button.** It deletes what the app kept, such as the worlds of a game. So does removing an app from the Store.
 - Accounts are on this page, so it is not for Viewers, and nothing of it is in the history.
 

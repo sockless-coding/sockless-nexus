@@ -156,6 +156,22 @@ public sealed class SoftwareAgentTests
     }
 
     [Fact]
+    public void The_apps_that_are_in_the_way_of_an_update_are_named()
+    {
+        const string shared = "Microsoft.VCLibs.140.00.UWPDesktop_14.0.33728.0_x64__8wekyb3d8bbwe";
+        List<SoftwareTrouble> Find(params string[] users) => WindowsTroubles.Find(new([new("MICROSOFT.MINECRAFTUWP_8wekyb3d8bbwe", ["S-1-5-21-1-1001"])], [], [new(404, shared, unchecked((int)0x80073D02), DateTimeOffset.UtcNow, [.. users])], [], [], null, true, []),
+            [], [new("Microsoft.GamingApp_8wekyb3d8bbwe", "Xbox", "1")], [], s => s);
+        var found = Find("Microsoft.GamingApp_2701.1.48.0_x64__8wekyb3d8bbwe", "Example.Other_1.0_x64__abcdefghjkmnp");
+        var failed = found.Single(t => t.Kind == TroubleKind.Failed);
+        Assert.Equal(("Microsoft.VCLibs.140.00.UWPDesktop", "In use by Xbox, Example.Other"), (failed.Subject, failed.Detail));
+        Assert.Contains("apps share", ListTroublesModel.HelpFor(failed).Meaning);
+        Assert.Contains(found, t => t.Kind == TroubleKind.NoGamingServices); // also when Windows writes its name in capitals
+        var many = Find([.. Enumerable.Range(10, 40).Select(i => $"Example.Another{i}_1.0_x64__abcdefghjkmnp")]).Single(t => t.Kind == TroubleKind.Failed).Detail!;
+        Assert.EndsWith(" more", many);
+        Assert.True(many.Length <= 200);
+    }
+
+    [Fact]
     public void What_keeps_apps_from_being_updated_is_found()
     {
         const string music = "SpotifyAB.SpotifyMusic_zpdnekdrzrea0", launcher = "Microsoft.4297127D64EC6_8wekyb3d8bbwe", store = "Microsoft.WindowsStore_8wekyb3d8bbwe", anna = "S-1-5-21-1-1001", bert = "S-1-5-21-1-1002";
@@ -866,7 +882,7 @@ public sealed class SoftwareTests(PostgresFixture postgres) : IAsyncDisposable
         await AskAsync(software: report, knowsCheck: true);
         Assert.Contains("Troubleshooting (2)", await admin.GetStringAsync(Page, Ct));
         var html = await admin.GetStringAsync($"{Page}/troubles", Ct);
-        foreach (var text in (string[])["Mu&lt;b&gt;sic is installed twice", "signed in as PC\\anna", "0x80073D02", "3 times", "Close the app", "Look again"])
+        foreach (var text in (string[])["Mu&lt;b&gt;sic is installed twice", "signed in as PC\\anna", "0x80073D02", "3 times", "close the apps that are named", "Look again"])
             Assert.Contains(text, html);
         foreach (var kind in Enum.GetValues<TroubleKind>())
             Assert.NotEmpty(ListTroublesModel.HelpFor(new(kind, kind == TroubleKind.Policy ? "AutoDownload" : "Something")).Steps);
