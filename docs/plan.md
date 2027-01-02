@@ -1104,7 +1104,7 @@ Notes:
 
 ### Phase 30: Reports, with a language model as an option
 
-**Status: proposed.** Nothing is built. [Open questions](#open-questions) 7 to 9 come first.
+**Status: not started.** Its questions were [answered](#answered) on 2027-01-02.
 
 Nexus puts together what it already knows into a report to read, print or send. **Nexus makes every figure, table and list itself.** A language model may add a summary at the top, and nothing else. The report is complete without one.
 
@@ -1117,11 +1117,12 @@ First the reports, which need no model:
 
 Then the connection to a model:
 
-- [ ] Settings for an Admin: address, API key and model. Off by default, with a button to test it
+- [ ] Settings for an Admin: kind of API (OpenAI, Anthropic or Ollama), address, API key and model. Off by default, with a button to test it
+- [ ] HTTP as an option that an Admin turns on for that server, with a warning. HTTPS otherwise
 - [ ] Whether the model can be used now, shown where it is needed
 - [ ] A summary at the top of a report: what stands out, and what to do first. Marked as written by a model, with its name and the time
 - [ ] A button to add the summary later, or to write it again
-- [ ] A fake model server in `dev/`, which can also be slow, have nothing loaded, and answer with nonsense
+- [ ] A fake model server in `dev/` for all three APIs, which can also be slow, have nothing loaded, and answer with nonsense
 
 Then more reports, each on its own:
 
@@ -1134,13 +1135,15 @@ Then more reports, each on its own:
 Notes, which hold for phase 31 too:
 
 - **Nothing may depend on the model.** Matching, alerts, previews, outages and changes never use it. Without it, every page works as it does now. Its buttons are off and say why.
-- **Only ask a model that is already loaded.** LLM Router says that per model in `/v1/models/capabilities`, as `loaded`. A request for another one can make it load that model, and push out one that somebody uses. Nexus asks with a short timeout and remembers the answer briefly. The model can still be unloaded in between, so every request can fail, and that is no problem to alert about.
+- **Any server with one of the three APIs works**, on the own network or on the internet. Only the client in `Integrations/` knows which one it is.
+- **Don't load a model without being allowed to.** A request for a model that isn't loaded can make the server load it, and push out one that somebody uses. LLM Router says what is loaded in `/v1/models/capabilities`, and Ollama in `/api/ps`. Then Nexus only asks a loaded model. Where a server doesn't say it, Nexus shows "unknown", and only asks when an Admin said that this server may always be asked. A service on the internet is such a server.
+- **The model can go away at any time.** Nexus checks with a short timeout and remembers the answer briefly. Every request can still fail, and that is no problem to alert about.
 - **Figures never come from the model.** It gets prepared facts, and its text stands apart from them. It can still be wrong, so the page says so.
-- **What is sent is a map of the network.** The form says that, and that the server of the model may store it: LLM Router can log whole requests. Use a key of its own for Nexus, and turn that logging off.
+- **What is sent is a map of the network.** The form says that, and that the server of the model may store it: LLM Router can log whole requests, so turn that off there. With a service on the internet, it leaves the house, and the form says that too. Use a key of its own for Nexus.
 - **Secrets are never sent**, and neither is the text of a configuration, except as `ConfigLine.Shown`.
 - **Names and texts from devices and advisories are untrusted.** They can hold instructions for the model. So it can't change anything, and its answer is shown as plain text: no HTML, no images, and no links that it made up.
-- **TLS is checked as everywhere else**, with a pinned certificate when it is self-signed. The API key is a secret like the others, and only goes to the address it was entered for.
-- **A report shows no more than its reader may see.** Viewers may not see installed software, for example.
+- **TLS is checked as everywhere else**, with a pinned certificate when it is self-signed. Over HTTP, anyone on the way can read the key and everything that is sent, and change the answer. So it is never chosen by itself, also not when HTTPS fails. The API key is a secret like the others, and only goes to the address it was entered for.
+- **Operators and Admins create and read reports**, and only Admins set up a schedule. Viewers can't, because they may not see installed software. What only Admins may see, such as configurations, stays out.
 
 ### Phase 31: Ask Nexus
 
@@ -1207,13 +1210,16 @@ The guidelines cover the shell, tables, forms, badges and charts. They say nothi
 4. Are Windows agents needed from the start, or is Linux enough?
 5. Which brands of smart devices on Wi-Fi should Nexus read by itself? Needed for the rest of phase 22.
 6. Is Kubernetes wanted as a source, and which kind (k3s, Talos, or through Sockless Port)? Pods come and go like containers, so they wouldn't be devices either. Needed for the rest of phase 26.
-7. Who may create and read reports? Proposed: Operators and Admins, and only Admins set up a schedule. Needed for phase 30.
-8. May the model be reached over HTTP when an Admin allows it, as for Intel AMT? Proposed: only HTTPS, or HTTP on the same machine. Needed for phase 30.
-9. Is LLM Router the only server for models at first? Others with the same API may not say whether a model is loaded, so a request could load one. Proposed: yes. Needed for phase 30.
 
 This repository is public. Answers that describe a real installation, such as models, versions and addresses, don't go in here.
 
 ### Answered
+
+On 2027-01-02:
+
+- Operators and Admins create and read reports. Only Admins set up a schedule.
+- The server of a language model may be reached over HTTP, as an option.
+- Any server with the API of OpenAI, Anthropic or Ollama can be used, not only LLM Router.
 
 On 2027-01-01:
 
