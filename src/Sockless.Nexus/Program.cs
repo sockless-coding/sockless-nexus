@@ -101,7 +101,9 @@ services.AddScoped<FindProblems>();
 services.AddHttpClient<Notifier>(http => http.Timeout = TimeSpan.FromSeconds(10)).ConfigurePrimaryHttpMessageHandler(() => new SocketsHttpHandler { AllowAutoRedirect = false }).RemoveAllLoggers();
 services.AddHttpClient<AgentDownloads>(http => http.Timeout = TimeSpan.FromSeconds(30)).RemoveAllLoggers();
 services.AddSingleton(NexusVersion.OfThisBuild);
+services.AddSingleton<LanguageModel>().AddHostedService(provider => provider.GetRequiredService<LanguageModel>());
 services.AddScoped<StatusReport>();
+services.AddScoped<SummariseReport>();
 services.AddSingleton<MakeReports>().AddHostedService(provider => provider.GetRequiredService<MakeReports>());
 services.AddSingleton<WatchForProblems>().AddHostedService(provider => provider.GetRequiredService<WatchForProblems>());
 

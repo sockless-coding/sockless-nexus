@@ -46,6 +46,7 @@ public sealed class NexusDbContext(DbContextOptions<NexusDbContext> options) : I
     public DbSet<AlertSettings> AlertSettings => Set<AlertSettings>();
     public DbSet<Report> Reports => Set<Report>();
     public DbSet<ReportSchedule> ReportSchedules => Set<ReportSchedule>();
+    public DbSet<ModelServer> ModelServers => Set<ModelServer>();
     public DbSet<ApiToken> ApiTokens => Set<ApiToken>();
     public DbSet<Distinction> Distinctions => Set<Distinction>();
 
@@ -315,6 +316,11 @@ public sealed class NexusDbContext(DbContextOptions<NexusDbContext> options) : I
         {
             e.Property(s => s.Id).ValueGeneratedNever();
             e.Property(s => s.Cadence).HasConversion<string>();
+        });
+        builder.Entity<ModelServer>(e =>
+        {
+            e.Property(s => s.Id).ValueGeneratedNever();
+            e.Property(s => s.Api).HasConversion<string>();
         });
         builder.Entity<MachineSoftware>(e =>
         {

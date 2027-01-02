@@ -6,7 +6,7 @@ using Sockless.Nexus.Integrations.Notifications;
 namespace Sockless.Nexus.Features.Reports;
 
 /// <summary>Makes the reports that are due, and tells the receivers of alerts about them. It only reads what is stored.</summary>
-public sealed class MakeReports(IServiceScopeFactory scopes, DatabaseStartup database, ILogger<MakeReports> logger) : BackgroundService
+public sealed class MakeReports(IServiceScopeFactory scopes, DatabaseStartup database, LanguageModel model, ILogger<MakeReports> logger) : BackgroundService
 {
     /// <summary>After this, a message that didn't arrive isn't worth sending any more.</summary>
     public static readonly TimeSpan Patience = TimeSpan.FromDays(1);
@@ -50,6 +50,8 @@ public sealed class MakeReports(IServiceScopeFactory scopes, DatabaseStartup dat
             db.Reports.Add(report);
             schedule.LastDue = due;
             await db.SaveChangesAsync(ct); // together, so that it is made once
+            if (schedule.Summarise && await model.ReadyAsync(ct) is { CanAsk: true })
+                await scope.ServiceProvider.GetRequiredService<SummariseReport>().StartAsync(report, ct);
         }
 
         foreach (var report in await db.Reports.Where(r => r.SendUntil != null).OrderBy(r => r.MadeAt).ToListAsync(ct))

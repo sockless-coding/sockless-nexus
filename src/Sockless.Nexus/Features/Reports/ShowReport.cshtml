@@ -7,6 +7,23 @@
     <div><h1>@report.Title</h1><p>Made by @(report.By ?? "the schedule") at @Labels.Time(report.MadeAt). Times are in UTC.</p></div>
     <div class="actions"><button class="btn" type="button" data-print><svg class="icon" aria-hidden="true"><use href="/icons.svg#printer"/></svg>Print or save as PDF</button></div>
 </div>
+@if (Model.Model.IsOn || report.Summary is not null)
+{
+    <section class="card" id="summary">
+        <div class="card-header"><h2>Summary</h2>
+        @if (!Model.IsWriting) { <form method="post"><button class="btn" type="submit" asp-page-handler="Summarise" disabled="@(!Model.Model.CanAsk)"><svg class="icon" aria-hidden="true"><use href="/icons.svg#sparkles"/></svg>@(report.Summary is null ? "Write a summary" : "Write it again")</button></form> }
+        </div>
+        @if (report.Summary is { } summary)
+        {
+            <p class="lines">@summary</p>
+            <p class="secondary small">Written by the language model @report.SummaryBy at @Labels.Time(report.SummaryAt!.Value). It can be wrong. Everything below comes from Nexus itself.</p>
+        }
+        @if (Model.IsWriting) { <p class="callout" role="status" data-live hx-get="/reports/@report.Id" hx-trigger="every 3s" hx-target="#summary" hx-select="#summary" hx-swap="outerHTML" hx-push-url="false" hx-sync="closest .shell:drop">The language model is writing. That can take a few minutes, and you can leave this page.</p> }
+        else if (report.SummaryProblem is { } problem) { <p class="callout warning no-print">There is no new summary. @problem</p> }
+        else if (Model.Model.Obstacle is { } obstacle) { <p class="secondary no-print">@obstacle</p> }
+        else if (report.Summary is null) { <p class="secondary no-print">The language model can write a few lines about what stands out. For that, it gets the names and texts in this report.</p> }
+    </section>
+}
 @foreach (var group in report.Sections.GroupBy(s => s.IsNow))
 {
     <h2>@(group.Key ? "When it was made" : "In this period")</h2>

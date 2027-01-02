@@ -14,6 +14,7 @@
                 <field-error for="Input.Cadence" /></div>
             <div class="field"><label asp-for="Input.At">At (UTC)</label><input asp-for="Input.At" type="time" required><field-error for="Input.At" /></div>
         </div>
+        <div class="check"><input asp-for="Input.Summarise" type="checkbox"><label asp-for="Input.Summarise">Let the language model write a summary on top</label><p class="hint">Only when it can be asked at that moment. The report never waits for it, and you can ask for a summary later.</p></div>
     </section>
     <section class="card">
         <div class="check"><input asp-for="Input.Send" type="checkbox"><label asp-for="Input.Send">Send a message when it is ready</label>

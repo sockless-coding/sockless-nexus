@@ -17,6 +17,7 @@ public sealed class EditScheduleModel(NexusDbContext db, MakeReports maker) : Pa
         [EnumDataType(typeof(ReportCadence))] public ReportCadence Cadence { get; set; }
         public TimeOnly At { get; set; }
         public bool Send { get; set; }
+        public bool Summarise { get; set; }
         [StringLength(300)] public string? Address { get; set; }
     }
 
@@ -27,7 +28,7 @@ public sealed class EditScheduleModel(NexusDbContext db, MakeReports maker) : Pa
     public async Task OnGetAsync(CancellationToken ct)
     {
         var schedule = await LoadAsync(ct) ?? new();
-        Input = new() { Cadence = schedule.Cadence, At = schedule.At, Send = schedule.Send, Address = schedule.Address.OrNull() ?? $"{Request.Scheme}://{Request.Host}" };
+        Input = new() { Cadence = schedule.Cadence, At = schedule.At, Send = schedule.Send, Summarise = schedule.Summarise, Address = schedule.Address.OrNull() ?? $"{Request.Scheme}://{Request.Host}" };
     }
 
     public async Task<IActionResult> OnPostAsync(CancellationToken ct)
@@ -46,7 +47,7 @@ public sealed class EditScheduleModel(NexusDbContext db, MakeReports maker) : Pa
 
         var schedule = existing ?? new();
         var before = schedule.Snapshot();
-        (schedule.Cadence, schedule.At, schedule.Send, schedule.Address) = (Input.Cadence, Input.At, Input.Send, address);
+        (schedule.Cadence, schedule.At, schedule.Send, schedule.Summarise, schedule.Address) = (Input.Cadence, Input.At, Input.Send, Input.Summarise, address);
         // Starts with the next one. Otherwise saving would make a report at once.
         schedule.LastDue = schedule.DueAt(DateTimeOffset.UtcNow) ?? default;
         if (existing is null)

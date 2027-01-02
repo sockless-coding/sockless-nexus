@@ -17,6 +17,7 @@ A self-hosted inventory of every device in a home lab: what it is, what it is co
 - **Backups of machines:** what Proxmox Backup Server and Veeam have, how recent it is, which jobs fail, and which virtual machines have no backup at all.
 - **History and alerts** by webhook or email, for example for a device that nobody knows.
 - **Reports:** what happened in a week or month and what needs attention now, to print or save as PDF. Made when you ask, or on a schedule.
+- **A language model, if you have one:** it writes a summary on top of a report. Optional, and your own server will do.
 - **Roles and audit log:** Viewer, Operator and Admin, and a record of every change.
 
 What you enter yourself is never overwritten, and a device never disappears because a source was unreachable.
@@ -329,6 +330,19 @@ Under **Devices** > **UPSs**, open **When it runs low** of a UPS. Choose the mac
 It can take 5 minutes before a machine hears of it, so leave time for that. What runs in another machine goes first, and the machine that the UPS is connected to goes last. They stay off until somebody turns them on.
 
 Nexus needs power itself for this, and so does the network. It also never shuts down the machine that it runs on. So let NUT or the Eaton software shut down that one, and keep it on the others as a second line.
+
+## Reports
+
+Under **Reports**, make one of any period in the last year, and print it or save it as PDF. It has what happened in that time, and how things are now. An Admin can have one made every week or month under **Schedule**.
+
+### With a language model
+
+Optional. An Admin sets one up under **Language model**: a server with the API of OpenAI, Anthropic or Ollama. LLM Router, llama.cpp, vLLM and LM Studio speak that of OpenAI. It then writes a summary on top of a report when you ask.
+
+- **Nothing depends on it.** When the server is off or the model isn't loaded, its buttons say so and the rest works as always. Nexus never makes LLM Router or Ollama load a model. For a server that doesn't say what is loaded, such as a service on the internet, allow asking it anyway.
+- **It gets names, addresses and problems of your devices**, never passwords or configurations. Turn off the logging of whole requests on the server, and give Nexus a key of its own.
+- It can be wrong. Figures, tables and lists always come from Nexus.
+- Ollama cuts off long texts when its context is small. Give it at least 16,000 tokens (`OLLAMA_CONTEXT_LENGTH=16384`).
 
 ## On your phone
 
