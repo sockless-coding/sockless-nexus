@@ -6,8 +6,9 @@
 # It REMOVES APPS AND THEIR DATA. Only for a Windows machine that is thrown away afterwards, such as a VM with a snapshot.
 #
 # First make two accounts, one of them without administrator rights, and install the same app from the Store for both. Start it once as each.
-# As the one without those rights, also install a program for that user alone, such as the other copy of the same app:
-#   winget install --id Spotify.Spotify --exact --source winget
+# As the one without those rights, also install a program for that user alone. It doesn't have to be the same app, such as:
+#   winget install --id Microsoft.VisualStudioCode --exact --source winget --scope user
+# The installer of Spotify ended with code 29 where the app from the Store was there already.
 # Stay signed in as that user, and run this as administrator (Get-AppxPackage shows the PackageFamilyName of an app):
 #   .\dev\try-repairs.ps1 -ThrowawayMachine [-App <package family name>] [-Id <id in winget>] [-Account <PC\user>]
 # Watch the screen of that user meanwhile: does a window or a question appear? Then go back to the snapshot, and do it again while both are open.
