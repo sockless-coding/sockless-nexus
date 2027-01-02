@@ -1,6 +1,6 @@
 # Where the project stands
 
-Last updated: 2027-01-01. Read this first when picking the work up again, and update it at the end of a session.
+Last updated: 2027-01-02. Read this first when picking the work up again, and update it at the end of a session.
 
 ## Done
 
@@ -104,6 +104,7 @@ The security review looked at role checks, secrets, certificates and host keys, 
 14. Install Nexus on a phone, add a passkey there, and sign in with it. It needs HTTPS with a trusted certificate
 15. Compare the waiting updates of a real Proxmox VE, Proxmox Backup Server, UniFi and pfSense with what they show themselves, and enter when the support of the switches ends
 16. On the throwaway Windows machine of the trials, with the agent of 2027.1.3: update an app from the Store and a program of one user, closed and open, and watch that no window appears
+17. Phases 30 and 31 are proposed: reports, with a language model as an option, and Ask Nexus. Open questions 7 to 9 in the plan come first
 
 ## Not proven yet
 
