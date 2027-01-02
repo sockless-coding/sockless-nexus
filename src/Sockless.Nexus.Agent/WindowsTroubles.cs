@@ -118,6 +118,8 @@ internal static partial class WindowsTroubles
     /// <summary>Only copies that the same person gets to see. What one user has is no second copy for another.</summary>
     private static IEnumerable<SoftwareTrouble> Twice(List<(string Name, string Version)> programs, List<StoreApp> apps, List<UserPrograms> users, Dictionary<string, HashSet<string>> owners)
     {
+        // A web app of a browser is no copy: it has nothing to update, and is in nobody's way.
+        users = [.. users.Select(u => u with { Programs = [.. u.Programs.Where(p => !p.IsWebApp)] })];
         static string With(string version) => version == "" ? "" : $" {version}";
         foreach (var app in apps.Where(a => !a.Id.StartsWith("Microsoft.MicrosoftEdge", StringComparison.Ordinal))) // Windows brings that one in two parts
         {

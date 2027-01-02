@@ -28,7 +28,8 @@ internal sealed record UpdateAnswer(List<WindowsUpdate> Updates, List<string> Fa
 
 /// <param name="Key">What Windows calls it in the list of this user.</param>
 /// <param name="Package">Its id in winget. Null when winget doesn't know it.</param>
-internal sealed record UserProgram(string Key, string Name, string Version, string? Package = null, string? Available = null);
+/// <param name="IsWebApp">A page that a browser installed as an app. It often has the name of a real program, and is never updated by itself.</param>
+internal sealed record UserProgram(string Key, string Name, string Version, string? Package = null, string? Available = null, bool IsWebApp = false);
 
 /// <param name="IsSignedIn">When this was read. Only then something can be changed for them.</param>
 /// <param name="Problem">With winget in their session.</param>
@@ -331,7 +332,9 @@ internal sealed partial class WindowsSoftware(Tool.Runner run, Action<string>? s
     internal static UserPrograms WithPackages(UserPrograms user, List<WingetPackage> packages)
     {
         var known = packages.ToLookup(p => p.Name);
-        return user with { Programs = [.. user.Programs.Select(p => known[p.Name].FirstOrDefault() is { } package ? p with { Version = package.Version, Package = package.Id, Available = package.Available } : p)] };
+        var times = user.Programs.Where(p => !p.IsWebApp).CountBy(p => p.Name).ToDictionary();
+        // winget only tells the name. When several programs have it, the version has to say which one it means.
+        return user with { Programs = [.. user.Programs.Select(p => !p.IsWebApp && known[p.Name].FirstOrDefault(k => times[p.Name] == 1 || k.Version == p.Version) is { } package ? p with { Version = package.Version, Package = package.Id, Available = package.Available } : p)] };
     }
 
     /// <summary>APPINSTALLER_CLI_ERROR_NO_APPLICATIONS_FOUND</summary>
@@ -399,7 +402,7 @@ internal sealed partial class WindowsSoftware(Tool.Runner run, Action<string>? s
             {
                 using var list = Registry.Users.OpenSubKey($@"{sid}\SOFTWARE\{Uninstall}");
                 // Users write this themselves, so there is an end to how much of it is taken.
-                now.Add(new(sid, AccountOf(sid), [.. Programs(list).Take(500).Select(p => new UserProgram(Short(p.Key), Short(p.Name), Short(p.Version)))], IsSignedIn: true));
+                now.Add(new(sid, AccountOf(sid), [.. Programs(list).Take(500).Select(p => new UserProgram(Short(p.Key), Short(p.Name), Short(p.Version), IsWebApp: p.IsWebApp))], IsSignedIn: true));
             }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException or SecurityException)
             {
@@ -431,16 +434,19 @@ internal sealed partial class WindowsSoftware(Tool.Runner run, Action<string>? s
     }
 
     [SupportedOSPlatform("windows")]
-    private static IEnumerable<(string Key, string Name, string Version)> Programs(RegistryKey? list)
+    private static IEnumerable<(string Key, string Name, string Version, bool IsWebApp)> Programs(RegistryKey? list)
     {
         foreach (var key in list?.GetSubKeyNames() ?? [])
         {
             using var program = list!.OpenSubKey(key);
             // What Windows itself hides in its list: parts of programs, and updates of them.
             if (program?.GetValue("DisplayName") is string name && name.Trim() != "" && program.GetValue("SystemComponent") is not 1 && program.GetValue("ParentKeyName") is null)
-                yield return (key, name.Trim(), program.GetValue("DisplayVersion") as string ?? "");
+                yield return (key, name.Trim(), program.GetValue("DisplayVersion") as string ?? "", IsWebApp(program.GetValue("UninstallString") as string));
         }
     }
+
+    /// <summary>Chrome, Edge, Brave and others that are made from Chromium remove one of these by its id.</summary>
+    internal static bool IsWebApp(string? uninstall) => uninstall?.Contains(" --uninstall-app-id=", StringComparison.OrdinalIgnoreCase) == true;
 
     [SupportedOSPlatform("windows")]
     private static (string Name, string Version)[] Programs()
@@ -481,7 +487,7 @@ internal sealed partial class WindowsSoftware(Tool.Runner run, Action<string>? s
                 .. from a in found?.StoreApps ?? [] where !packages.Contains(a.Name) select new SoftwareItemReport(a.Id, a.Name, SoftwareForm.StoreApp) { Version = a.Version, IsManaged = StoreId().IsMatch(a.Id) },
                 .. from u in found?.Updates ?? [] select new SoftwareItemReport(u.Id, u.Title, SoftwareForm.SystemUpdate) { Available = u.Kb, IsSecurity = u.Security, IsManaged = true },
                 // Last, because users decide what is in it, and Nexus only takes so many.
-                .. from u in found?.Users ?? [] from p in u.Programs select new SoftwareItemReport(IdOf(u, p), p.Name, SoftwareForm.UserApplication) { Version = p.Version, Available = p.Available, IsManaged = u.IsSignedIn && p.Package is not null, User = u.Account },
+                .. from u in found?.Users ?? [] from p in u.Programs select new SoftwareItemReport(IdOf(u, p), p.IsWebApp ? $"{p.Name} (web app)" : p.Name, SoftwareForm.UserApplication) { Version = p.Version, Available = p.Available, IsManaged = u.IsSignedIn && p.Package is not null, User = u.Account },
             ],
         };
     }
