@@ -1230,7 +1230,8 @@ Why apps on a Windows machine are not updated, such as a game from the Store, or
 - [x] A page for each machine with what each of these means and what to try, and a button to look again
 - [ ] A trial with the real agent, on a machine with such a problem
 - [ ] A trial on a throwaway Windows machine with `dev/try-repairs.ps1`: whether both repairs below work from SYSTEM, and what happens to the data of the app
-- [ ] Removing one of two copies, for one user, with a preview
+- [ ] Removing a program or an app from the Store for one user, with a preview. Also one of two copies. The button for an app from the Store is next to Update, and removing never asks for the update first. The preview says that the data of the app goes too, such as worlds
+- [ ] Proposed: a warning when a game has two folders with its files. Then Windows can have the new version registered while the old one starts, and the Store finds no update
 - [ ] Registering an app from the Store again for one user, with a preview
 - [ ] The same for Linux, such as a package that is only half installed
 
