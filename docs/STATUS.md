@@ -94,6 +94,7 @@ Last updated: 2027-01-02. Read this first when picking the work up again, and up
 - Added to phase 32: which open apps are in the way of an update. After release 2027.1.5, in the agent
 - Added to phase 32: removing an app from the Store or a program for one user, after a preview. After release 2027.1.5. Agents need the release after that too
 - Fixed in phase 3: when pfSense refuses a script at once, for example because sudo is missing, Nexus always says why. Sometimes it gave an error without an explanation. After release 2027.1.5
+- Release 2027.1.6, with removing an app for one user, the apps that are in the way of an update, and fixes for web apps and pfSense
 - Phase 13, except for the trial: the first release (2026.12.1), release workflow, backup and restore, README with setup per vendor, and a security review
 
 The security review looked at role checks, secrets, certificates and host keys, commands and scripts, what agents and devices send, uploads, CSV, logs, the containers and known problems in packages. It found one thing: on Windows, any local user could prepare the folder for the agent's credential and read it later. It is in Program Files now.
@@ -102,8 +103,8 @@ The security review looked at role checks, secrets, certificates and host keys, 
 
 1. The trial against the real lab, by its owner: read only at first. Started, with a Juniper switch
 2. OPNsense, and the template for Nexus in Port. Later perhaps the port forwards of pfSense under Exposures
-3. Update Gate (2027.1.1), Port (2027.1.0) and Nexus (2027.1.5) where they run, and add Gate and Port as sources. That also tries Exposures and the scans of container images for the first time
-4. Watch one older agent, from 2026.12.4 on, update itself to 2027.1.5
+3. Update Gate (2027.1.1), Port (2027.1.0) and Nexus (2027.1.6) where they run, and add Gate and Port as sources. That also tries Exposures and the scans of container images for the first time
+4. Watch one older agent, from 2026.12.4 on, update itself to 2027.1.6
 5. Software on a throwaway Windows machine, before allowing changes on a real one. Then a Debian VM with a snapshot
 6. Look at the health of a real NAS, and compare the words it uses for RAID groups and volumes with those that Nexus knows
 7. Add Home Assistant as a source, a test instance first, and merge it with its virtual machine
