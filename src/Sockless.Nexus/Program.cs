@@ -16,6 +16,7 @@ using Sockless.Nexus.Features.Agents;
 using Sockless.Nexus.Features.Alerts;
 using Sockless.Nexus.Features.Api;
 using Sockless.Nexus.Features.Auth;
+using Sockless.Nexus.Features.Reports;
 using Sockless.Nexus.Features.Software;
 using Sockless.Nexus.Features.Zigbee;
 using Sockless.Nexus.Integrations.Gate;
@@ -100,6 +101,8 @@ services.AddScoped<FindProblems>();
 services.AddHttpClient<Notifier>(http => http.Timeout = TimeSpan.FromSeconds(10)).ConfigurePrimaryHttpMessageHandler(() => new SocketsHttpHandler { AllowAutoRedirect = false }).RemoveAllLoggers();
 services.AddHttpClient<AgentDownloads>(http => http.Timeout = TimeSpan.FromSeconds(30)).RemoveAllLoggers();
 services.AddSingleton(NexusVersion.OfThisBuild);
+services.AddScoped<StatusReport>();
+services.AddSingleton<MakeReports>().AddHostedService(provider => provider.GetRequiredService<MakeReports>());
 services.AddSingleton<WatchForProblems>().AddHostedService(provider => provider.GetRequiredService<WatchForProblems>());
 
 services.AddDataProtection().SetApplicationName("sockless-nexus");

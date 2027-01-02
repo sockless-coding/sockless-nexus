@@ -1,0 +1,17 @@
+@page "/reports/new"
+@model MakeReportModel
+@using Sockless.Nexus.Features.Reports
+@{ ViewData["Title"] = "Make a report"; ViewData["Section"] = "Reports"; }
+<p class="breadcrumbs"><a href="/reports">Reports</a> / New</p>
+<div class="page-header"><div><h1>Make a report</h1><p>It is made from what Nexus already knows. No device is contacted for it.</p></div></div>
+<form method="post" class="form">
+    <partial name="/Common/Layout/_Errors.cshtml" />
+    <section class="card">
+        <div class="columns">
+            <div class="field"><label asp-for="Input.From">First day</label><input asp-for="Input.From" type="date" min="@MakeReportModel.Oldest.ToString("yyyy-MM-dd")" max="@MakeReportModel.Today.ToString("yyyy-MM-dd")" required><field-error for="Input.From" /></div>
+            <div class="field"><label asp-for="Input.To">Last day</label><input asp-for="Input.To" type="date" min="@MakeReportModel.Oldest.ToString("yyyy-MM-dd")" max="@MakeReportModel.Today.ToString("yyyy-MM-dd")" required><field-error for="Input.To" /></div>
+        </div>
+        <p class="hint">Days are in UTC. Problems, missing devices, waiting updates, backups and support are always as they are now, also for a period in the past.</p>
+    </section>
+    <div class="actions"><button class="btn primary" type="submit">Make the report</button><a class="btn" href="/reports">Cancel</a></div>
+</form>

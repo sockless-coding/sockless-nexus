@@ -44,6 +44,8 @@ public sealed class NexusDbContext(DbContextOptions<NexusDbContext> options) : I
     public DbSet<HistoryEvent> Events => Set<HistoryEvent>();
     public DbSet<Alert> Alerts => Set<Alert>();
     public DbSet<AlertSettings> AlertSettings => Set<AlertSettings>();
+    public DbSet<Report> Reports => Set<Report>();
+    public DbSet<ReportSchedule> ReportSchedules => Set<ReportSchedule>();
     public DbSet<ApiToken> ApiTokens => Set<ApiToken>();
     public DbSet<Distinction> Distinctions => Set<Distinction>();
 
@@ -302,6 +304,17 @@ public sealed class NexusDbContext(DbContextOptions<NexusDbContext> options) : I
             e.Property(s => s.WebhookFormat).HasConversion<string>();
             e.Property(s => s.MailSecurity).HasConversion<string>();
             e.PrimitiveCollection(s => s.Muted).ElementType().HasConversion<string>();
+        });
+        builder.Entity<Report>(e =>
+        {
+            e.Property(r => r.Id).ValueGeneratedNever();
+            Json(e.Property(r => r.Sections));
+            e.HasIndex(r => r.MadeAt);
+        });
+        builder.Entity<ReportSchedule>(e =>
+        {
+            e.Property(s => s.Id).ValueGeneratedNever();
+            e.Property(s => s.Cadence).HasConversion<string>();
         });
         builder.Entity<MachineSoftware>(e =>
         {
