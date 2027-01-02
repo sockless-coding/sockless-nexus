@@ -25,6 +25,10 @@ public sealed class EditModelServerModel(NexusDbContext db, SecretVault vault, L
         [StringLength(1000)] public string? Key { get; set; }
         public bool RemoveKey { get; set; }
         public bool AskWhenUnknown { get; set; }
+
+        /// <summary>A certificate that was accepted in the form, and the address that showed it.</summary>
+        [RegularExpression("^[0-9A-Fa-f]{64}$")] public string? AcceptedPin { get; set; }
+        [StringLength(300)] public string? AcceptedFor { get; set; }
     }
 
     [BindProperty] public ServerInput Input { get; set; } = new();
@@ -32,14 +36,86 @@ public sealed class EditModelServerModel(NexusDbContext db, SecretVault vault, L
 
     /// <summary>An unknown certificate that the test met.</summary>
     public string? Offered { get; private set; }
-    public List<string> Models { get; private set; } = [];
+
+    /// <summary>What the server has, to choose from. Empty when that isn't known: then the name is typed.</summary>
+    public List<ServerModel> Models { get; private set; } = [];
+
+    /// <summary>Why there is no list.</summary>
+    public string? ListProblem { get; private set; }
+
+    /// <summary>An unknown certificate that asking for the list met.</summary>
+    public string? ListPin { get; private set; }
 
     public async Task OnGetAsync(CancellationToken ct)
+    {
+        await LoadAsync(ct);
+        if (Server is { Api: not ModelApi.Off } server)
+            await ListAsync(model.ConnectionOf(server), ct);
+    }
+
+    private async Task LoadAsync(CancellationToken ct)
     {
         Server = await db.ModelServers.SingleOrDefaultAsync(ct);
         if (Server is { } server)
             Input = new() { Api = server.Api, Address = server.Address, AllowHttp = server.Address != "" && !PinnedHttp.IsEncrypted(server.Address), Model = server.Model, AskWhenUnknown = server.AskWhenUnknown };
     }
+
+    /// <summary>Asks the server in the form what it has, before anything is saved.</summary>
+    public async Task<IActionResult> OnPostModelsAsync(CancellationToken ct)
+    {
+        Server = await db.ModelServers.SingleOrDefaultAsync(ct);
+        var address = CheckAddress();
+        CheckKey();
+        if (Input.Api == ModelApi.Off)
+            ListProblem = "Choose an API first.";
+        else if (!ModelState.IsValid)
+            ListProblem = string.Join(" ", ModelState.Values.SelectMany(v => v.Errors).Select(e => e.ErrorMessage));
+        else
+            await ListAsync(new(Input.Api, address!, "", KeyFor(address!), PinFor(address!)), ct);
+        ModelState.Clear();
+        return Page();
+    }
+
+    private async Task ListAsync(ModelConnection connection, CancellationToken ct)
+    {
+        try
+        {
+            using var talk = new ModelTalk(connection, patience: LanguageModel.Look);
+            Models = [.. (await talk.ModelsAsync(ct)).OrderByDescending(m => m.IsLoaded == true).ThenBy(m => m.Name, StringComparer.OrdinalIgnoreCase)];
+            if (Models.Count == 0)
+                ListProblem = "The server doesn't say which models it has. Enter the name.";
+            if (Input.Model.OrNull() is { } name && ModelTalk.Find(Models, name.Trim()) is { } found)
+                Input.Model = found.Name;
+        }
+        catch (SourceException e)
+        {
+            (ListProblem, ListPin) = (e.Message, (e as UntrustedSourceException)?.Fingerprint);
+            if (ListPin is not null)
+                (Input.AcceptedPin, Input.AcceptedFor) = (null, connection.Address);
+        }
+    }
+
+    private string? CheckAddress()
+    {
+        var address = ParseAddress(Input.Address ?? "");
+        if (address is null)
+            ModelState.AddModelError("Input.Address", "Enter the address of the server, such as https://models.example.com.");
+        else if (!PinnedHttp.IsEncrypted(address) && !Input.AllowHttp)
+            ModelState.AddModelError("Input.Address", "This is HTTP. Everyone on the way can read what is sent. Use HTTPS, or allow it below.");
+        return address;
+    }
+
+    private void CheckKey()
+    {
+        if (Input.Key?.Any(c => char.IsControl(c) || c > 126) == true)
+            ModelState.AddModelError("Input.Key", "This can't be a key.");
+    }
+
+    // The key and the accepted certificate belong to the server that they were entered for.
+    private string? KeyFor(string address) => Input.Key.OrNull()
+        ?? (Server is { ProtectedKey: not "" } server && server.Address == address && !Input.RemoveKey ? vault.RevealText(server.ProtectedKey) : null);
+
+    private string? PinFor(string address) => Input.AcceptedPin is { } accepted && Input.AcceptedFor == address ? accepted : Server?.Address == address ? Server.Pin : null;
 
     public async Task<IActionResult> OnPostAsync(CancellationToken ct)
     {
@@ -53,25 +129,14 @@ public sealed class EditModelServerModel(NexusDbContext db, SecretVault vault, L
         }
         else
         {
-            var address = ParseAddress(Input.Address ?? "");
-            if (address is null)
-                ModelState.AddModelError("Input.Address", "Enter the address of the server, such as https://models.example.com.");
-            else if (!PinnedHttp.IsEncrypted(address) && !Input.AllowHttp)
-                ModelState.AddModelError("Input.Address", "This is HTTP. Everyone on the way can read what is sent. Use HTTPS, or allow it below.");
+            var address = CheckAddress();
             if (Input.Model.OrNull() is not { } name || name.Any(char.IsControl))
-                ModelState.AddModelError("Input.Model", "Enter the name of the model, as the server knows it.");
-            if (Input.Key?.Any(c => char.IsControl(c) || c > 126) == true)
-                ModelState.AddModelError("Input.Key", "This can't be a key.");
+                ModelState.AddModelError("Input.Model", "Choose a model, or enter its name.");
+            CheckKey();
             if (!ModelState.IsValid)
                 return Page();
 
-            // The key and the accepted certificate belong to the server that they were entered for.
-            if (address != server.Address)
-                (server.Pin, server.ProtectedKey) = (null, "");
-            if (Input.Key.OrNull() is { } key)
-                server.ProtectedKey = vault.ProtectText(key);
-            else if (Input.RemoveKey)
-                server.ProtectedKey = "";
+            (server.Pin, server.ProtectedKey) = (PinFor(address!), KeyFor(address!) is { } key ? vault.ProtectText(key) : "");
             (server.Api, server.Address, server.Model, server.AskWhenUnknown) = (Input.Api, address!, Input.Model!.Trim(), Input.AskWhenUnknown);
         }
 
@@ -88,7 +153,7 @@ public sealed class EditModelServerModel(NexusDbContext db, SecretVault vault, L
     public async Task<IActionResult> OnPostTestAsync(CancellationToken ct)
     {
         ModelState.Clear();
-        await OnGetAsync(ct);
+        await LoadAsync(ct);
         if (Server is not { Api: not ModelApi.Off } server)
             return BadRequest();
         model.Forget();
@@ -97,7 +162,7 @@ public sealed class EditModelServerModel(NexusDbContext db, SecretVault vault, L
             using var talk = new ModelTalk(model.ConnectionOf(server), "Answer with one short sentence.", patience: TestTime);
             if (LanguageModel.ObstacleOf(await talk.StateAsync(ct), server) is { } obstacle)
             {
-                Models = await talk.ModelsAsync(ct);
+                await ListAsync(model.ConnectionOf(server), ct);
                 ModelState.AddModelError("", obstacle);
                 return Page();
             }

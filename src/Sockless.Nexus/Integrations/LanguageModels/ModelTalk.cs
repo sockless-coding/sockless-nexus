@@ -11,6 +11,9 @@ public sealed record ModelConnection(ModelApi Api, string Address, string Model,
 /// <summary>Unknown: the server doesn't say. Missing: it says that it has no such model.</summary>
 public enum ModelState { Loaded, NotLoaded, Missing, Unknown }
 
+/// <param name="IsLoaded">Null when the server doesn't say.</param>
+public sealed record ServerModel(string Name, bool? IsLoaded);
+
 /// <summary>Something that the model may look up.</summary>
 /// <param name="Parameters">What it takes, as a JSON schema.</param>
 public sealed record ModelTool(string Name, string Description, JsonObject Parameters);
@@ -39,7 +42,7 @@ public sealed partial class ModelTalk : IDisposable
 
     public ModelTalk(ModelConnection connection, string system = "", IEnumerable<ModelTool>? tools = null, TimeSpan? patience = null)
     {
-        (_connection, _system) = (connection, system);
+        (_connection, _system, Model) = (connection, system, connection.Model);
         _http = new(connection.Address, connection.Pin, timeout: patience ?? Patience);
         if (connection.Api == ModelApi.Anthropic)
             _http.AddHeader("anthropic-version", "2023-06-01");
@@ -58,27 +61,51 @@ public sealed partial class ModelTalk : IDisposable
 
     public void Dispose() => _http.Dispose();
 
+    /// <summary>The name of the model. In the spelling of the server, once <see cref="StateAsync"/> found it there.</summary>
+    public string Model { get; private set; }
+
     /// <summary>Whether the model can answer without being loaded first. Asking this loads nothing.</summary>
     public async Task<ModelState> StateAsync(CancellationToken ct)
     {
-        // LLM Router says it for all three APIs.
-        if (await TryGetAsync("v1/models/capabilities", ct) is { } all && Items(all, "data") is { Count: > 0 } models && models.Exists(m => m.TryGetProperty("loaded", out _)))
-            return models.Find(m => Text(m, "id") == _connection.Model) is { ValueKind: JsonValueKind.Object } model
-                ? model.TryGetProperty("loaded", out var loaded) && loaded.ValueKind == JsonValueKind.True ? ModelState.Loaded : ModelState.NotLoaded : ModelState.Missing;
-        if (_connection.Api != ModelApi.Ollama || await TryGetAsync("api/ps", ct) is not { } running)
-            return ModelState.Unknown;
-        if (Items(running, "models").Exists(m => IsSame(Text(m, "name")) || IsSame(Text(m, "model"))))
-            return ModelState.Loaded;
-        return (await ModelsAsync(ct)).Exists(IsSame) ? ModelState.NotLoaded : ModelState.Missing;
-
-        // Ollama adds the tag itself when nobody gave one.
-        bool IsSame(string? name) => name is not null && (name == _connection.Model || name == _connection.Model + ":latest");
+        var models = await ModelsAsync(ct);
+        if (Find(models, _connection.Model) is { } model)
+        {
+            Model = model.Name;
+            return model.IsLoaded switch { true => ModelState.Loaded, false => ModelState.NotLoaded, null => ModelState.Unknown };
+        }
+        // A service on the internet may know more names than it lists.
+        return models.Exists(m => m.IsLoaded is not null) ? ModelState.Missing : ModelState.Unknown;
     }
 
-    /// <summary>The names of the models that the server has. Empty when it doesn't say.</summary>
-    public async Task<List<string>> ModelsAsync(CancellationToken ct) => _connection.Api == ModelApi.Ollama
-        ? [.. Items(await TryGetAsync("api/tags", ct), "models").Select(m => Text(m, "name")).OfType<string>()]
-        : [.. Items(await TryGetAsync("v1/models", ct), "data").Select(m => Text(m, "id")).OfType<string>()];
+    /// <summary>The models that the server has. Empty when it doesn't say. Asking this loads nothing.</summary>
+    public async Task<List<ServerModel>> ModelsAsync(CancellationToken ct)
+    {
+        // LLM Router says what is loaded for all three APIs.
+        if (await TryGetAsync("v1/models/capabilities", ct) is { } all && Items(all, "data") is { Count: > 0 } models && models.Exists(m => m.TryGetProperty("loaded", out _)))
+            return [.. from m in models let name = Text(m, "id") where name is not null select new ServerModel(name, Get(m, "loaded").ValueKind == JsonValueKind.True)];
+        if (_connection.Api != ModelApi.Ollama)
+            return [.. Items(await TryGetAsync(_connection.Api == ModelApi.Anthropic ? "v1/models?limit=1000" : "v1/models", ct), "data").Select(m => Text(m, "id")).OfType<string>().Select(n => new ServerModel(n, null))];
+
+        var names = Items(await TryGetAsync("api/tags", ct), "models").Select(m => Text(m, "name")).OfType<string>();
+        var running = await TryGetAsync("api/ps", ct) is { } answer ? Items(answer, "models").Select(m => Text(m, "name")).OfType<string>().ToHashSet() : null;
+        return [.. names.Union(running ?? []).Select(n => new ServerModel(n, running?.Contains(n)))];
+    }
+
+    /// <summary>
+    /// The model that a person means. People don't always type capitals as the server has them, and servers can be strict about it. When
+    /// that fits two, it is neither.
+    /// </summary>
+    public static ServerModel? Find(List<ServerModel> models, string name)
+    {
+        // Ollama adds the tag itself when nobody gave one.
+        foreach (var wanted in new[] { name, name + ":latest" })
+            if (models.Find(m => m.Name == wanted) is { } exact)
+                return exact;
+        foreach (var wanted in new[] { name, name + ":latest" })
+            if (models.FindAll(m => m.Name.Equals(wanted, StringComparison.OrdinalIgnoreCase)) is [var only])
+                return only;
+        return null;
+    }
 
     public void Say(string text) => _messages.Add(Message("user", text));
 
@@ -106,7 +133,7 @@ public sealed partial class ModelTalk : IDisposable
     /// <exception cref="SourceException">There is no usable answer.</exception>
     public async Task<ModelAnswer> AnswerAsync(CancellationToken ct, bool mayLook = true)
     {
-        var body = new JsonObject { ["model"] = _connection.Model, ["messages"] = _messages.DeepClone() };
+        var body = new JsonObject { ["model"] = Model, ["messages"] = _messages.DeepClone() };
         if (_connection.Api == ModelApi.Anthropic)
         {
             body["max_tokens"] = MaxTokens;

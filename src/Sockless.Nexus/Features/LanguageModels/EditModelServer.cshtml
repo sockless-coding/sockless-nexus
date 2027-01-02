@@ -15,19 +15,39 @@
         <form method="post"><input type="hidden" name="fingerprint" value="@offered"><button class="btn" type="submit" asp-page-handler="Trust">It is the same, accept it</button></form>
     </section>
 }
-@if (Model.Models.Count > 0) { <p class="callout">The server has: @string.Join(", ", Model.Models.Take(30))</p> }
 <form method="post" class="form" autocomplete="off">
     <section class="card">
         <div class="columns">
             <div class="field"><label asp-for="Input.Api">API</label>
                 <select asp-for="Input.Api"><option value="Off">Off</option><option value="OpenAi">OpenAI, and everything like it (LLM Router, llama.cpp, vLLM, LM Studio)</option><option value="Anthropic">Anthropic</option><option value="Ollama">Ollama</option></select>
                 <field-error for="Input.Api" /></div>
-            <div class="field"><label asp-for="Input.Model">Model</label><input asp-for="Input.Model" type="text" autocapitalize="off" spellcheck="false"><p class="hint">The name that the server uses for it.</p><field-error for="Input.Model" /></div>
+            <div class="field"><label asp-for="Input.Address">Address</label><input asp-for="Input.Address" type="text" autocapitalize="off" spellcheck="false" placeholder="https://models.example.com"><p class="hint">With a port if it needs one. Nexus connects from where it runs: in a container, localhost is the container itself.</p><field-error for="Input.Address" /></div>
         </div>
-        <div class="field"><label asp-for="Input.Address">Address</label><input asp-for="Input.Address" type="text" autocapitalize="off" spellcheck="false" placeholder="https://models.example.com"><p class="hint">With a port if it needs one. Nexus connects from where it runs: in a container, localhost is the container itself.</p><field-error for="Input.Address" /></div>
         <div class="check"><input asp-for="Input.AllowHttp" type="checkbox"><label asp-for="Input.AllowHttp">Allow HTTP</label><p class="hint">Everyone on the way can read the key and all that is sent, and change the answers. Only for a server on a network that you trust.</p></div>
         <div class="field"><label asp-for="Input.Key">API key</label><input asp-for="Input.Key" type="password" autocomplete="new-password"><p class="hint">@(Model.Server?.ProtectedKey is { Length: > 0 } ? "A key is saved. Leave this empty to keep it." : "Leave it empty when the server needs none. Give Nexus one of its own.")</p><field-error for="Input.Key" /></div>
         @if (Model.Server?.ProtectedKey is { Length: > 0 }) { <div class="check"><input asp-for="Input.RemoveKey" type="checkbox"><label asp-for="Input.RemoveKey">Remove the saved key</label></div> }
+        <div id="model-choice" class="field">
+            <label for="Input_Model">Model</label>
+            @if (Model.Models.Count > 0)
+            {
+                var chosen = Model.Input.Model ?? "";
+                <select id="Input_Model" name="Input.Model">
+                    @if (chosen == "") { <option value="">Choose one</option> }
+                    else if (!Model.Models.Exists(m => m.Name == chosen)) { <option value="@chosen" selected>@chosen (not on the list of the server)</option> }
+                    @foreach (var found in Model.Models) { <option value="@found.Name" selected="@(found.Name == chosen)">@found.Name@(found.IsLoaded == true ? " (loaded now)" : "")</option> }
+                </select>
+            }
+            else { <input asp-for="Input.Model" type="text" autocapitalize="off" spellcheck="false"> }
+            <field-error for="Input.Model" />
+            @if (Model.ListProblem is { } problem) { <p class="hint" role="status">@problem</p> }
+            @if ((Model.ListPin ?? Model.Input.AcceptedPin) is { } pin)
+            {
+                <input type="hidden" name="Input.AcceptedFor" value="@Model.Input.AcceptedFor">
+                <div class="check"><input id="Input_AcceptedPin" name="Input.AcceptedPin" type="checkbox" value="@pin" checked="@(Model.ListPin is null)"><label for="Input_AcceptedPin">It is the right server, accept its certificate</label><p class="hint">Fingerprint: <span class="mono">@pin</span></p></div>
+            }
+            <p class="hint">Choose it from what the server has, after filling in the fields above.</p>
+            <button class="btn" type="button" hx-post="/language-model?handler=Models" hx-target="#model-choice" hx-select="#model-choice" hx-swap="outerHTML" hx-push-url="false">@(Model.Models.Count > 0 ? "Ask the server again" : "Ask the server for its models")</button>
+        </div>
         <div class="check"><input asp-for="Input.AskWhenUnknown" type="checkbox"><label asp-for="Input.AskWhenUnknown">Also ask when the server doesn't say whether the model is loaded</label><p class="hint">Needed for a service on the internet. A server of your own may then load the model, and unload one that somebody uses. LLM Router and Ollama say it, and Nexus never makes those load one.</p></div>
     </section>
     <section class="card">

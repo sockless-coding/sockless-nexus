@@ -354,7 +354,11 @@ public sealed class InventoryTests(PostgresFixture postgres) : IAsyncDisposable
         Assert.Contains("nas-1", await browser.GetStringAsync($"/devices?location={home}", Ct)); // also what is in its rooms
 
         foreach (var id in (Guid[])[home, office])
-            Assert.Contains("still in use", await (await browser.SubmitAsync($"/locations/{id}", [], "?handler=Delete")).TextAsync());
+        {
+            var refused = await (await browser.SubmitAsync($"/locations/{id}", [], "?handler=Delete")).TextAsync();
+            Assert.Contains("still in use", refused);
+            Assert.Contains($"action=\"/locations/{id}\"", refused); // so Save doesn't delete
+        }
         await browser.SubmitAsync($"/devices/{device.Id}", [], "?handler=Delete");
         Assert.Equal("/locations", (await browser.SubmitAsync($"/locations/{office}", [], "?handler=Delete")).Headers.Location?.ToString());
     }
