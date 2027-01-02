@@ -335,6 +335,7 @@ public sealed class NexusDbContext(DbContextOptions<NexusDbContext> options) : I
         builder.Entity<MachineSoftware>(e =>
         {
             e.HasKey(m => m.SourceId);
+            Json(e.Property(m => m.Troubles).IsRequired(false));
             e.HasOne<Source>().WithOne().HasForeignKey<MachineSoftware>(m => m.SourceId).OnDelete(DeleteBehavior.Cascade);
         });
         builder.Entity<SoftwareItem>(e =>

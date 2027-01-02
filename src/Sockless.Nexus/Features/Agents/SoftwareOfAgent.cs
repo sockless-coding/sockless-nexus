@@ -8,7 +8,7 @@ namespace Sockless.Nexus.Features.Agents;
 /// <summary>What an agent says about software. It is input from a stranger: cleaned here, and never used to decide what is protected.</summary>
 internal static class SoftwareOfAgent
 {
-    private const int MaxItems = 10_000, MaxChanges = 2_000;
+    private const int MaxItems = 10_000, MaxChanges = 2_000, MaxTroubles = 200;
 
     /// <summary>Stores a whole list. Expects a transaction that holds <see cref="NexusLock.Inventory"/>, and saves.</summary>
     public static async Task SaveAsync(NexusDbContext db, Guid sourceId, SoftwareReport report, string? hash, CancellationToken ct)
@@ -20,6 +20,10 @@ internal static class SoftwareOfAgent
             db.Machines.Add(machine = new() { SourceId = sourceId });
         (machine.Hash, machine.System, machine.Release, machine.IsServer) = (AgentRequest.Clean(hash) ?? "", AgentRequest.Clean(report.System) ?? "", AgentRequest.Clean(report.Release) ?? "", report.IsServer);
         (machine.CheckedAt, machine.RestartNeeded, machine.ReadAt) = (report.CheckedAt?.ToUniversalTime(), report.RestartNeeded, DateTimeOffset.UtcNow);
+        machine.Troubles = report.Troubles?.OfType<SoftwareTrouble>().Where(t => Enum.IsDefined(t.Kind)).Take(MaxTroubles).Select(t => new SoftwareTrouble(t.Kind, AgentRequest.Clean(t.Subject) ?? "?")
+        {
+            Detail = AgentRequest.Clean(t.Detail), User = AgentRequest.Clean(t.User), Code = AgentRequest.Clean(t.Code), LastAt = t.LastAt?.ToUniversalTime(), Times = Math.Max(1, t.Times),
+        }).ToList();
 
         var before = await db.Software.Where(i => i.SourceId == sourceId).ToDictionaryAsync(i => (i.Form, i.ItemId), ct);
         // An agent that is new enough to list them didn't see them being installed.

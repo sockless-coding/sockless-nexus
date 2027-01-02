@@ -308,6 +308,7 @@ Under **Software**, open a machine and press **Allow changes**. The agent needs 
 - Under **Update rules**, you choose machines, days and hours. You confirm a rule once, and from then on it updates by itself. It never installs or removes other programs, and only restarts when you allow that.
 - Programs come from the package sources that the machine already has, or from winget on Windows. Operators and Admins also see what one user installed for themselves, with the account, so tell the people who use your machines.
 - On Windows, apps from the Microsoft Store and programs of one user are only updated when you choose them, never by a rule or with "all updates". The Store doesn't say beforehand which version it brings. Programs of one user can only be updated while that user is signed in. Ask them to close the program first.
+- When apps on Windows don't update, press **Troubleshooting** on the page of the machine. It shows what Windows knows about it, such as a program that is installed twice, failed installations or a policy, and what to try. Nexus repairs nothing there. The machine looks every six hours, or when you press **Look again**.
 - **There is no undo.** Have a backup or a snapshot.
 - **Whoever takes over Nexus can change software on every machine with an agent**, also where you didn't allow it, because that is stored in Nexus.
 

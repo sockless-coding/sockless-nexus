@@ -16,13 +16,15 @@
 @switch (job.State)
 {
     case JobState.Asked:
-        <p class="callout" role="status" data-live hx-get="/software/jobs/@job.Id" hx-trigger="moved from:body, every 10s" hx-target="#job" hx-select="#job" hx-swap="outerHTML" hx-push-url="false" hx-sync="closest .shell:drop">The machine looks for updates, and works out what would happen. It starts within a minute or two, and on Windows it can take some minutes more. Nothing is changed yet.</p>
+        <p class="callout" role="status" data-live hx-get="/software/jobs/@job.Id" hx-trigger="moved from:body, every 10s" hx-target="#job" hx-select="#job" hx-swap="outerHTML" hx-push-url="false" hx-sync="closest .shell:drop">@(job.Action == WorkAction.Check ? "The machine looks at what it has, and at what may keep it from being updated." : "The machine looks for updates, and works out what would happen.") It starts within a minute or two, and on Windows it can take some minutes more. Nothing is changed@(job.Action == WorkAction.Check ? "" : " yet").</p>
         break;
     case JobState.Confirmed or JobState.Running:
         <p class="callout" role="status" data-live hx-get="/software/jobs/@job.Id" hx-trigger="moved from:body, every 10s" hx-target="#job" hx-select="#job" hx-swap="outerHTML" hx-push-url="false" hx-sync="closest .shell:drop">@(job.State == JobState.Running ? "The machine is at work. This page shows the result as soon as there is one. When it goes off now, the result comes once it is back." : "Confirmed. The machine starts as soon as it asks for work.")</p>
         break;
     case JobState.Applied:
-        <p class="callout success" role="status">@(job.Changes.Count == 0 ? "There was nothing to do." : job.Action switch { WorkAction.Restart => "The machine said that it restarts.", WorkAction.ShutDown => "The machine said that it shuts down.", WorkAction.Wake => $"{job.Machine} sent the packet. Nothing answers that, so nobody knows whether {job.Subject} woke up. Nexus shows it once something sees it.", _ => "It was done, and the machine looked whether it is there." }) @(job.Restarted && job.Action != WorkAction.Restart ? "It restarted after that." : "") @job.Message</p>
+        <p class="callout success" role="status">@if (job.Action == WorkAction.Check) { @:The machine looked. <a href="/software/machines/@job.SourceId/troubles">Show what it found</a>
+        } else { @:@(job.Changes.Count == 0 ? "There was nothing to do." : job.Action switch { WorkAction.Restart => "The machine said that it restarts.", WorkAction.ShutDown => "The machine said that it shuts down.", WorkAction.Wake => $"{job.Machine} sent the packet. Nothing answers that, so nobody knows whether {job.Subject} woke up. Nexus shows it once something sees it.", _ => "It was done, and the machine looked whether it is there." }) @(job.Restarted && job.Action != WorkAction.Restart ? "It restarted after that." : "") @job.Message
+        }</p>
         break;
     case JobState.Partial or JobState.Unknown:
         <p class="callout warning" role="status">@(job.State == JobState.Unknown ? "Nobody knows how far it came." : "Only a part was done.") @job.Message</p>

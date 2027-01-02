@@ -18,6 +18,9 @@ public sealed class MachineSoftware
     /// <summary>When the machine itself last looked for updates.</summary>
     public DateTimeOffset? CheckedAt { get; set; }
     public bool RestartNeeded { get; set; }
+
+    /// <summary>What may keep software from being updated. Null when its agent doesn't look for that.</summary>
+    public List<SoftwareTrouble>? Troubles { get; set; }
     public DateTimeOffset ReadAt { get; set; }
 }
 
@@ -126,6 +129,7 @@ public sealed class SoftwareJob
         WorkAction.Restart => $"Restart {Machine}",
         WorkAction.ShutDown => $"Shut down {Machine}",
         WorkAction.Wake => $"Wake {Subject}",
+        WorkAction.Check => $"Look for problems on {Machine}",
         _ => SecurityOnly ? $"Install security updates on {Machine}" : $"Install all updates on {Machine}",
     };
 

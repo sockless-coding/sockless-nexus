@@ -31,7 +31,7 @@ internal static class Worker
         var (started, changed) = (DateTimeOffset.UtcNow, result is not null);
         while (true)
         {
-            var request = new WorkRequest(HostReader.Version, DateTimeOffset.Now, result) { KnowsPower = true };
+            var request = new WorkRequest(HostReader.Version, DateTimeOffset.Now, result) { KnowsPower = true, KnowsCheck = true };
             if (changed)
                 request = WithSoftware(request, manager);
             var answer = await nexus.AskForWorkAsync(request, config.Credential, ct);
@@ -51,7 +51,7 @@ internal static class Worker
             {
                 progress = new(lines => nexus.TellProgressAsync(new(order.Id, lines), config.Credential));
                 result = Do(manager, order, Memory.Save);
-                changed = result.Outcome is WorkOutcome.Applied or WorkOutcome.Partial;
+                changed = order.Action == WorkAction.Check || result.Outcome is WorkOutcome.Applied or WorkOutcome.Partial;
                 Memory.Save(result);
                 await progress.DisposeAsync(); // before the result: after that, Nexus takes no more
                 progress = null;
@@ -95,6 +95,11 @@ internal static class Worker
                     throw new AgentException("It is not said what to wake.");
                 Waker.Wake(target, HostReader.OwnNetworks());
                 return new(order.Id, WorkOutcome.Applied);
+            }
+            if (order.Action == WorkAction.Check)
+            {
+                manager.Refresh();
+                return new(order.Id, WorkOutcome.Planned);
             }
             // Not again between a preview and its confirmation, or it would differ for no reason.
             if (order.Step == WorkStep.Plan || order.Expected is null)

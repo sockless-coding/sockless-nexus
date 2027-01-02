@@ -88,6 +88,9 @@ Assert ((Get-Service $service).Status -eq 'Running') 'it runs again after an upd
 Assert (-not ($report.problems -match 'Microsoft Store could not be read')) 'the worker could read the apps from the Store'
 $found = Get-Content -Raw "$data\updates.json" | ConvertFrom-Json
 Assert ($null -ne $found.StoreApps -and -not $found.StoreProblem) 'it wrote down which there are'
+Assert ($null -ne $found.Troubles -and -not $found.TroubleProblem) 'it looked for what may keep apps from being updated'
+Assert (@($found.Troubles.Problems).Count -eq 0) "it could read all of that$(if ($found.Troubles.Problems) { ": $($found.Troubles.Problems -join '; ')" })"
+Write-Host "    apps with a known user: $(@($found.Troubles.Apps | Where-Object { $_.Users.Count -gt 0 }).Count) of $(@($found.Troubles.Apps).Count), failures in the log: $(@($found.Troubles.Failures).Count)"
 $own = @($found.Users | Where-Object { $_.Account -eq [Security.Principal.WindowsIdentity]::GetCurrent().Name })
 Assert ($own.Count -eq 1 -and $own[0].Programs.Name -contains 'Made-up program') 'it found the program of one user, with the account'
 Write-Host "    winget in the session of this user: $(if ($own[0].Problem) { $own[0].Problem } else { 'asked' })"

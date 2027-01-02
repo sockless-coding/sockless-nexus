@@ -1,0 +1,25 @@
+@page "/software/machines/{id:guid}/troubles"
+@model ListTroublesModel
+@using Sockless.Nexus.Features.Software
+@{ var (machine, source) = (Model.Machine, Model.Source); ViewData["Title"] = $"Troubleshooting of {source.Name}"; ViewData["Section"] = "Software"; }
+<p class="breadcrumbs"><a href="/software">Software</a> / <a href="/software/machines/@source.Id">@source.Name</a> / Troubleshooting</p>
+<div class="page-header"><div><h1>Troubleshooting</h1><p>What may keep apps on @source.Name from being updated. @(machine?.CheckedAt is { } at ? "Looked " + Labels.Time(at) : "")</p></div>
+    @if (Model.CanCheck) { <form method="post" asp-page-handler="Check" class="actions"><button class="btn" type="submit">Look again</button></form> }
+</div>
+<partial name="/Common/Layout/_Errors.cshtml" />
+@if (machine?.Troubles is null) { <p class="callout">Not known. Only an agent on Windows looks for this, and it has to be new enough. The first time takes some minutes.</p> }
+else if (Model.Troubles.Count == 0) { <p class="callout success">The machine found nothing that keeps apps from being updated. That doesn't mean that every update works: some problems only show when somebody tries.</p> }
+else { <p class="secondary">Nexus only looks, and repairs nothing. The steps are for somebody at the machine, the gentlest first.</p> }
+@foreach (var (trouble, help) in Model.Troubles)
+{
+    <section class="card">
+        <h2>@help.Title</h2>
+        @if (trouble.User is { } user) { <p class="secondary">For @user</p> }
+        @if (trouble.Code is not null || trouble.Detail is not null) { <p>@if (trouble.Code is not null) { <span class="mono">@trouble.Code</span> } @trouble.Detail</p> }
+        @if (trouble.LastAt is { } last) { <p class="secondary">@(trouble.Times == 1 ? "Once," : $"{trouble.Times} times, last") <span class="mono">@Labels.Time(last)</span></p> }
+        <p>@help.Meaning</p>
+        @if (help.Steps.Length > 0) { <h3>What to try</h3> <ol class="notes">@foreach (var step in help.Steps) { <li>@step</li> }</ol> }
+        @if (help.FindIt is { } name) { <p><a href="/software/machines/@source.Id?q=@Uri.EscapeDataString(name.Split(' ')[0])">Show @name.Split(' ')[0] in the list of software</a></p> }
+    </section>
+}
+@if (source.ChangesEnabled is false && machine?.Troubles is not null) { <p class="secondary">The machine looks every six hours. To have it look right away, an Admin has to allow changes on <a href="/software/machines/@source.Id">its page</a>.</p> }

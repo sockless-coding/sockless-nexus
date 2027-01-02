@@ -18,8 +18,9 @@ namespace Sockless.Nexus.Agent;
 /// <param name="PackagesProblem">With winget. The updates of Windows don't need it.</param>
 /// <param name="Users">Also of users who are signed out now, from when they were last signed in.</param>
 /// <param name="StoreApps">Null when an older agent wrote this, or when they were never read.</param>
+/// <param name="Troubles">The same.</param>
 internal sealed record FoundOnWindows(DateTimeOffset At, List<WindowsUpdate> Updates, List<WingetPackage> Packages, string? Problem, string? PackagesProblem = null,
-    List<StoreApp>? StoreApps = null, string? StoreProblem = null, List<UserPrograms>? Users = null);
+    List<StoreApp>? StoreApps = null, string? StoreProblem = null, List<UserPrograms>? Users = null, TroubleFacts? Troubles = null, string? TroubleProblem = null);
 
 /// <summary>As the script below writes it.</summary>
 internal sealed record WindowsUpdate(string Id, string Title, string Kb, bool Security);
@@ -200,6 +201,13 @@ internal sealed partial class WindowsSoftware(Tool.Runner run, Action<string>? s
             : throw new AgentException($"The apps from the Microsoft Store could not be read: {result.Reason()}");
     }
 
+    private static TroubleFacts ReadTroubles()
+    {
+        var result = PowerShell(WindowsTroubles.Script, new());
+        return result.Code == 0 && result.Output.IndexOf('{') is var start and >= 0 ? JsonSerializer.Deserialize(result.Output[start..], AgentJson.Default.TroubleFacts)!
+            : throw new AgentException($"What may keep apps from being updated could not be read: {result.Reason()}");
+    }
+
     /// <summary>Users can have different versions of the same app. The newest one counts.</summary>
     /// <param name="text">Looks up a text in the resources of an app.</param>
     internal static List<StoreApp> StoreApps(IEnumerable<StorePackage> packages, Func<string, string?> text) =>
@@ -352,6 +360,8 @@ internal sealed partial class WindowsSoftware(Tool.Runner run, Action<string>? s
             (packages, packagesProblem) = Try(() => Packages(winget));
         }
         var (storeApps, storeProblem) = Try(ReadStoreApps);
+        say?.Invoke("Looking for what may keep apps from being updated.");
+        var (troubles, troubleProblem) = Try<TroubleFacts>(() => [ReadTroubles()]);
         // What can't be read now is not gone.
         var known = storeProblem is null ? storeApps : Found()?.StoreApps;
         List<UserPrograms>? users = null;
@@ -363,7 +373,7 @@ internal sealed partial class WindowsSoftware(Tool.Runner run, Action<string>? s
                 if (users[i].IsSignedIn)
                     users[i] = WithUpdates(users[i]);
         }
-        File.WriteAllText(FoundPath, JsonSerializer.Serialize(new(DateTimeOffset.UtcNow, updates, packages, problem, packagesProblem, known, storeProblem, users), AgentJson.Default.FoundOnWindows));
+        File.WriteAllText(FoundPath, JsonSerializer.Serialize(new(DateTimeOffset.UtcNow, updates, packages, problem, packagesProblem, known, storeProblem, users, troubles.FirstOrDefault() ?? Found()?.Troubles, troubleProblem), AgentJson.Default.FoundOnWindows));
     }
 
     private static FoundOnWindows? Found()
@@ -452,7 +462,7 @@ internal sealed partial class WindowsSoftware(Tool.Runner run, Action<string>? s
         if (found is null)
             notes.Add("Updates were not looked up yet. That happens within a few minutes after installing.");
         else
-            notes.AddRange(new[] { found.Problem, found.PackagesProblem, found.StoreProblem }.OfType<string>());
+            notes.AddRange(new[] { found.Problem, found.PackagesProblem, found.StoreProblem, found.TroubleProblem }.OfType<string>().Concat(found.Troubles?.Problems ?? []));
         using var system = Registry.LocalMachine.OpenSubKey(CurrentVersion);
         var packages = (found?.Packages ?? []).ToLookup(p => p.Name);
         var programs = Programs();
@@ -461,6 +471,7 @@ internal sealed partial class WindowsSoftware(Tool.Runner run, Action<string>? s
         {
             System = "windows", Release = $"{Environment.OSVersion.Version.Build}.{system?.GetValue("UBR") ?? 0}", IsServer = system?.GetValue("InstallationType") is string type && type.StartsWith("Server", StringComparison.Ordinal),
             CheckedAt = found?.At, RestartNeeded = RestartNeeded(),
+            Troubles = found?.Troubles is { } facts ? WindowsTroubles.Find(facts, programs, found.StoreApps ?? [], found.Users ?? [], AccountOf) : null,
             Items =
             [
                 .. from p in programs let managed = packages[p.Name].FirstOrDefault()
@@ -668,7 +679,7 @@ internal sealed partial class WindowsSoftware(Tool.Runner run, Action<string>? s
 
     /// <summary>People, of this machine, a domain or Entra. Not services.</summary>
     [GeneratedRegex(@"^S-1-(?:5-21|12-1)(?:-[0-9]+)+\z")]
-    private static partial Regex UserSid();
+    internal static partial Regex UserSid();
 
     [GeneratedRegex(@"^[A-Za-z0-9][A-Za-z0-9._+\-]{0,127}\z")]
     private static partial Regex WingetId();
