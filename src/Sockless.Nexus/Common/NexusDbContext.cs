@@ -309,6 +309,7 @@ public sealed class NexusDbContext(DbContextOptions<NexusDbContext> options) : I
         builder.Entity<Report>(e =>
         {
             e.Property(r => r.Id).ValueGeneratedNever();
+            e.Property(r => r.Kind).HasConversion<string>().HasDefaultValue(ReportKind.Status).HasSentinel(ReportKind.Status);
             Json(e.Property(r => r.Sections));
             e.HasIndex(r => r.MadeAt);
         });

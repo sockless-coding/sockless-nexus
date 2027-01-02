@@ -4,14 +4,48 @@
 @{ ViewData["Title"] = "Make a report"; ViewData["Section"] = "Reports"; }
 <p class="breadcrumbs"><a href="/reports">Reports</a> / New</p>
 <div class="page-header"><div><h1>Make a report</h1><p>It is made from what Nexus already knows. No device is contacted for it.</p></div></div>
+<nav class="actions views" aria-label="Kind of report">
+    @foreach (var (kind, words) in new[] { (ReportKind.Status, "Status"), (ReportKind.Risks, "Risks"), (ReportKind.Lab, "The lab on paper"), (ReportKind.Incident, "After an incident") })
+    {
+        <a class="btn" href="/reports/new@(kind == ReportKind.Status ? "" : $"?kind={kind}")" aria-current="@(kind == Model.Kind ? "true" : null)">@words</a>
+    }
+</nav>
 <form method="post" class="form">
+    <input type="hidden" name="Kind" value="@Model.Kind">
     <partial name="/Common/Layout/_Errors.cshtml" />
     <section class="card">
+    @if (Model.Kind == ReportKind.Risks)
+    {
+        <h2>Risks</h2>
+        <p>What can be reached from the internet, known vulnerabilities, machines without a recent backup, support that ends, and the devices that take others with them. All of it as it is now.</p>
+        <p class="hint">It says where to attack. Keep what you print or save in a safe place.</p>
+    }
+    else if (Model.Kind == ReportKind.Lab)
+    {
+        <h2>The lab on paper</h2>
+        <p>In which order to shut down, what depends on what, networks, devices with their addresses, racks and cables. For when Nexus itself is down, so print it and make a new one now and then.</p>
+        <p class="hint">It is a map of your whole network. Keep it in a safe place.</p>
+    }
+    else if (Model.Kind == ReportKind.Incident)
+    {
+        <h2>After an incident</h2>
+        <p>Everything that Nexus saw happen in a short time, in order, with what was changed in the 24 hours before.</p>
+        <div class="columns">
+            <div class="field"><label asp-for="Input.Start">From (UTC)</label><input asp-for="Input.Start" asp-format="{0:yyyy-MM-ddTHH:mm}" type="datetime-local" required><field-error for="Input.Start" /></div>
+            <div class="field"><label asp-for="Input.End">To (UTC)</label><input asp-for="Input.End" asp-format="{0:yyyy-MM-ddTHH:mm}" type="datetime-local" required><field-error for="Input.End" /></div>
+        </div>
+        <p class="hint">At most @IncidentReport.Longest.Days days. It is now @Labels.Time(DateTimeOffset.UtcNow) in UTC.</p>
+    }
+    else
+    {
+        <h2>Status</h2>
+        <p>What happened in a period, and how things are now.</p>
         <div class="columns">
             <div class="field"><label asp-for="Input.From">First day</label><input asp-for="Input.From" type="date" min="@MakeReportModel.Oldest.ToString("yyyy-MM-dd")" max="@MakeReportModel.Today.ToString("yyyy-MM-dd")" required><field-error for="Input.From" /></div>
             <div class="field"><label asp-for="Input.To">Last day</label><input asp-for="Input.To" type="date" min="@MakeReportModel.Oldest.ToString("yyyy-MM-dd")" max="@MakeReportModel.Today.ToString("yyyy-MM-dd")" required><field-error for="Input.To" /></div>
         </div>
         <p class="hint">Days are in UTC. Problems, missing devices, waiting updates, backups and support are always as they are now, also for a period in the past.</p>
+    }
     </section>
     <div class="actions"><button class="btn primary" type="submit">Make the report</button><a class="btn" href="/reports">Cancel</a></div>
 </form>

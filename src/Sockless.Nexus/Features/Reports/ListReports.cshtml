@@ -3,7 +3,7 @@
 @using Sockless.Nexus.Features.Reports
 @{ ViewData["Title"] = "Reports"; ViewData["Section"] = "Reports"; }
 <div class="page-header">
-    <div><h1>Reports</h1><p>What happened on your network in a period, and how it was at the end. To read, print or keep.</p></div>
+    <div><h1>Reports</h1><p>What happened, what can go wrong, and how your lab is put together. To read, print or keep.</p></div>
     <div class="actions">
         @if (User.Can(Capabilities.ManageReports)) { <a class="btn" href="/reports/schedule"><svg class="icon" aria-hidden="true"><use href="/icons.svg#clock"/></svg>Schedule</a> }
         <a class="btn" href="/reports/new"><svg class="icon" aria-hidden="true"><use href="/icons.svg#plus"/></svg>Make a report</a>

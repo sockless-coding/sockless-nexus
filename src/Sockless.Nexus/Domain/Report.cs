@@ -1,9 +1,27 @@
 namespace Sockless.Nexus.Domain;
 
+/// <summary>Stored by name.</summary>
+public enum ReportKind
+{
+    Status,
+
+    /// <summary>What can go wrong, and how bad that would be.</summary>
+    Risks,
+
+    /// <summary>How everything is put together. To have on paper when Nexus itself is down.</summary>
+    Lab,
+
+    /// <summary>Everything that happened in a short time, in order.</summary>
+    Incident,
+}
+
 /// <summary>A report as it was made. It keeps its own figures and names, so an old one still shows what was true that day.</summary>
 public sealed class Report
 {
     public Guid Id { get; init; } = Guid.CreateVersion7();
+    public ReportKind Kind { get; init; }
+
+    /// <summary>The same as <see cref="To"/> when it isn't about a period.</summary>
     public DateTimeOffset From { get; init; }
 
     /// <summary>Not part of the period any more.</summary>
@@ -30,7 +48,22 @@ public sealed class Report
     /// <summary>Why the last try gave none.</summary>
     public string? SummaryProblem { get; set; }
 
-    public string Title => $"Status from {Day(From)} to {Day(To.AddTicks(-1))}";
+    public string Title => Kind switch
+    {
+        ReportKind.Risks => $"Risks on {Day(MadeAt)}",
+        ReportKind.Lab => $"The lab on {Day(MadeAt)}",
+        ReportKind.Incident => $"What happened from {Minute(From)} to {Minute(To)}",
+        _ => $"Status from {Day(From)} to {Day(To.AddTicks(-1))}",
+    };
+
+    /// <summary>A description of the lab has nothing that stands out.</summary>
+    public bool CanSummarise => Kind != ReportKind.Lab;
+
+    /// <summary>How much more there is of something than in an earlier report. Null when one of them can't tell, or it was about a period.</summary>
+    public int? MoreThan(Report earlier, ReportSection section) =>
+        section.IsNow && earlier.Sections.Find(s => s.Id == section.Id) is { IsNow: true, Count: { } before } ? section.Count - before : null;
+
+    private static string Minute(DateTimeOffset at) => at.UtcDateTime.ToString("yyyy-MM-dd HH:mm");
     private static string Day(DateTimeOffset at) => at.UtcDateTime.ToString("yyyy-MM-dd");
 }
 
@@ -39,7 +72,11 @@ public sealed class Report
 /// <param name="Count">How many there were. What nobody could tell is in the rows, but doesn't count. Null when nobody can tell at all, which is not none.</param>
 /// <param name="Left">How many rows were left out, because there were too many.</param>
 /// <param name="Empty">What to say when there are no rows. Not knowing something is never the same as having nothing to say.</param>
-public sealed record ReportSection(string Id, string Title, bool IsNow, int? Count, int Left, string Empty, List<ReportRow> Rows);
+public sealed record ReportSection(string Id, string Title, bool IsNow, int? Count, int Left, string Empty, List<ReportRow> Rows)
+{
+    /// <summary>What to keep in mind when reading it, such as what Nexus can't know.</summary>
+    public string? Note { get; init; }
+}
 
 /// <param name="Link">A page in Nexus. Used when it isn't about a device, or that page says more.</param>
 public sealed record ReportRow(string Subject, string Text, DateTimeOffset? At)

@@ -102,7 +102,7 @@ services.AddHttpClient<Notifier>(http => http.Timeout = TimeSpan.FromSeconds(10)
 services.AddHttpClient<AgentDownloads>(http => http.Timeout = TimeSpan.FromSeconds(30)).RemoveAllLoggers();
 services.AddSingleton(NexusVersion.OfThisBuild);
 services.AddSingleton<LanguageModel>().AddHostedService(provider => provider.GetRequiredService<LanguageModel>());
-services.AddScoped<StatusReport>();
+services.AddScoped<StatusReport>().AddScoped<RiskReport>().AddScoped<LabReport>().AddScoped<IncidentReport>();
 services.AddScoped<SummariseReport>();
 services.AddSingleton<MakeReports>().AddHostedService(provider => provider.GetRequiredService<MakeReports>());
 services.AddSingleton<WatchForProblems>().AddHostedService(provider => provider.GetRequiredService<WatchForProblems>());

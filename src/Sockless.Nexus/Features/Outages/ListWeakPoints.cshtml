@@ -26,8 +26,8 @@ else
                         @if (row.TakesRouter) { <span class="badge warning">@(row.Device.Kind == DeviceKind.Router ? "Router" : "Takes a router")</span> }
                         @if (row.TakesNexus) { <span class="badge warning">Takes Nexus</span> }</td>
                     <td>@row.Device.KindName</td>
-                    <td>@row.Off</td>
-                    <td>@row.CutOff</td>
+                    <td>@row.Outage.Off.Count</td>
+                    <td>@row.Outage.CutOff.Count</td>
                     <td>@row.Sites</td>
                 </tr>
             }

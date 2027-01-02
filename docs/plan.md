@@ -1106,7 +1106,7 @@ Notes:
 
 ### Phase 30: Reports, with a language model as an option
 
-**Status: the status report and the connection to a model are built.** The other reports are not. Its questions were [answered](#answered) on 2027-01-02.
+**Status: built.** Its questions were [answered](#answered) on 2027-01-02.
 
 Nexus puts together what it already knows into a report to read, print or send. **Nexus makes every figure, table and list itself.** A language model may add a summary at the top, and nothing else. The report is complete without one.
 
@@ -1128,9 +1128,10 @@ Then the connection to a model:
 
 Then more reports, each on its own:
 
-- [ ] Risks: weak points, known vulnerabilities, machines without a backup, and what is exposed
-- [ ] Documentation of the lab: networks, racks, what depends on what, and the order to shut down in. For on paper, when Nexus itself is down
+- [x] Risks: weak points, known vulnerabilities, machines without a backup, and what is exposed
+- [x] Documentation of the lab: networks, racks, what depends on what, and the order to shut down in. For on paper, when Nexus itself is down
 - [ ] After an incident: what happened in a period that a person chose, from the history and the alerts
+- [x] In a report of status or risks: how many more or fewer than in the one before
 
 **Done when:** a report goes out on time while the model is off, without a summary, and gets one with a button once the model is back.
 
@@ -1165,6 +1166,14 @@ Notes on the connection:
 - A server that says that a model isn't loaded is never asked, also when an Admin allowed asking one that doesn't say it.
 - Tried on a report about the made-up lab with a model of some 35B: everything it said was in the report. It took 12 seconds.
 - **Ollama cuts off a long text without saying so** when its context is small. The README says to give it 16,000 tokens.
+
+Notes on the other reports:
+
+- All are stored in the same form and print the same way. Only the status report can be made on a schedule.
+- **Risks** says it when something that is reachable from the internet runs on a machine with known vulnerabilities. It has only what an update solves, one row per machine. What nobody can tell, such as images that weren't scanned, is named under the table.
+- **The lab on paper** puts what runs on something before it, storage after other machines, and routers last. Nexus doesn't know which machine uses the storage or the DNS of another, and says so. Notes of devices stay out, because people write anything in them.
+- **After an incident** lists what happened in order, and apart from that what was changed in the 24 hours before. It names no cause. A model may guess one, and has to call it a guess. In a made-up case, a port that was turned off, it found the right one.
+- The times are when Nexus noticed something, which can be minutes after it happened. The report says so.
 
 ### Phase 31: Ask Nexus
 
