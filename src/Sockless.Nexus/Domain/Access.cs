@@ -18,6 +18,8 @@ public static class Capabilities
     public const string ManageUsers = "manage-users";
     public const string ManageAlerts = "manage-alerts";
     public const string ReadAudit = "read-audit";
+    public const string ReadReports = "read-reports";
+    public const string ManageReports = "manage-reports";
 
     public static readonly IReadOnlyDictionary<string, Role[]> Grants = new Dictionary<string, Role[]>
     {
@@ -32,6 +34,8 @@ public static class Capabilities
         [ManageUsers] = [Role.Admin],
         [ManageAlerts] = [Role.Admin],
         [ReadAudit] = [Role.Admin],
+        [ReadReports] = [Role.Operator, Role.Admin],
+        [ManageReports] = [Role.Admin],
     };
 
     public static bool Can(this ClaimsPrincipal user, string capability) =>

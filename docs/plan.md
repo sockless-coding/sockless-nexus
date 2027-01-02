@@ -221,6 +221,8 @@ dev/                     run script, fake vendor APIs, sample data
 | Choose what can be switched, and switch what something depends on | no | no | yes |
 | Shut down and wake devices | no | no | yes |
 | Turn changes on for a source, edit protected paths | no | no | yes |
+| Make and read reports | no | yes | yes |
+| Schedule and delete reports | no | no | yes |
 | Users, settings, alerts, audit log | no | no | yes |
 
 Exceptions to sign-in: the sign-in pages, with a passkey too, first setup (with a one-time code), static files and what a browser needs to install Nexus as an app, `/health`, the agent endpoints, which check the agent's own credential, and `/api/v1`, which checks the read-only token of a program.
@@ -1104,16 +1106,16 @@ Notes:
 
 ### Phase 30: Reports, with a language model as an option
 
-**Status: not started.** Its questions were [answered](#answered) on 2027-01-02.
+**Status: the status report is built.** The connection to a model and the other reports are not. Its questions were [answered](#answered) on 2027-01-02.
 
 Nexus puts together what it already knows into a report to read, print or send. **Nexus makes every figure, table and list itself.** A language model may add a summary at the top, and nothing else. The report is complete without one.
 
 First the reports, which need no model:
 
-- [ ] A status report over a period: new and missing devices, changes, alerts, waiting updates, old backups, and support that ends soon
-- [ ] A page for it that prints well, also to PDF from the browser, with links to the devices
-- [ ] Reports are stored with their figures, so that an old one still shows what was true that day
-- [ ] On a schedule, with a short message by email or webhook that links to the report
+- [x] A status report over a period: new and missing devices, changes, alerts, waiting updates, old backups, and support that ends soon
+- [x] A page for it that prints well, also to PDF from the browser, with links to the devices
+- [x] Reports are stored with their figures, so that an old one still shows what was true that day
+- [x] On a schedule, with a short message by email or webhook that links to the report
 
 Then the connection to a model:
 
@@ -1144,6 +1146,16 @@ Notes, which hold for phase 31 too:
 - **Names and texts from devices and advisories are untrusted.** They can hold instructions for the model. So it can't change anything, and its answer is shown as plain text: no HTML, no images, and no links that it made up.
 - **TLS is checked as everywhere else**, with a pinned certificate when it is self-signed. Over HTTP, anyone on the way can read the key and everything that is sent, and change the answer. So it is never chosen by itself, also not when HTTPS fails. The API key is a secret like the others, and only goes to the address it was entered for.
 - **Operators and Admins create and read reports**, and only Admins set up a schedule. Viewers can't, because they may not see installed software. What only Admins may see, such as configurations, stays out.
+
+Notes on the status report:
+
+- **Two halves:** what happened in the period, from the history, and how it was when the report was made. Nexus doesn't keep how things were on an earlier day, so a report about the past shows the state of now, and says so.
+- **Problems, old backups and ends of support come from the alerts**, also of kinds that send no message. So a report and the Alerts page never disagree.
+- **Not known is not zero.** Without a backup server as a source, the report says so instead of "0".
+- At most 100 rows per list. The report says how many were left out.
+- The schedule makes one every Monday or on the first of the month. When Nexus was off at that time, it makes only the last one that was due, afterwards.
+- The message only has numbers and a link. It goes where the alerts go, and is tried again for a day.
+- Only Admins delete reports. Nothing deletes them by itself.
 
 ### Phase 31: Ask Nexus
 

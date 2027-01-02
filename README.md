@@ -16,6 +16,7 @@ A self-hosted inventory of every device in a home lab: what it is, what it is co
 - **Virtualization:** virtual machines, containers, and the hosts and Proxmox clusters that they run on, apart from the physical devices.
 - **Backups of machines:** what Proxmox Backup Server and Veeam have, how recent it is, which jobs fail, and which virtual machines have no backup at all.
 - **History and alerts** by webhook or email, for example for a device that nobody knows.
+- **Reports:** what happened in a week or month and what needs attention now, to print or save as PDF. Made when you ask, or on a schedule.
 - **Roles and audit log:** Viewer, Operator and Admin, and a record of every change.
 
 What you enter yourself is never overwritten, and a device never disappears because a source was unreachable.

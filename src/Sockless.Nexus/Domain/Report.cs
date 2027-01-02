@@ -1,0 +1,86 @@
+namespace Sockless.Nexus.Domain;
+
+/// <summary>A report as it was made. It keeps its own figures and names, so an old one still shows what was true that day.</summary>
+public sealed class Report
+{
+    public Guid Id { get; init; } = Guid.CreateVersion7();
+    public DateTimeOffset From { get; init; }
+
+    /// <summary>Not part of the period any more.</summary>
+    public DateTimeOffset To { get; init; }
+    public DateTimeOffset MadeAt { get; init; }
+
+    /// <summary>Who asked for it. Null when it was made on schedule.</summary>
+    public string? By { get; init; }
+    public List<ReportSection> Sections { get; init; } = [];
+
+    /// <summary>Until when it is worth trying to send a message about it. Null when nobody has to hear of it, or has.</summary>
+    public DateTimeOffset? SendUntil { get; set; }
+
+    public string Title => $"Status from {Day(From)} to {Day(To.AddTicks(-1))}";
+    private static string Day(DateTimeOffset at) => at.UtcDateTime.ToString("yyyy-MM-dd");
+}
+
+/// <param name="Id">For links within the page, such as "missing".</param>
+/// <param name="IsNow">How it was when the report was made, and not what happened in the period.</param>
+/// <param name="Count">How many there were. What nobody could tell is in the rows, but doesn't count. Null when nobody can tell at all, which is not none.</param>
+/// <param name="Left">How many rows were left out, because there were too many.</param>
+/// <param name="Empty">What to say when there are no rows. Not knowing something is never the same as having nothing to say.</param>
+public sealed record ReportSection(string Id, string Title, bool IsNow, int? Count, int Left, string Empty, List<ReportRow> Rows);
+
+/// <param name="Link">A page in Nexus. Used when it isn't about a device, or that page says more.</param>
+public sealed record ReportRow(string Subject, string Text, DateTimeOffset? At)
+{
+    public Guid? DeviceId { get; init; }
+    public string? Link { get; init; }
+}
+
+public enum ReportCadence { Off, Weekly, Monthly }
+
+/// <summary>When reports are made by themselves. There is at most one row.</summary>
+public sealed class ReportSchedule
+{
+    public const int OnlyId = 1;
+
+    public int Id { get; init; } = OnlyId;
+    public ReportCadence Cadence { get; set; }
+
+    /// <summary>In UTC, like every time that Nexus shows.</summary>
+    public TimeOnly At { get; set; } = new(6, 0);
+
+    /// <summary>Tell the receivers of alerts about it.</summary>
+    public bool Send { get; set; }
+
+    /// <summary>Where people open Nexus, for the link in the message. Nexus can't know it by itself.</summary>
+    public string Address { get; set; } = "";
+
+    /// <summary>The last moment that was dealt with.</summary>
+    public DateTimeOffset LastDue { get; set; }
+
+    /// <summary>The last moment at which a report was due: a Monday, or the first of a month. Null when it is off.</summary>
+    public DateTimeOffset? DueAt(DateTimeOffset now)
+    {
+        var today = DateOnly.FromDateTime(now.UtcDateTime);
+        DateTimeOffset Moment(DateOnly day) => new(day.ToDateTime(At), TimeSpan.Zero);
+        switch (Cadence)
+        {
+            case ReportCadence.Weekly:
+                var monday = today.AddDays(-(((int)today.DayOfWeek + 6) % 7));
+                return Moment(monday) <= now ? Moment(monday) : Moment(monday.AddDays(-7));
+            case ReportCadence.Monthly:
+                var first = new DateOnly(today.Year, today.Month, 1);
+                return Moment(first) <= now ? Moment(first) : Moment(first.AddMonths(-1));
+            default:
+                return null;
+        }
+    }
+
+    /// <summary>Whole days in UTC: the week or month before the day that it was due.</summary>
+    public (DateTimeOffset From, DateTimeOffset To) PeriodBefore(DateTimeOffset due)
+    {
+        var to = new DateTimeOffset(due.UtcDateTime.Date, TimeSpan.Zero);
+        return (Cadence == ReportCadence.Monthly ? to.AddMonths(-1) : to.AddDays(-7), to);
+    }
+
+    public object Snapshot() => new { Cadence = Cadence.ToString(), At = At.ToString("HH:mm"), Send, Address };
+}

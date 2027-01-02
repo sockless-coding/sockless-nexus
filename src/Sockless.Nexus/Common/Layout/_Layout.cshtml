@@ -26,6 +26,7 @@
     <script src="~/js/passkeys.js" defer></script>
     <script src="~/js/live.js" defer></script>
     <script src="~/js/copy.js" defer></script>
+    <script src="~/js/print.js" defer></script>
     <script src="~/js/rack.js" defer></script>
     <script src="~/js/map.js" defer></script>
     <script src="~/js/pins.js" defer></script>
@@ -56,6 +57,7 @@
             @if (User.Can(Capabilities.RunCollections))
             {
                 <a href="/software" aria-current="@Current("Software")"><svg class="icon" aria-hidden="true"><use href="/icons.svg#archive-box"/></svg>Software</a>
+                <a href="/reports" aria-current="@Current("Reports")"><svg class="icon" aria-hidden="true"><use href="/icons.svg#document-text"/></svg>Reports</a>
                 <a href="/review" aria-current="@Current("Review")"><svg class="icon" aria-hidden="true"><use href="/icons.svg#question-mark-circle"/></svg>Review</a>
                 <a href="/sources" aria-current="@Current("Sources")"><svg class="icon" aria-hidden="true"><use href="/icons.svg#arrow-path"/></svg>Sources</a>
                 <a href="/agents" aria-current="@Current("Agents")"><svg class="icon" aria-hidden="true"><use href="/icons.svg#signal"/></svg>Agents</a>

@@ -19,7 +19,7 @@ partial class NexusDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20270101173520_SoftwareOfUsers";
+    public override string LastMigrationId => "20270102083359_Reports";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -1525,6 +1525,64 @@ partial class NexusDbContextModelSnapshot : ModelSnapshot
                 b.HasKey("Cve");
 
                 b.ToTable("Ratings");
+            });
+
+        modelBuilder.Entity("Sockless.Nexus.Domain.Report", b =>
+            {
+                b.Property<Guid>("Id")
+                    .HasColumnType("uuid");
+
+                b.Property<string>("By")
+                    .HasColumnType("text");
+
+                b.Property<DateTimeOffset>("From")
+                    .HasColumnType("timestamp with time zone");
+
+                b.Property<DateTimeOffset>("MadeAt")
+                    .HasColumnType("timestamp with time zone");
+
+                b.Property<string>("Sections")
+                    .IsRequired()
+                    .HasColumnType("jsonb");
+
+                b.Property<DateTimeOffset?>("SendUntil")
+                    .HasColumnType("timestamp with time zone");
+
+                b.Property<DateTimeOffset>("To")
+                    .HasColumnType("timestamp with time zone");
+
+                b.HasKey("Id");
+
+                b.HasIndex("MadeAt");
+
+                b.ToTable("Reports");
+            });
+
+        modelBuilder.Entity("Sockless.Nexus.Domain.ReportSchedule", b =>
+            {
+                b.Property<int>("Id")
+                    .HasColumnType("integer");
+
+                b.Property<string>("Address")
+                    .IsRequired()
+                    .HasColumnType("text");
+
+                b.Property<TimeOnly>("At")
+                    .HasColumnType("time without time zone");
+
+                b.Property<string>("Cadence")
+                    .IsRequired()
+                    .HasColumnType("text");
+
+                b.Property<DateTimeOffset>("LastDue")
+                    .HasColumnType("timestamp with time zone");
+
+                b.Property<bool>("Send")
+                    .HasColumnType("boolean");
+
+                b.HasKey("Id");
+
+                b.ToTable("ReportSchedules");
             });
 
         modelBuilder.Entity("Sockless.Nexus.Domain.Site", b =>

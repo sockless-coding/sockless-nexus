@@ -1,0 +1,24 @@
+@page "/reports/schedule"
+@model EditScheduleModel
+@using Sockless.Nexus.Features.Reports
+@{ ViewData["Title"] = "Schedule of reports"; ViewData["Section"] = "Reports"; }
+<p class="breadcrumbs"><a href="/reports">Reports</a> / Schedule</p>
+<div class="page-header"><div><h1>Schedule</h1><p>Let Nexus make a report by itself. It only reads what Nexus already knows.</p></div></div>
+@if (Model.DeliveryProblem is { } undelivered) { <p class="callout danger" role="alert">The last message about a report didn't reach everyone. @undelivered</p> }
+<form method="post" class="form">
+    <partial name="/Common/Layout/_Errors.cshtml" />
+    <section class="card">
+        <div class="columns">
+            <div class="field"><label asp-for="Input.Cadence">Make a report</label>
+                <select asp-for="Input.Cadence"><option value="Off">Only when somebody asks</option><option value="Weekly">Every Monday, about the week before</option><option value="Monthly">On the first of the month, about the month before</option></select>
+                <field-error for="Input.Cadence" /></div>
+            <div class="field"><label asp-for="Input.At">At (UTC)</label><input asp-for="Input.At" type="time" required><field-error for="Input.At" /></div>
+        </div>
+    </section>
+    <section class="card">
+        <div class="check"><input asp-for="Input.Send" type="checkbox"><label asp-for="Input.Send">Send a message when it is ready</label>
+            <p class="hint">To the webhook and email addresses that alerts go to. It only has numbers and a link, no names of devices.@if (!Model.HasReceiver) { <text> None are set up yet: do that under <a href="/alerts">Alerts</a>.</text> }</p></div>
+        <div class="field"><label asp-for="Input.Address">Where people open Nexus</label><input asp-for="Input.Address" type="url" autocomplete="off" placeholder="https://nexus.example.com"><p class="hint">For the link in the message. Only who can sign in there can read the report.</p><field-error for="Input.Address" /></div>
+    </section>
+    <div class="actions"><button class="btn primary" type="submit">Save</button><a class="btn" href="/reports">Cancel</a></div>
+</form>
