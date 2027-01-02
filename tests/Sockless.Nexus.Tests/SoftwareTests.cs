@@ -142,6 +142,20 @@ public sealed class SoftwareAgentTests
     }
 
     [Fact]
+    public void A_web_app_is_not_taken_for_the_program_with_the_same_name()
+    {
+        Assert.True(WindowsSoftware.IsWebApp("\"C:\\Program Files\\Browser\\browser.exe\" --profile-directory=Default --uninstall-app-id=abcdefghijklmnopabcdefghijklmnop"));
+        Assert.False(WindowsSoftware.IsWebApp("\"C:\\Program Files\\Browser\\setup.exe\" --uninstall"));
+        Assert.False(WindowsSoftware.IsWebApp(null));
+
+        var user = WindowsSoftware.WithPackages(new("S-1-5-21-1", "PC\\anna", [new("abc", "Music", "1.0", IsWebApp: true), new("Music", "Music", "1.2"), new("One", "Twin", "1"), new("Two", "Twin", "2")], IsSignedIn: true),
+            [new("Example.Music", "Music", "1.2", "1.3"), new("Example.Twin", "Twin", "2", "3")]);
+        Assert.Equal([(null, "1.0"), ("Example.Music", "1.2"), (null, "1"), ("Example.Twin", "2")], user.Programs.Select(p => (p.Package, p.Version)));
+        // The twins are two programs. The web app is no second copy.
+        Assert.Equal("Twin", Assert.Single(WindowsTroubles.Find(new([], [], [], [], [], null, null, []), [], [], [user], s => s)).Subject);
+    }
+
+    [Fact]
     public void What_keeps_apps_from_being_updated_is_found()
     {
         const string music = "SpotifyAB.SpotifyMusic_zpdnekdrzrea0", launcher = "Microsoft.4297127D64EC6_8wekyb3d8bbwe", store = "Microsoft.WindowsStore_8wekyb3d8bbwe", anna = "S-1-5-21-1-1001", bert = "S-1-5-21-1-1002";
