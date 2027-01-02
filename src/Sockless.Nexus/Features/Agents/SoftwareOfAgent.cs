@@ -8,7 +8,7 @@ namespace Sockless.Nexus.Features.Agents;
 /// <summary>What an agent says about software. It is input from a stranger: cleaned here, and never used to decide what is protected.</summary>
 internal static class SoftwareOfAgent
 {
-    private const int MaxItems = 10_000, MaxChanges = 2_000, MaxTroubles = 200;
+    private const int MaxItems = 10_000, MaxChanges = 2_000, MaxTroubles = 200, MaxOwners = 50;
 
     /// <summary>Stores a whole list. Expects a transaction that holds <see cref="NexusLock.Inventory"/>, and saves.</summary>
     public static async Task SaveAsync(NexusDbContext db, Guid sourceId, SoftwareReport report, string? hash, CancellationToken ct)
@@ -43,6 +43,9 @@ internal static class SoftwareOfAgent
             (row.Name, row.Version, row.Source, row.SourceVersion) = (name, version, AgentRequest.Clean(item.Source), AgentRequest.Clean(item.SourceVersion));
             (row.Available, row.IsSecurity, row.IsManaged) = (AgentRequest.Clean(item.Available), item.IsSecurity, item.IsManaged);
             row.User = AgentRequest.Clean(item.User);
+            var owners = item.Form != SoftwareForm.StoreApp ? null : item.Owners?.OfType<SoftwareOwner>().Take(MaxOwners).Select(o => (Sid: AgentRequest.Clean(o.Sid), Account: AgentRequest.Clean(o.Account))).Where(o => o.Sid is not null).Select(o => new SoftwareOwner(o.Sid!, o.Account ?? o.Sid!)).ToList();
+            if (!(row.Owners ?? []).SequenceEqual(owners ?? []) || row.Owners is null != owners is null)
+                row.Owners = owners;
         }
         db.Software.RemoveRange(before.Values);
 

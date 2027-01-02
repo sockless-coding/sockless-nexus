@@ -44,7 +44,7 @@
         <details id="said" open="@(job.State is not (JobState.Planned or JobState.Applied or JobState.Cancelled))"><summary id="said-summary">What the machine says</summary><pre class="log" id="log" tabindex="0" aria-label="What the machine says">@string.Join("\n", Model.Lines)</pre></details>
     </section>
 }
-@if (removed.Count > 0 && isPreview) { <p class="callout warning">This removes @(removed.Count == 1 ? "one program" : $"{removed.Count} programs"): @string.Join(", ", removed.Take(20).Select(c => c.Name))@(removed.Count > 20 ? " and more" : ""). Settings stay where the program leaves them.</p> }
+@if (removed.Count > 0 && isPreview) { <p class="callout warning">This removes @(removed.Count == 1 ? "one program" : $"{removed.Count} programs"): @string.Join(", ", removed.Take(20).Select(c => c.Name))@(removed.Count > 20 ? " and more" : "").@(removed.Exists(c => c.Form == SoftwareForm.StoreApp) ? "" : " Settings stay where the program leaves them.")</p> }
 @if (job.Changes.Count > 0)
 {
     <section class="card">

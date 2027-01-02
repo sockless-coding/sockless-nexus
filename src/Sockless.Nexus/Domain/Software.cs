@@ -41,6 +41,9 @@ public sealed class SoftwareItem
 
     /// <summary>The account that it is installed for. Null when that is the whole machine, or not known. Not for the history, which more people can read.</summary>
     public string? User { get; set; }
+
+    /// <summary>For whom an app from the Store can be removed. Null when the machine can't do that. Not for the history either.</summary>
+    public List<SoftwareOwner>? Owners { get; set; }
 }
 
 /// <summary>
@@ -125,7 +128,7 @@ public sealed class SoftwareJob
     {
         WorkAction.Install => $"Install {Names} on {Machine}",
         WorkAction.Update => $"Update {Names} on {Machine}",
-        WorkAction.Remove => $"Remove {Names} from {Machine}",
+        WorkAction.Remove => $"Remove {Names} from {Machine}{(Changes is [{ User: { } user }, ..] && Changes.TrueForAll(c => c.User == user) ? $", only for {user}" : "")}",
         WorkAction.Restart => $"Restart {Machine}",
         WorkAction.ShutDown => $"Shut down {Machine}",
         WorkAction.Wake => $"Wake {Subject}",
@@ -146,7 +149,8 @@ public sealed class SoftwareJob
     private const string OfUser = "a program of one user";
 
     /// <summary>For the history and alerts. More people read those than may know what one user has.</summary>
-    public string PublicSummary => Targets.Exists(t => t.Form == SoftwareForm.UserApplication) ? $"Update {(Targets.Count == 1 ? OfUser : $"{Targets.Count} programs")} on {Machine}" : Summary;
+    public string PublicSummary => Targets.Exists(t => t.Form == SoftwareForm.UserApplication) ? $"{(Action == WorkAction.Remove ? "Remove" : "Update")} {(Targets.Count == 1 ? OfUser : $"{Targets.Count} programs")} {(Action == WorkAction.Remove ? "from" : "on")} {Machine}"
+        : Action == WorkAction.Remove ? $"Remove {Names} from {Machine}" : Summary;
 }
 
 /// <summary>What a machine said while it was at work on a job, for people to read. Apart from the job, because lists of those don't need it.</summary>

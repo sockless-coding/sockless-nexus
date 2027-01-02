@@ -79,15 +79,16 @@
         <tbody>
         @foreach (var item in Model.Installed)
         {
-            <tr><td>@item.Name @if (item.Form == SoftwareForm.StoreApp) { <span class="badge">Store</span> } @if (item.User is { } user) { <div class="secondary small">Only for @user</div> }</td><td class="mono">@item.Version</td>
-            @if (canChange) { <td class="row-actions">@if (item is { IsManaged: true, Form: SoftwareForm.StoreApp }) { <form method="post" asp-page-handler="Update"><input type="hidden" name="targets" value="@GetMachineModel.ValueOf(item)"><button class="btn" type="submit" aria-label="Update @item.Name">Update…</button></form> }
-                else if (item is { IsManaged: true, Form: SoftwareForm.Package or SoftwareForm.Application }) { <form method="post" asp-page-handler="Remove"><input type="hidden" name="targets" value="@GetMachineModel.ValueOf(item)"><button class="btn danger" type="submit" aria-label="Remove @item.Name">Remove…</button></form> }</td> }</tr>
+            <tr><td>@item.Name @if (item.Form == SoftwareForm.StoreApp) { <span class="badge">Store</span> } @if (item.User is { } user) { <div class="secondary small">Only for @user</div> } @if (item.Owners is { Count: > 0 } owners) { <div class="secondary small">For @string.Join(", ", owners.Select(o => o.Account))</div> }</td><td class="mono">@item.Version</td>
+            @if (canChange) { <td class="row-actions">@if (item is { IsManaged: true, Form: SoftwareForm.StoreApp }) { <div class="actions"><form method="post" asp-page-handler="Update"><input type="hidden" name="targets" value="@GetMachineModel.ValueOf(item)"><button class="btn" type="submit" aria-label="Update @item.Name">Update…</button></form>
+                    @foreach (var owner in item.Owners ?? []) { <form method="post" asp-page-handler="Remove"><input type="hidden" name="targets" value="@GetMachineModel.ValueOf(item, owner)"><button class="btn danger" type="submit" aria-label="Remove @item.Name for @owner.Account">@(item.Owners!.Count == 1 ? "Remove…" : $"Remove for {owner.Account}…")</button></form> }</div> }
+                else if (item is { IsManaged: true, Form: SoftwareForm.Package or SoftwareForm.Application or SoftwareForm.UserApplication }) { <form method="post" asp-page-handler="Remove"><input type="hidden" name="targets" value="@GetMachineModel.ValueOf(item)"><button class="btn danger" type="submit" aria-label="Remove @item.Name">Remove…</button></form> }</td> }</tr>
         }
         @if (Model.Installed.Count == 0) { <tr><td colspan="3">Nothing found.</td></tr> }
         </tbody>
     </table>
     @if (Model.Found > Model.Installed.Count) { <p class="secondary">The first @Model.Installed.Count of @Model.Found. Search to see others.</p> }
-    @if (isWindows) { <p class="secondary">Nexus can change programs that winget knows. Those of one user it can only update, while that user is signed in, and their list is from when they last were. It can update apps from the Microsoft Store too, but the Store doesn't tell beforehand whether there is anything newer.</p> }
+    @if (isWindows) { <p class="secondary">Nexus can change programs that winget knows. Those of one user it can only update or remove while that user is signed in, and their list is from when they last were. It can update apps from the Microsoft Store too, but the Store doesn't tell beforehand whether there is anything newer. Removing one is for one user, and others keep it.</p> }
 </section>
 @if (Model.Jobs.Count > 0)
 {

@@ -236,19 +236,21 @@ public sealed partial class SoftwareChanger(NexusDbContext db, TopologyReader to
     {
         if (targets.Count is 0 or > MaxTargets)
             throw new ChangeRefusedException(targets.Count == 0 ? "Choose something first." : $"Choose at most {MaxTargets} at once.");
-        var ids = targets.Select(t => t.Id).ToList();
+        // An app from the Store is removed for one user, so that target names both.
+        string ItemOf(WorkTarget t) => action == WorkAction.Remove && t.Form == SoftwareForm.StoreApp && SoftwareOwner.Read(t.Id) is var (_, app) ? app : t.Id;
+        var ids = targets.Select(ItemOf).ToList();
         var known = await db.Software.AsNoTracking().Where(i => i.SourceId == sourceId && ids.Contains(i.ItemId)).ToListAsync(ct);
         foreach (var target in targets)
         {
-            var item = known.Find(i => i.ItemId == target.Id && i.Form == target.Form);
+            var item = known.Find(i => i.ItemId == ItemOf(target) && i.Form == target.Form);
             if (action == WorkAction.Install && (!ItemId().IsMatch(target.Id) || target.Form is not (SoftwareForm.Package or SoftwareForm.Application)))
                 throw new ChangeRefusedException("That is not the name of a package, or an id of winget.");
             if (action == WorkAction.Install && item is not null)
                 throw new ChangeRefusedException($"{target.Id} is installed already.");
-            if (action == WorkAction.Remove && target.Form is not (SoftwareForm.Package or SoftwareForm.Application))
-                throw new ChangeRefusedException($"Nexus can only update {item?.Name ?? "this"}, not remove it.");
-            if (action == WorkAction.Update && item is { Form: SoftwareForm.UserApplication, IsManaged: false })
-                throw new ChangeRefusedException($"{item.Name} can only be updated while {item.User ?? "its user"} is signed in, and when winget knows it.");
+            if (action == WorkAction.Remove && (target.Form == SoftwareForm.SystemUpdate || (target.Form == SoftwareForm.StoreApp && item?.Owners?.Exists(o => SoftwareOwner.Read(target.Id)?.Sid == o.Sid) != true)))
+                throw new ChangeRefusedException($"Nexus can't remove {item?.Name ?? "this"} for this user.");
+            if (action is WorkAction.Update or WorkAction.Remove && item is { Form: SoftwareForm.UserApplication, IsManaged: false })
+                throw new ChangeRefusedException($"{item.Name} can only be {(action == WorkAction.Remove ? "removed" : "updated")} while {item.User ?? "its user"} is signed in, and when winget knows it.");
             if (action != WorkAction.Install && item is not { IsManaged: true })
                 throw new ChangeRefusedException($"The machine can't change {item?.Name ?? target.Id} by itself.");
         }
