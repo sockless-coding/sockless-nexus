@@ -112,7 +112,8 @@ The security review looked at role checks, secrets, certificates and host keys, 
 15. Compare the waiting updates of a real Proxmox VE, Proxmox Backup Server, UniFi and pfSense with what they show themselves, and enter when the support of the switches ends
 16. On the throwaway Windows machine of the trials, with the agent of 2027.1.3 or later: update an app from the Store and a program of one user, closed and open, and watch that no window appears
 17. Ask Nexus real questions about the real lab, and compare the answers with the pages below them
-18. Look at Troubleshooting for a real Windows machine with such a problem, and decide whether Nexus should repair some of it. See phase 32 in the plan
+18. Look at Troubleshooting for a real Windows machine with such a problem, and see whether the steps help
+19. Run `dev/try-repairs.ps1` on the throwaway Windows machine, with everything closed and again with it open. Then build the repairs of phase 32 by what it says
 
 ## Not proven yet
 
@@ -154,6 +155,7 @@ The security review looked at role checks, secrets, certificates and host keys, 
 - Programs of one user on Windows: read as SYSTEM only in the CI, with a made-up program. Never with several users, or with an account of a domain or Entra
 - Updating apps from the Store and programs of one user: both worked as SYSTEM in scripts on a throwaway machine. The agent does it in the same way, except that it starts winget without a task and without a window. That was only tried with the token of one's own account, and only listing. Open: an app from the Store that is open, and one that has nothing newer
 - Troubleshooting on Windows: the log, services and policies were read on a real machine, without administrator rights. The state of the apps and who has them only in the CI. Open: whether it finds two copies of a real program, and whether the steps help
+- Repairing apps of one user: the trial script only ran with stand-ins for the commands of Windows
 - Several machines at once: only in the tests, and in a browser with made-up machines
 - Machines that come and go: only in the tests. Look after a week whether the right ones show as "Away"
 - Update rules: only in the tests, not through a night on a machine

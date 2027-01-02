@@ -1221,15 +1221,16 @@ Notes on what was built:
 
 ### Phase 32: Troubleshooting
 
-**Status: reading is built.** Repairing is proposed, and not built.
+**Status: reading is built.** Repairing was decided on 2027-01-02, and waits for its trial.
 
 Why apps on a Windows machine are not updated, such as a game from the Store, or a program that is there twice. Mostly for a user without administrator rights.
 
 - [x] What may be wrong, read by the worker: a program installed twice, damaged apps, failed installations of the last 14 days, services and policies that stop updates, missing Gaming Services, a user without the Store, and a full drive
 - [x] A page for each machine with what each of these means and what to try, and a button to look again
 - [ ] A trial with the real agent, on a machine with such a problem
-- [ ] Proposed: removing one of two copies, for one user, with a preview. First a trial on a throwaway machine
-- [ ] Proposed: registering an app from the Store again for one user, with a preview. First a trial too
+- [ ] A trial on a throwaway Windows machine with `dev/try-repairs.ps1`: whether both repairs below work from SYSTEM, and what happens to the data of the app
+- [ ] Removing one of two copies, for one user, with a preview
+- [ ] Registering an app from the Store again for one user, with a preview
 - [ ] The same for Linux, such as a package that is only half installed
 
 **Done when:** for an app that doesn't update, the page names the cause, and the steps on it solve it.
