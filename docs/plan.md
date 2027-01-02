@@ -1219,6 +1219,31 @@ Notes on what was built:
 
 **Order:** phase 30 first. Summing up prepared facts is easier for a model than choosing lookups, and the reports are useful without one.
 
+### Phase 32: Troubleshooting
+
+**Status: reading is built.** Repairing is proposed, and not built.
+
+Why apps on a Windows machine are not updated, such as a game from the Store, or a program that is there twice. Mostly for a user without administrator rights.
+
+- [x] What may be wrong, read by the worker: a program installed twice, damaged apps, failed installations of the last 14 days, services and policies that stop updates, missing Gaming Services, a user without the Store, and a full drive
+- [x] A page for each machine with what each of these means and what to try, and a button to look again
+- [ ] A trial with the real agent, on a machine with such a problem
+- [ ] Proposed: removing one of two copies, for one user, with a preview. First a trial on a throwaway machine
+- [ ] Proposed: registering an app from the Store again for one user, with a preview. First a trial too
+- [ ] The same for Linux, such as a package that is only half installed
+
+**Done when:** for an app that doesn't update, the page names the cause, and the steps on it solve it.
+
+Notes:
+
+- **It only reads**, from the list of packages, the log of AppXDeploymentServer, services and the registry. It never asks the Store, because that may already start updates.
+- **The machine only says what it found.** What that means and what to do is written in Nexus, so that no machine can tell people what to do.
+- **Looking again** is an order without a preview, because it changes nothing. It still needs an Admin and a machine where changes are allowed. Without it, the worker looks every six hours.
+- **The same program** is recognised by its name: a program is a second copy when the app from the Store has the same name, or a longer one while its package starts with that name too. So some are missed. Copies of different users don't count.
+- **A failure in the log** can be solved since. Windows logs versions of bundles there, which can't be compared with what is installed, so the page says when it happened.
+- **Resetting an app is never offered as a button.** It deletes what the app kept, such as the worlds of a game. So does removing an app from the Store.
+- Accounts are on this page, so it is not for Viewers, and nothing of it is in the history.
+
 ## Design guideline work
 
 The guidelines cover the shell, tables, forms, badges and charts. They say nothing about **rack elevations, port layouts, topology drawings, floor map pins or change previews**. As the guideline asks, these are added there first instead of being invented here: a minor release of the theme, under `components.md` or as a sub-document. To settle:

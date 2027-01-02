@@ -108,7 +108,7 @@ public sealed partial class SoftwareChanger(NexusDbContext db, TopologyReader to
     {
         var (sourceId, action, targets, mayRestart) = (request.SourceId, request.Action, request.Targets, request.MayRestart);
         var source = await SourceAsync(sourceId, ct);
-        var other = await CheckFreeAsync(user, source, needsPower: action == WorkAction.ShutDown, ct);
+        var other = await CheckFreeAsync(user, source, action, ct);
         if (action is WorkAction.Install or WorkAction.Update or WorkAction.Remove)
             await CheckTargetsAsync(sourceId, action, targets, ct);
         Device? device;
@@ -120,6 +120,8 @@ public sealed partial class SoftwareChanger(NexusDbContext db, TopologyReader to
             (device, notes) = About(sourceId, stops: SoftwareJob.IsPowerOff(action) || mayRestart, ways, isShort: action != WorkAction.ShutDown);
             if (action == WorkAction.ShutDown && device is not null)
                 notes.Add(await BackOnAsync(device, ct));
+            if (action == WorkAction.Check)
+                notes = []; // it changes nothing, so nobody is affected
         }
         else
             (mayRestart, device, notes) = AboutUpdate(sourceId, mayRestart, chosen, ways);
@@ -137,11 +139,11 @@ public sealed partial class SoftwareChanger(NexusDbContext db, TopologyReader to
     /// <summary>Whether the machine is there and has nothing else to do.</summary>
     /// <returns>A preview that nobody confirmed, which has to end when another one takes its place.</returns>
     /// <exception cref="ChangeRefusedException" />
-    private async Task<SoftwareJob?> CheckFreeAsync(ClaimsPrincipal user, Source source, bool needsPower, CancellationToken ct)
+    private async Task<SoftwareJob?> CheckFreeAsync(ClaimsPrincipal user, Source source, WorkAction action, CancellationToken ct)
     {
         if (await db.Agents.AsNoTracking().FirstOrDefaultAsync(a => a.SourceId == source.Id, ct) is not { WorkAskedAt: { } asked } agent || DateTimeOffset.UtcNow - asked > Reachable)
             throw new ChangeRefusedException($"{source.Name} didn't ask for work lately. It may be off.");
-        if (needsPower && !agent.KnowsPower)
+        if ((action is WorkAction.ShutDown or WorkAction.Wake && !agent.KnowsPower) || (action == WorkAction.Check && !agent.KnowsCheck))
             throw new ChangeRefusedException($"The agent on {source.Name} is too old for this. Update it first.");
         var other = (await OpenAsync(source.Id, ct)).FirstOrDefault();
         // Somebody walked away from a preview. That must not block the machine.
@@ -191,7 +193,7 @@ public sealed partial class SoftwareChanger(NexusDbContext db, TopologyReader to
         await db.LockAsync(NexusLock.Changes, ct);
         if (await ToWakeAsync(deviceId, ct) is not { } device || (await WaysToWakeAsync(device, ct)).Find(w => w.Value == way) is not { } chosen)
             throw new ChangeRefusedException("It can't be woken like that now. Choose another way.");
-        if (await CheckFreeAsync(user, await SourceAsync(chosen.SourceId, ct), needsPower: true, ct) is { } other)
+        if (await CheckFreeAsync(user, await SourceAsync(chosen.SourceId, ct), WorkAction.Wake, ct) is { } other)
             End(other, JobState.Cancelled, "Another preview was asked for.");
         var job = new SoftwareJob
         {
@@ -526,6 +528,8 @@ public sealed partial class SoftwareChanger(NexusDbContext db, TopologyReader to
         {
             if (result.Outcome != WorkOutcome.Planned)
                 End(job, JobState.Failed, $"Nothing was changed. {result.Message}");
+            else if (job.Action == WorkAction.Check)
+                End(job, JobState.Applied, null); // what it found came along as its software
             else if (result.Changes.Count == 0)
                 End(job, JobState.Cancelled, $"There is nothing to do. {result.Message}".TrimEnd());
             else

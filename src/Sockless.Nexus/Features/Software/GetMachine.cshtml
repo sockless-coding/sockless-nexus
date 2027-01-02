@@ -5,7 +5,7 @@
 @{ var (machine, source) = (Model.Machine, Model.Source); ViewData["Title"] = $"Software of {source.Name}"; ViewData["Section"] = "Software"; var canChange = Model.CanChange; var isWindows = machine?.System == "windows"; }
 <p class="breadcrumbs"><a href="/software">Software</a> / @source.Name</p>
 <div class="page-header"><div><h1>@source.Name</h1><p>@if (machine is not null) { <span class="mono">@(Model.Release?.Current.Label ?? $"{machine.System} {machine.Release}")</span> } @if (machine?.RestartNeeded == true) { <span class="badge warning">Restart needed</span> } <a href="/agents/@source.Id">Agent</a></p></div>
-    <div class="actions"><a class="btn" href="/software/vulnerabilities?machine=@source.Id">Vulnerabilities (@Model.Vulnerable)</a></div>
+    <div class="actions">@if (machine?.Troubles is { } troubles) { <a class="btn" href="/software/machines/@source.Id/troubles">Troubleshooting (@troubles.Count)</a> } <a class="btn" href="/software/vulnerabilities?machine=@source.Id">Vulnerabilities (@Model.Vulnerable)</a></div>
 </div>
 <partial name="/Common/Layout/_Errors.cshtml" />
 @if (Model.Release is { } release && (release.Next is not null || release.HasEnded || release.EndsSoon))

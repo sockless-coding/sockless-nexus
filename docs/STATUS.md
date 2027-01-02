@@ -88,6 +88,7 @@ Last updated: 2027-01-02. Read this first when picking the work up again, and up
 - Phase 31: Ask Nexus, with lookups that only read, and "Explain this" on problems, failed software jobs, advisories and changed configurations. After release 2027.1.3
 - Release 2027.1.4, with reports, a language model for summaries and explanations, and Ask Nexus
 - Fixed after release 2027.1.4: the language model is chosen from what the server has, capitals in its name don't matter, and Save works after a failed test or a refused delete. Before, it did the test or the delete again
+- Phase 32, reading only: what keeps apps on Windows from being updated, such as a program installed twice or missing Gaming Services, with what to try. After release 2027.1.4. Agents need the release after that too
 - Phase 13, except for the trial: the first release (2026.12.1), release workflow, backup and restore, README with setup per vendor, and a security review
 
 The security review looked at role checks, secrets, certificates and host keys, commands and scripts, what agents and devices send, uploads, CSV, logs, the containers and known problems in packages. It found one thing: on Windows, any local user could prepare the folder for the agent's credential and read it later. It is in Program Files now.
@@ -111,6 +112,7 @@ The security review looked at role checks, secrets, certificates and host keys, 
 15. Compare the waiting updates of a real Proxmox VE, Proxmox Backup Server, UniFi and pfSense with what they show themselves, and enter when the support of the switches ends
 16. On the throwaway Windows machine of the trials, with the agent of 2027.1.3 or later: update an app from the Store and a program of one user, closed and open, and watch that no window appears
 17. Ask Nexus real questions about the real lab, and compare the answers with the pages below them
+18. Look at Troubleshooting for a real Windows machine with such a problem, and decide whether Nexus should repair some of it. See phase 32 in the plan
 
 ## Not proven yet
 
@@ -151,6 +153,7 @@ The security review looked at role checks, secrets, certificates and host keys, 
 - Apps from the Microsoft Store: read on a real machine for one user. For all users, as SYSTEM, only in the CI. The trial script was only checked, never run
 - Programs of one user on Windows: read as SYSTEM only in the CI, with a made-up program. Never with several users, or with an account of a domain or Entra
 - Updating apps from the Store and programs of one user: both worked as SYSTEM in scripts on a throwaway machine. The agent does it in the same way, except that it starts winget without a task and without a window. That was only tried with the token of one's own account, and only listing. Open: an app from the Store that is open, and one that has nothing newer
+- Troubleshooting on Windows: the log, services and policies were read on a real machine, without administrator rights. The state of the apps and who has them only in the CI. Open: whether it finds two copies of a real program, and whether the steps help
 - Several machines at once: only in the tests, and in a browser with made-up machines
 - Machines that come and go: only in the tests. Look after a week whether the right ones show as "Away"
 - Update rules: only in the tests, not through a night on a machine
@@ -182,7 +185,7 @@ The security review looked at role checks, secrets, certificates and host keys, 
 - `DeviceChanger.SwitchAsync` is the only way without a preview. Anything new that it should do needs a decision first.
 - The buttons to switch belong to a form of their own, with `form="switch"`. Inside the form around a table, Enter would press the first one.
 - A new `DeviceKind` goes at the end, needs an icon in `Labels.Icon`, and a place in `IsSmartHome` when it belongs there.
-- A new `WorkAction` can't be read by an older worker, which then fails at every start. Have the worker say that it knows it, as with `WorkRequest.KnowsPower`, and check that before an order is made.
+- A new `WorkAction` can't be read by an older worker, which then fails at every start. Have the worker say that it knows it, as with `WorkRequest.KnowsPower`, and check that before an order is made. `WorkRequest.KnowsCheck` is the second one.
 - Whether an agent is silent is one question, and whether that means anything another. Ask `AgentPresence.At`, and not `Agent.IsSilent`.
 - `SoftwareJob.Machine` is who does it. For waking, that is not the device it is about: use `Subject`.
 - An agent watches its UPS between two reports, and only reports early when `UpsReader.Condition` changes. Never put the charge or the load in there: those change all the time.

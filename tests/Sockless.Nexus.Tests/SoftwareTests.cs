@@ -142,6 +142,38 @@ public sealed class SoftwareAgentTests
     }
 
     [Fact]
+    public void What_keeps_apps_from_being_updated_is_found()
+    {
+        const string music = "SpotifyAB.SpotifyMusic_zpdnekdrzrea0", launcher = "Microsoft.4297127D64EC6_8wekyb3d8bbwe", store = "Microsoft.WindowsStore_8wekyb3d8bbwe", anna = "S-1-5-21-1-1001", bert = "S-1-5-21-1-1002";
+        List<StoreApp> apps = [new(music, "Spotify Music", "1.2.0.0"), new(launcher, "Minecraft Launcher", "2.0")];
+        List<UserPrograms> users = [new(anna, "PC\\anna", [new("Spotify", "Spotify", "1.1"), new("Chat", "Chat", "3")]), new(bert, "PC\\bert", [new("Spotify", "Spotify", "1.0"), new("Chat", "Chat", "3")])];
+        var inUse = unchecked((int)0x80073D02);
+        var at = new DateTimeOffset(2027, 1, 1, 0, 0, 0, TimeSpan.Zero);
+        var facts = new TroubleFacts([new(music, [anna]), new(launcher, [anna]), new(store, [bert, "S-1-5-21-1-501"])], [new(launcher, "Modified, NeedsRemediation")],
+            [new(404, "Microsoft.4297127D64EC6_2.1.0.0_neutral_~_8wekyb3d8bbwe", inUse, at), new(404, "Microsoft.4297127D64EC6_2.1.0.0_x64__8wekyb3d8bbwe", inUse, at.AddHours(1)), new(404, music, unchecked((int)0x80073D06), at), new(407, "Example.Other", null, at)],
+            ["wuauserv"], ["BlockNonAdminUserInstall"], 2.5, true, []);
+        var found = WindowsTroubles.Find(facts, [("Chat", "2")], apps, users, sid => $"name of {sid}");
+
+        // The copy of bert is his only one: the app from the Store is that of anna.
+        Assert.Equal([("Spotify Music", "PC\\anna"), ("Chat", "PC\\anna"), ("Chat", "PC\\bert")], found.Where(t => t.Kind == TroubleKind.InstalledTwice).Select(t => (t.Subject, t.User!)));
+        var failed = Assert.Single(found, t => t.Kind == TroubleKind.Failed); // one that lost from a newer version is no problem
+        Assert.Equal(("Minecraft Launcher", "0x80073D02", 2, at.AddHours(1)), (failed.Subject, failed.Code, failed.Times, failed.LastAt));
+        Assert.Equal(["Minecraft Launcher", "Example.Other", "wuauserv", "BlockNonAdminUserInstall", "Minecraft Launcher", $"name of {anna}", "2.5 GB free"],
+            new[] { TroubleKind.Broken, TroubleKind.OtherCopy, TroubleKind.ServiceOff, TroubleKind.Policy, TroubleKind.NoGamingServices }.Select(k => found.Single(t => t.Kind == k).Subject)
+                .Append(found.Single(t => t.Kind == TroubleKind.NoStore).User).Append(found.Single(t => t.Kind == TroubleKind.DiskFull).Detail));
+        Assert.Empty(WindowsTroubles.Find(new([], [], [], [], [], null, null, ["Nothing could be read."]), [], apps, [], s => s)); // what isn't known is no problem
+    }
+
+    [Theory]
+    [InlineData("Example.Python", "Python 3.12", "Python 3.12.4 (64-bit)", true)]
+    [InlineData("Example.Python", "Python 3.12", "Python 3.11.9 (64-bit)", false)]
+    [InlineData("Example.Python", "Python 3.12", "Python Launcher", false)]
+    [InlineData("Example.Chat", "Chat", "Chat 2.1.0 (x64)", true)]
+    [InlineData("Example.Panel", "Example Control Panel", "Example", false)]
+    [InlineData("Example.Git", "Git", "Git", false)]
+    public void The_same_program_is_recognised_by_its_name(string package, string app, string program, bool isSame) => Assert.Equal(isSame, WindowsTroubles.IsSame(new($"{package}_abcdefghjkmnp", app, "1"), program));
+
+    [Fact]
     public void What_the_store_says_about_an_update_is_passed_on()
     {
         var windows = new WindowsSoftware((_, _) => new(0, "", ""));
@@ -245,6 +277,18 @@ public sealed class SoftwareAgentTests
         public bool RestartNeeded() => true;
         public void Restart() => Log.Add("restart");
         public void ShutDown() => Log.Add("shut down");
+    }
+
+    [Fact]
+    public void Looking_again_only_reads()
+    {
+        var manager = new FakeManager();
+        foreach (var step in Enum.GetValues<WorkStep>())
+        {
+            var result = Worker.Do(manager, new(Guid.NewGuid(), step, WorkAction.Check), _ => manager.Log.Add("remember"));
+            Assert.Equal((WorkOutcome.Planned, 0), (result.Outcome, result.Changes.Count));
+        }
+        Assert.Equal(["refresh", "refresh"], manager.Log);
     }
 
     [Fact]
@@ -703,9 +747,9 @@ public sealed class SoftwareTests(PostgresFixture postgres) : IAsyncDisposable
     }
 
     /// <summary>What the worker does.</summary>
-    private async Task<WorkResponse> AskAsync(WorkResult? result = null, SoftwareReport? software = null, DateTimeOffset? at = null, string? credential = null, bool knowsPower = true)
+    private async Task<WorkResponse> AskAsync(WorkResult? result = null, SoftwareReport? software = null, DateTimeOffset? at = null, string? credential = null, bool knowsPower = true, bool knowsCheck = false)
     {
-        var response = await SendAsync(credential ?? _credential, new("1.0", at ?? DateTimeOffset.Now, result) { Software = software, SoftwareHash = software is null ? null : SoftwareReader.Hash(software), KnowsPower = knowsPower });
+        var response = await SendAsync(credential ?? _credential, new("1.0", at ?? DateTimeOffset.Now, result) { Software = software, SoftwareHash = software is null ? null : SoftwareReader.Hash(software), KnowsPower = knowsPower, KnowsCheck = knowsCheck });
         Assert.True(response.IsSuccessStatusCode, response.StatusCode.ToString());
         return (await response.Content.ReadFromJsonAsync(ProtocolJson.Default.WorkResponse, Ct))!;
     }
@@ -792,6 +836,45 @@ public sealed class SoftwareTests(PostgresFixture postgres) : IAsyncDisposable
         Assert.DoesNotContain(events, e => e.Contains("Chat program") || e.Contains("anna"));
         Assert.Equal("Update a program of one user on server-1", (await LastAsync()).PublicSummary);
         Assert.Equal("Update Chat program on server-1", (await LastAsync()).Summary);
+    }
+
+    [Fact]
+    public async Task What_keeps_apps_from_being_updated_is_shown_with_what_to_try()
+    {
+        await SetUpAsync();
+        var admin = await AdminAsync();
+        Assert.Contains("Not known.", await admin.GetStringAsync($"{Page}/troubles", Ct)); // Linux, or an older agent
+        Assert.DoesNotContain("Troubleshooting", await admin.GetStringAsync(Page, Ct));
+        var refused = await admin.PostAsync($"{Page}/troubles?handler=Check", null, Ct);
+        Assert.Equal(HttpStatusCode.BadRequest, refused.StatusCode); // no antiforgery token
+
+        var report = Software() with { System = "windows", Troubles = [new(TroubleKind.InstalledTwice, "Mu<b>sic") { User = "PC\\anna", Detail = "Two copies" }, new(TroubleKind.Failed, "Game") { Code = "0x80073D02", Times = 3, LastAt = DateTimeOffset.Now }, new((TroubleKind)99, "Odd")] };
+        await AskAsync(software: report, knowsCheck: true);
+        Assert.Contains("Troubleshooting (2)", await admin.GetStringAsync(Page, Ct));
+        var html = await admin.GetStringAsync($"{Page}/troubles", Ct);
+        foreach (var text in (string[])["Mu&lt;b&gt;sic is installed twice", "signed in as PC\\anna", "0x80073D02", "3 times", "Close the app", "Look again"])
+            Assert.Contains(text, html);
+        foreach (var kind in Enum.GetValues<TroubleKind>())
+            Assert.NotEmpty(ListTroublesModel.HelpFor(new(kind, kind == TroubleKind.Policy ? "AutoDownload" : "Something")).Steps);
+
+        // Operators may look, but only an Admin gives orders. Viewers see nothing: accounts are in it.
+        var reader = await _app.SignedInAsync(Role.Operator);
+        Assert.DoesNotContain("Look again", await reader.GetStringAsync($"{Page}/troubles", Ct));
+        Assert.Equal("/access-denied", (await reader.SubmitAsync($"{Page}/troubles", [], "?handler=Check")).Headers.Location?.AbsolutePath);
+        Assert.Equal("/access-denied", (await (await _app.SignedInAsync(Role.Viewer)).GetAsync($"{Page}/troubles", Ct)).Headers.Location?.AbsolutePath);
+
+        // It needs no confirmation, and is over when the machine has looked.
+        var url = await StartAsync(admin, $"{Page}/troubles", "Check");
+        var order = (await AskAsync(knowsCheck: true)).Order!;
+        Assert.Equal((WorkStep.Plan, WorkAction.Check), (order.Step, order.Action));
+        Assert.Null((await AskAsync(new(order.Id, WorkOutcome.Planned), report with { Troubles = [] }, knowsCheck: true)).Order);
+        Assert.Equal(JobState.Applied, (await LastAsync()).State);
+        Assert.Contains("Show what it found", await admin.GetStringAsync(url, Ct));
+        Assert.Contains("found nothing", await admin.GetStringAsync($"{Page}/troubles", Ct));
+
+        // An older worker couldn't even read the order.
+        await AskAsync(knowsCheck: false);
+        Assert.Contains("too old for this", await (await admin.SubmitAsync($"{Page}/troubles", [], "?handler=Check")).TextAsync());
     }
 
     [Fact]

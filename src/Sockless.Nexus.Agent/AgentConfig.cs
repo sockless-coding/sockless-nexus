@@ -66,5 +66,6 @@ internal sealed record Identity(string? SerialNumber, string? SystemId);
 [JsonSerializable(typeof(UpdateAnswer))]
 [JsonSerializable(typeof(StoreAnswer))]
 [JsonSerializable(typeof(StoreOutcomes))]
+[JsonSerializable(typeof(TroubleFacts))]
 [JsonSerializable(typeof(FoundInVeeam))]
 internal sealed partial class AgentJson : JsonSerializerContext;

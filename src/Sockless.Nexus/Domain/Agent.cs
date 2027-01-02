@@ -44,6 +44,9 @@ public sealed class Agent
     /// <summary>Whether its worker can shut down its machine and wake others. One from before 2026.12.7 can't.</summary>
     public bool KnowsPower { get; set; }
 
+    /// <summary>Whether its worker can look again when somebody asks for that. One from before 2027.1.5 can't.</summary>
+    public bool KnowsCheck { get; set; }
+
     /// <summary>Chosen by an Admin.</summary>
     public SilenceRule WhenSilent { get; set; }
 

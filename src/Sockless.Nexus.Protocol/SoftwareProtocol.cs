@@ -20,6 +20,33 @@ public sealed record SoftwareReport
     public DateTimeOffset? CheckedAt { get; init; }
     public bool RestartNeeded { get; init; }
     public List<SoftwareItemReport> Items { get; init; } = [];
+
+    /// <summary>What may keep software from being updated. Null when the machine didn't look.</summary>
+    public List<SoftwareTrouble>? Troubles { get; init; }
+}
+
+/// <summary>
+/// InstalledTwice: from the Store and as a program, or for everyone and for one user. OtherCopy: Windows refused one because of the other.
+/// Broken: Windows says that an app is damaged. Failed: installing or updating an app went wrong. ServiceOff: a part of Windows that
+/// updates need is disabled. Policy: a setting for managed machines forbids it. NoGamingServices: games from the Store need those.
+/// NoStore: a user doesn't have the Store, but others do. DiskFull: hardly any room is left.
+/// </summary>
+public enum TroubleKind { InstalledTwice, OtherCopy, Broken, Failed, ServiceOff, Policy, NoGamingServices, NoStore, DiskFull }
+
+/// <summary>What it means and what to do about it is up to Nexus, so that no machine can tell people what to do.</summary>
+/// <param name="Subject">The app, service or policy.</param>
+public sealed record SoftwareTrouble(TroubleKind Kind, string Subject)
+{
+    /// <summary>In the words of Windows, or which copies there are.</summary>
+    public string? Detail { get; init; }
+
+    /// <summary>The account that has it. Null when it is the whole machine, or not known.</summary>
+    public string? User { get; init; }
+
+    /// <summary>For <see cref="TroubleKind.Failed"/>, such as 0x80073D02.</summary>
+    public string? Code { get; init; }
+    public DateTimeOffset? LastAt { get; init; }
+    public int Times { get; init; } = 1;
 }
 
 /// <param name="Id">What the package manager calls it. The name is for people.</param>
@@ -43,8 +70,11 @@ public sealed record SoftwareItemReport(string Id, string Name, SoftwareForm For
     public bool IsManaged { get; init; }
 }
 
-/// <summary>The last two are only understood by a worker that says <see cref="WorkRequest.KnowsPower"/>.</summary>
-public enum WorkAction { Install, Update, Remove, UpdateAll, Restart, ShutDown, Wake }
+/// <summary>
+/// ShutDown and Wake are only understood by a worker that says <see cref="WorkRequest.KnowsPower"/>, and Check by one that says
+/// <see cref="WorkRequest.KnowsCheck"/>. Check only reads: the machine looks again at what it has and what is wrong, and has no preview.
+/// </summary>
+public enum WorkAction { Install, Update, Remove, UpdateAll, Restart, ShutDown, Wake, Check }
 public enum WorkStep { Plan, Apply }
 
 /// <summary>
@@ -120,6 +150,9 @@ public sealed record WorkRequest(string Version, DateTimeOffset LocalTime, WorkR
 
     /// <summary>It can shut down and wake others. An older one can't even read such an order.</summary>
     public bool KnowsPower { get; init; }
+
+    /// <summary>It can look again when somebody asks for that.</summary>
+    public bool KnowsCheck { get; init; }
 }
 
 /// <param name="WaitSeconds">Ask again after this, because a person is looking at a preview. Null: there is nothing to do.</param>
