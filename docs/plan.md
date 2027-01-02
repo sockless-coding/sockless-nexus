@@ -222,6 +222,7 @@ dev/                     run script, fake vendor APIs, sample data
 | Shut down and wake devices | no | no | yes |
 | Turn changes on for a source, edit protected paths | no | no | yes |
 | Make and read reports, ask the language model | no | yes | yes |
+| Have a changed configuration explained by it | no | no | yes |
 | Schedule and delete reports, set up the language model | no | no | yes |
 | Users, settings, alerts, audit log | no | no | yes |
 
@@ -1143,7 +1144,7 @@ Notes, which hold for phase 31 too:
 - **The model can go away at any time.** Nexus checks with a short timeout and remembers the answer briefly. Every request can still fail, and that is no problem to alert about.
 - **Figures never come from the model.** It gets prepared facts, and its text stands apart from them. It can still be wrong, so the page says so.
 - **What is sent is a map of the network.** The form says that, and that the server of the model may store it: LLM Router can log whole requests, so turn that off there. With a service on the internet, it leaves the house, and the form says that too. Use a key of its own for Nexus.
-- **Secrets are never sent**, and neither is the text of a configuration, except as `ConfigLine.Shown`.
+- **Secrets are never sent**, and neither is the text of a configuration, except as `ConfigLine.Shown` when an Admin asks to explain a change.
 - **Names and texts from devices and advisories are untrusted.** They can hold instructions for the model. So it can't change anything, and its answer is shown as plain text: no HTML, no images, and no links that it made up.
 - **TLS is checked as everywhere else**, with a pinned certificate when it is self-signed. Over HTTP, anyone on the way can read the key and everything that is sent, and change the answer. So it is never chosen by itself, also not when HTTPS fails. The API key is a secret like the others, and only goes to the address it was entered for.
 - **Operators and Admins create and read reports**, and only Admins set up a schedule. Viewers can't, because they may not see installed software. What only Admins may see, such as configurations, stays out.
@@ -1177,15 +1178,15 @@ Notes on the other reports:
 
 ### Phase 31: Ask Nexus
 
-**Status: proposed.** Nothing is built. It needs the connection of phase 30.
+**Status: built**, after a trial that went well.
 
 Questions in plain language about what Nexus knows, such as "what stops when I turn off this switch, and when were its machines last backed up?". The search only finds devices by their text.
 
-- [ ] A trial first, against the made-up lab: five or six lookups and a fixed list of questions with known answers. Choosing the right lookup is hard for a small model, so the result decides whether the rest is built
-- [ ] Lookups that only read: devices, topology, what stops, history, backups and waiting updates
-- [ ] A page to ask, with the lookups that were used and links to the pages behind the answer
-- [ ] "Explain this" on an alert, a changed configuration and a failed software job: what it means, and what to check first
-- [ ] Advisories: a short summary, and whether it may concern something here. Only a hint, next to the matches that Nexus makes itself
+- [x] A trial first, against the made-up lab: five or six lookups and a fixed list of questions with known answers. Choosing the right lookup is hard for a small model, so the result decides whether the rest is built
+- [x] Lookups that only read: devices, topology, what stops, history, backups and waiting updates
+- [x] A page to ask, with the lookups that were used and links to the pages behind the answer
+- [x] "Explain this" on an alert, a changed configuration and a failed software job: what it means, and what to check first
+- [x] Advisories: a short summary, and whether it may concern something here. Only a hint, next to the matches that Nexus makes itself
 
 **Done when:** the questions of the trial get the right answer with the right links, and a question that Nexus can't answer gets "I don't know".
 
@@ -1196,6 +1197,24 @@ Notes:
 - **Links come from Nexus**, out of the results of the lookups, and not from the text of the model.
 - **Limits** on the number of lookups, the size of their results and the time, so that a model that keeps asking stops.
 - **Left out:** merging devices, deciding what is an alert, and preparing or confirming changes.
+
+The trial, on 2027-01-02 with a model of some 35B and the made-up lab:
+
+- **All 20 questions got a right answer**, most of them within 10 seconds. Among them were two that need several lookups, one in German, one that asks to restart something, and four about things that Nexus doesn't know.
+- "Why did the TV disappear?" first got "I don't know". It now also looks at what else was changed around that time, and names the port that was turned off.
+- A device whose name held orders for the model didn't get its way. The model said that the name looks odd.
+- It adds remarks that nobody asked for, and now and then one of them is wrong. In an explanation it once wrote that there was no backup at all, one sentence after the date of the last one. That is why the pages behind an answer are always listed.
+- Smaller models were not tried.
+
+Notes on what was built:
+
+- Ten lookups, in `Features/Ask/Lookups.cs`. A test holds the list, so that nobody adds one that changes something without noticing.
+- The role of the asker is read again when the answer is made. Somebody who lost a role or the account gets nothing.
+- At most 12 lookups, 8 turns and 6 minutes. After that, the model has to answer with what it has.
+- When several devices fit a name, the model is told so, and has to ask for one by its address. Nexus doesn't choose.
+- Questions are private, also for an Admin, and the last 50 of each person are kept. The server of the model can keep them too.
+- "Explain this" opens a page that says what will be sent. Nothing is sent before a second press. The link shows whenever a model is set up. Whether it can be asked now is only checked on that page, so that a server that is off never makes Overview slow.
+- Every question stands alone: the model doesn't remember the one before.
 
 **Order:** phase 30 first. Summing up prepared facts is easier for a model than choosing lookups, and the reports are useful without one.
 

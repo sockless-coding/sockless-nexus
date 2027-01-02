@@ -1,4 +1,5 @@
 @using Sockless.Nexus.Domain
+@inject Sockless.Nexus.Common.LanguageModel Language
 @{
     var section = ViewData["Section"] as string;
     string? Current(string name) => section == name ? "page" : null;
@@ -58,6 +59,7 @@
             {
                 <a href="/software" aria-current="@Current("Software")"><svg class="icon" aria-hidden="true"><use href="/icons.svg#archive-box"/></svg>Software</a>
                 <a href="/reports" aria-current="@Current("Reports")"><svg class="icon" aria-hidden="true"><use href="/icons.svg#document-text"/></svg>Reports</a>
+                @if (User.Can(Capabilities.AskModel) && await Language.IsOnAsync(Context.RequestAborted)) { <a href="/ask" aria-current="@Current("Ask Nexus")"><svg class="icon" aria-hidden="true"><use href="/icons.svg#chat-bubble-left-right"/></svg>Ask Nexus</a> }
                 <a href="/review" aria-current="@Current("Review")"><svg class="icon" aria-hidden="true"><use href="/icons.svg#question-mark-circle"/></svg>Review</a>
                 <a href="/sources" aria-current="@Current("Sources")"><svg class="icon" aria-hidden="true"><use href="/icons.svg#arrow-path"/></svg>Sources</a>
                 <a href="/agents" aria-current="@Current("Agents")"><svg class="icon" aria-hidden="true"><use href="/icons.svg#signal"/></svg>Agents</a>

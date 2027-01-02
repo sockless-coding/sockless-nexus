@@ -47,6 +47,7 @@ public sealed class NexusDbContext(DbContextOptions<NexusDbContext> options) : I
     public DbSet<Report> Reports => Set<Report>();
     public DbSet<ReportSchedule> ReportSchedules => Set<ReportSchedule>();
     public DbSet<ModelServer> ModelServers => Set<ModelServer>();
+    public DbSet<Question> Questions => Set<Question>();
     public DbSet<ApiToken> ApiTokens => Set<ApiToken>();
     public DbSet<Distinction> Distinctions => Set<Distinction>();
 
@@ -322,6 +323,14 @@ public sealed class NexusDbContext(DbContextOptions<NexusDbContext> options) : I
         {
             e.Property(s => s.Id).ValueGeneratedNever();
             e.Property(s => s.Api).HasConversion<string>();
+        });
+        builder.Entity<Question>(e =>
+        {
+            e.Property(q => q.Id).ValueGeneratedNever();
+            e.Property(q => q.About).HasConversion<string>();
+            Json(e.Property(q => q.Steps));
+            e.HasIndex(q => new { q.UserId, q.AskedAt });
+            e.HasOne<NexusUser>().WithMany().HasForeignKey(q => q.UserId).OnDelete(DeleteBehavior.Cascade);
         });
         builder.Entity<MachineSoftware>(e =>
         {

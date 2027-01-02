@@ -28,7 +28,7 @@
             <tbody>
             @foreach (var alert in Model.Problems)
             {
-                <tr><td>@if (alert.Link(User) is { } link) { <a href="@link">@alert.Title</a> } else { @alert.Title }<div class="secondary">@alert.Message</div></td><td class="mono nowrap">@Labels.Time(alert.FirstSeen)</td></tr>
+                <tr><td>@if (alert.Link(User) is { } link) { <a href="@link">@alert.Title</a> } else { @alert.Title }<div class="secondary">@alert.Message</div><partial name="/Common/Layout/_Explain.cshtml" model="(QuestionAbout.Alert, alert.Id.ToString(), alert.Title)" /></td><td class="mono nowrap">@Labels.Time(alert.FirstSeen)</td></tr>
             }
             </tbody>
         </table>

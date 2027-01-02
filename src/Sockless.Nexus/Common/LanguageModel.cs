@@ -27,6 +27,7 @@ public sealed class LanguageModel(IServiceScopeFactory scopes, SecretVault vault
 
     private readonly Channel<Func<IServiceProvider, CancellationToken, Task>> _work = Channel.CreateBounded<Func<IServiceProvider, CancellationToken, Task>>(MaxWaiting);
     private (ModelReady Ready, DateTimeOffset At)? _known;
+    private bool? _isOn;
 
     /// <summary>Does this after what was asked before. False when too much is waiting already.</summary>
     public bool Start(Func<IServiceProvider, CancellationToken, Task> work) => _work.Writer.TryWrite(work);
@@ -60,7 +61,10 @@ public sealed class LanguageModel(IServiceScopeFactory scopes, SecretVault vault
     }
 
     /// <summary>After the settings changed.</summary>
-    public void Forget() => _known = null;
+    public void Forget() => (_known, _isOn) = (null, null);
+
+    /// <summary>Whether an Admin set one up. For pages that only link to it: this contacts nothing, so it never makes them slow.</summary>
+    public async Task<bool> IsOnAsync(CancellationToken ct) => _isOn ??= await ServerAsync(ct) is not null;
 
     private async Task<ModelReady> LookAsync(CancellationToken ct)
     {

@@ -108,7 +108,7 @@ public sealed class ListVirtualizationModel(NexusDbContext db, ExposureReader re
 
     /// <summary>Every word has to be found somewhere: in the device, the container, or the name of what it runs on.</summary>
     private bool Matches(Row row) => (Q ?? "").Split(' ', StringSplitOptions.RemoveEmptyEntries).All(word =>
-        (row.Device is { } device && Devices.DeviceSearch.Matches(device, word))
+        (row.Device is { } device && DeviceSearch.Matches(device, word))
         || ((string?[])[row.Name, row.Container?.Image, row.Container?.Stack, row.Container?.Service, row.On?.Name, row.Host?.Facts.Name, .. row.Container?.Networks.Select(n => n.Ip?.ToString()) ?? []])
             .Any(text => text?.Contains(word, StringComparison.CurrentCultureIgnoreCase) == true));
 

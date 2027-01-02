@@ -22,7 +22,7 @@ else
         </section>
     }
     <section class="card">
-        <div class="card-header"><h2>What changed</h2><a href="/sources/@source.Id/backups/@before.Id">The copy before, of @Labels.Time(before.TakenAt)</a></div>
+        <div class="card-header"><h2>What changed</h2><partial name="/Common/Layout/_Explain.cshtml" model="(QuestionAbout.Configuration, copy.Id.ToString(), source.Name)" /><a href="/sources/@source.Id/backups/@before.Id">The copy before, of @Labels.Time(before.TakenAt)</a></div>
         <p class="secondary">What looks like a password or key is hidden. A line that changed but looks the same has a hidden part that changed.</p>
         @foreach (var hunk in Model.Hunks)
         {

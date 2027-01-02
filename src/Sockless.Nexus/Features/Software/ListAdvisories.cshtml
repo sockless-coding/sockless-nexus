@@ -18,7 +18,7 @@ else
                 <tr>
                     <td class="mono nowrap">@row.Advisory.PublishedAt.ToString("yyyy-MM-dd")</td>
                     <td class="nowrap">@row.Advisory.Publisher</td>
-                    <td lang="@(row.Advisory.Publisher == "CERT-SE" ? "sv" : "en")"><a href="@row.Advisory.Url" rel="noreferrer">@row.Advisory.Title</a><div class="secondary small">@row.Advisory.Summary</div></td>
+                    <td lang="@(row.Advisory.Publisher == "CERT-SE" ? "sv" : "en")"><a href="@row.Advisory.Url" rel="noreferrer">@row.Advisory.Title</a><div class="secondary small">@row.Advisory.Summary</div><partial name="/Common/Layout/_Explain.cshtml" model="(QuestionAbout.Advisory, row.Advisory.Url, row.Advisory.Title)" /></td>
                     <td>@if (row.Found.Count > 0) { <span class="badge danger">Found here</span> <div class="mono small">@string.Join(", ", row.Found)</div> }
                         @if (row.Makers.Count > 0) { <span class="badge warning">You have devices of @string.Join(", ", row.Makers)</span> }
                         @if (row.Found.Count == 0 && row.Makers.Count == 0) { <span class="secondary">–</span> }</td>

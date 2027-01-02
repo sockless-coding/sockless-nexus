@@ -1,0 +1,45 @@
+@page "/ask"
+@model AskNexusModel
+@using Sockless.Nexus.Features.Ask
+@{ ViewData["Title"] = Model.Subject is null ? "Ask Nexus" : "Explain"; ViewData["Section"] = "Ask Nexus"; }
+@if (Model.Subject is { } subject)
+{
+    <p class="breadcrumbs">@if (subject.Link is { } link) { <a href="@link">Back to where it came from</a> } else { <a href="/overview">Overview</a> } / Explain</p>
+    <div class="page-header"><div><h1>@subject.Title</h1><p>A language model explains what this means, and what to check first.</p></div></div>
+}
+else { <div class="page-header"><div><h1>Ask Nexus</h1><p>Ask in your own words. A language model looks up the answer in what Nexus knows. It can't change anything.</p></div></div> }
+<partial name="/Common/Layout/_Errors.cshtml" />
+@if (Model.Model.Obstacle is { } obstacle && ModelState.IsValid) { <p class="callout">@obstacle @if (!Model.Model.IsOn && User.Can(Capabilities.ManageModel)) { <a href="/language-model">Set one up</a> }</p> }
+<form method="post" class="form">
+    <input type="hidden" name="About" value="@Model.About">
+    <input type="hidden" name="Id" value="@Model.Id">
+    <section class="card">
+        @if (Model.Subject is { } about)
+        {
+            <h2>What it gets to see</h2>
+            <p>@about.Sends It can also look up other devices.</p>
+        }
+        else
+        {
+            <div class="field"><label for="Text">Your question</label><textarea id="Text" name="Text" rows="3" maxlength="@Question.MaxLength" required>@Model.Text</textarea><field-error for="Text" />
+                <p class="hint">Such as: @string.Join(" ", AskNexusModel.Examples)</p></div>
+        }
+    </section>
+    <div class="actions"><button class="btn primary" type="submit" disabled="@(!Model.Model.CanAsk)">@(Model.Subject is null ? "Ask" : "Explain it")</button></div>
+</form>
+@if (Model.Subject is null && Model.Earlier.Count > 0)
+{
+    <section class="card">
+        <h2>What you asked before</h2>
+        <p class="secondary">Only you can see these. Nexus keeps the last @Question.Kept.</p>
+        <table>
+            <thead><tr><th>Question</th><th>Asked at (UTC)</th></tr></thead>
+            <tbody>
+            @foreach (var question in Model.Earlier)
+            {
+                <tr><td><a href="/ask/@question.Id">@question.Text</a>@if (question.About != QuestionAbout.Nothing) { <div class="secondary small">Explained</div> }</td><td class="mono nowrap">@Labels.Time(question.AskedAt)</td></tr>
+            }
+            </tbody>
+        </table>
+    </section>
+}

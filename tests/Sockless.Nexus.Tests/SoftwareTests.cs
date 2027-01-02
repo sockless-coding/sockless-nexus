@@ -546,10 +546,10 @@ public sealed class VulnerabilityTests(PostgresFixture postgres)
         Assert.Equal(("Sårbarhet i Ciscos & andras", "Om CVE-2026-0001, CVE-2026-0001 & CVE-2026-12345678.", "https://www.cert.se/2026/12/a.html", new(2026, 12, 18, 10, 15, 0, TimeSpan.Zero)), (news.Title, news.Summary, news.Url, news.PublishedAt));
         Assert.Equal(["CVE-2026-0001", "CVE-2026-12345678"], news.Cves);
 
-        var makers = ListAdvisoriesModel.MakersOf(["Cisco Systems, Inc", "cisco", "HP", null, "Micro-Star"]);
+        var makers = Advisories.MakersOf(["Cisco Systems, Inc", "cisco", "HP", null, "Micro-Star"]);
         Assert.Equal(["Cisco", "Micro-Star"], makers);
-        Assert.True(ListAdvisoriesModel.Names(news.Title, "Cisco"));
-        Assert.False(ListAdvisoriesModel.Names("Vulnerability in Microsoft products", "Micro"));
+        Assert.True(Advisories.Names(news.Title, "Cisco"));
+        Assert.False(Advisories.Names("Vulnerability in Microsoft products", "Micro"));
     }
 
     /// <summary>Answers what the lists are asked for, and remembers it.</summary>
