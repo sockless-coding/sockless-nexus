@@ -7,7 +7,7 @@
     <div><h1>@report.Title</h1><p>Made by @(report.By ?? "the schedule") at @Labels.Time(report.MadeAt). Times are in UTC.</p></div>
     <div class="actions"><button class="btn" type="button" data-print><svg class="icon" aria-hidden="true"><use href="/icons.svg#printer"/></svg>Print or save as PDF</button></div>
 </div>
-@if (Model.Model.IsOn || report.Summary is not null)
+@if (report.CanSummarise && (Model.Model.IsOn || report.Summary is not null))
 {
     <section class="card" id="summary">
         <div class="card-header"><h2>Summary</h2>
@@ -26,10 +26,14 @@
 }
 @foreach (var group in report.Sections.GroupBy(s => s.IsNow))
 {
-    <h2>@(group.Key ? "When it was made" : "In this period")</h2>
+    <h2>@(group.Key ? "When it was made" : report.Kind == ReportKind.Incident ? "What happened" : "In this period")</h2>
+    @if (group.Key && Model.Earlier is { } earlier) { <p class="secondary">Compared with <a href="/reports/@earlier.Id">@earlier.Title</a>.</p> }
+    @if (report.Kind != ReportKind.Lab)
+    {
     <div class="stats">
-        @foreach (var part in group) { <a class="stat" href="#@part.Id"><span>@part.Title</span><strong>@(part.Count?.ToString() ?? "Not known")</strong></a> }
+        @foreach (var part in group) { <a class="stat" href="#@part.Id"><span>@part.Title</span><strong>@(part.Count?.ToString() ?? "Not known")</strong>@if (Model.Earlier is { } before && report.MoreThan(before, part) is { } more) { <small>@(more == 0 ? "The same" : more > 0 ? $"{more} more" : $"{-more} fewer")</small> }</a> }
     </div>
+    }
     @foreach (var part in group)
     {
         <section class="card" id="@part.Id">
@@ -37,21 +41,23 @@
             @if (part.Rows.Count == 0) { <p class="secondary">@part.Empty</p> }
             else
             {
+                var hasTimes = part.Rows.Exists(r => r.At is not null);
                 <table>
-                    <thead><tr><th>About</th><th>What</th><th>@(part.Id switch { "problems" or "support" or "backups" => "Since", "missing" => "Last seen", "updates" => "Read at", _ => "When" })</th></tr></thead>
+                    <thead><tr><th>About</th><th>What</th>@if (hasTimes) { <th>@(part.Id switch { "problems" or "support" or "backups" or "open" => "Since", "missing" => "Last seen", "updates" => "Read at", "images" => "Scanned at", _ => "When" })</th> }</tr></thead>
                     <tbody>
                     @foreach (var row in part.Rows)
                     {
                         <tr>
                             <td>@if (Model.LinkOf(row) is { } link) { <a href="@link">@row.Subject</a> } else { @row.Subject }</td>
                             <td>@row.Text</td>
-                            <td class="mono nowrap">@(row.At is { } at ? Labels.Time(at) : "")</td>
+                            @if (hasTimes) { <td class="mono nowrap">@(row.At is { } at ? Labels.Time(at) : "")</td> }
                         </tr>
                     }
                     </tbody>
                 </table>
                 @if (part.Left > 0) { <p class="secondary">And @part.Left more, which are not in this report.</p> }
             }
+            @if (part.Note is { } note) { <p class="secondary small">@note</p> }
         </section>
     }
 }

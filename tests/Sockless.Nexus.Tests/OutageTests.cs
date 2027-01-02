@@ -39,6 +39,26 @@ public sealed class OutageTests
     }
 
     [Fact]
+    public void Guests_go_first_and_what_carries_the_router_goes_last()
+    {
+        var edge = Add("edge", DeviceKind.Server);
+        Add("fw", DeviceKind.Router, host: edge);
+        Add("web", DeviceKind.VirtualMachine, host: edge);
+        var pve = Add("pve", DeviceKind.Server);
+        var docker = Add("docker", DeviceKind.VirtualMachine, host: pve);
+        Add("app", DeviceKind.Container, host: docker);
+        Add("desk", DeviceKind.Computer);
+        Add("nas", DeviceKind.Storage);
+        Add("sw", DeviceKind.Switch);
+        string Order() => string.Join(" | ", ShutdownOrder.Of(_devices).Select(step => string.Join(" ", step.Select(d => d.Name))));
+        Assert.Equal("app web | docker | desk | pve | nas | fw | edge", Order());
+
+        // People can say that two machines run on each other. Then there is no right order, but there is an answer.
+        pve.ParentId = docker.Id;
+        Assert.Contains("nas | fw | edge", Order());
+    }
+
+    [Fact]
     public void A_switch_takes_what_is_only_behind_it()
     {
         var fw = Add("fw", DeviceKind.Router);

@@ -15,6 +15,9 @@ public sealed class ShowReportModel(NexusDbContext db, LanguageModel model, Summ
 
     public Report Report { get; private set; } = null!;
     public ModelReady Model { get; private set; } = null!;
+
+    /// <summary>The one before it of the same kind, to see what became better or worse.</summary>
+    public Report? Earlier { get; private set; }
     public bool IsWriting => SummariseReport.IsWriting(Report);
 
     public async Task<IActionResult> OnGetAsync(Guid id, CancellationToken ct)
@@ -23,6 +26,8 @@ public sealed class ShowReportModel(NexusDbContext db, LanguageModel model, Summ
             return NotFound();
         Report = report;
         Model = await model.ReadyAsync(ct);
+        if (report.Kind is ReportKind.Status or ReportKind.Risks)
+            Earlier = await db.Reports.AsNoTracking().Where(r => r.Kind == report.Kind && r.MadeAt < report.MadeAt).OrderByDescending(r => r.MadeAt).FirstOrDefaultAsync(ct);
         var named = report.Sections.SelectMany(s => s.Rows).Select(r => r.DeviceId).OfType<Guid>().Distinct().ToList();
         _devices = await db.Devices.Where(d => named.Contains(d.Id)).Select(d => d.Id).ToHashSetAsync(ct);
         return Page();
@@ -32,7 +37,7 @@ public sealed class ShowReportModel(NexusDbContext db, LanguageModel model, Summ
     {
         if (await db.Reports.SingleOrDefaultAsync(r => r.Id == id, ct) is not { } report)
             return NotFound();
-        if (!SummariseReport.IsWriting(report))
+        if (report.CanSummarise && !SummariseReport.IsWriting(report))
             await summarise.StartAsync(report, ct);
         return Redirect($"/reports/{id}");
     }

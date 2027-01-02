@@ -258,4 +258,169 @@ public sealed class ReportTests : IAsyncDisposable
         await CheckAsync(DateTimeOffset.UtcNow);
         Assert.Empty(await ReportsAsync());
     }
+
+    private async Task<T> UseAsync<TMaker, T>(Func<TMaker, Task<T>> make) where TMaker : notnull
+    {
+        await using var scope = _app.Services.CreateAsyncScope();
+        return await make(scope.ServiceProvider.GetRequiredService<TMaker>());
+    }
+
+    [Fact]
+    public async Task Risks_put_what_is_reachable_next_to_its_vulnerabilities()
+    {
+        await _app.ReadyAsync();
+        var (web, db1) = (Named("web-1"), Named("db-1"));
+        web.Interfaces.Add(new() { DeviceId = web.Id, Name = "eth0", Addresses = { new() { Ip = IPAddress.Parse("192.0.2.10") } } });
+        db1.ParentId = web.Id;
+        var gate = new Source { Name = "Gate", Kind = SourceKind.Gate, Address = "https://192.0.2.1/", Enabled = true };
+        var (agent, unknown) = (new Source { Name = "web-1", Kind = SourceKind.Agent, Address = "", Enabled = true }, new Source { Name = "odd-1", Kind = SourceKind.Agent, Address = "", Enabled = true });
+        var now = DateTimeOffset.UtcNow;
+        await AddAsync(web, gate, agent, unknown);
+        await AddAsync(db1,
+            new SourceRecord { SourceId = agent.Id, Key = "host", DeviceId = web.Id, LastSeenAt = now, Facts = new("host") },
+            new MachineSoftware { SourceId = agent.Id, System = "debian", Release = "bookworm", ReadAt = now }, new MachineSoftware { SourceId = unknown.Id, System = "other", ReadAt = now },
+            new VulnerabilityFeed { Name = "debian:bookworm", ReadAt = now, TriedAt = now },
+            new Finding { SourceId = agent.Id, Cve = "CVE-2026-0001", Package = "openssl", Fixed = "2", Severity = Severity.High, IsExploited = true },
+            new Finding { SourceId = agent.Id, Cve = "CVE-2026-0002", Package = "curl", Fixed = "2", Severity = Severity.Critical },
+            new Finding { SourceId = agent.Id, Cve = "CVE-2026-0003", Package = "curl", Severity = Severity.Critical }, // nothing to install yet
+            new Site { SourceId = gate.Id, Key = "1", Facts = new("1") { IsEnabled = true, Hostnames = ["safe.example.com"], Backend = "http://192.0.2.10:81", Access = new("Everyone", SiteAccess.Public, null), SignIn = "Login" } },
+            new Site { SourceId = gate.Id, Key = "2", Facts = new("2") { IsEnabled = true, Hostnames = ["www.example.com"], Backend = "http://192.0.2.10:80", Access = new("Everyone", SiteAccess.Public, null) } },
+            new Site { SourceId = gate.Id, Key = "3", Facts = new("3") { IsEnabled = true, Hostnames = ["home.example.com"], Backend = "http://192.0.2.10:82", Access = new("LAN only", SiteAccess.LanOnly, null) } },
+            new Site { SourceId = gate.Id, Key = "4", Facts = new("4") { Hostnames = ["off.example.com"], Backend = "http://192.0.2.10:83", Access = new("Everyone", SiteAccess.Public, null) } });
+
+        // The lists are off in tests, so that nothing asks the internet.
+        var report = await UseAsync<IServiceProvider, Report>(s => ActivatorUtilities.CreateInstance<RiskReport>(s, Microsoft.Extensions.Options.Options.Create(new NexusOptions())).MakeAsync(now, "test", Ct));
+
+        Assert.Equal($"Risks on {now:yyyy-MM-dd}", report.Title);
+        var exposed = Part(report, "exposed").Rows;
+        Assert.Equal(["www.example.com", "safe.example.com"], exposed.Select(r => r.Subject));
+        Assert.Equal("Who gets in: Everyone, without a sign-in in front. Leads to web-1. web-1 has 2 known vulnerabilities, 1 used in attacks.", exposed[0].Text);
+        var machine = Assert.Single(Part(report, "vulnerabilities").Rows);
+        Assert.Equal(("web-1", "2 that an update solves, of which 1 used in attacks, 1 critical, 1 high. Look at CVE-2026-0001 in openssl first."), (machine.Subject, machine.Text));
+        Assert.Contains("odd-1", Part(report, "vulnerabilities").Note);
+        Assert.Null(Part(report, "images").Count);
+        Assert.Null(Part(report, "backups").Count);
+        var weak = Assert.Single(Part(report, "weak").Rows);
+        Assert.Equal(("web-1", $"/devices/{web.Id}/outage"), (weak.Subject, weak.Link));
+        Assert.StartsWith("Goes off with it: db-1.", weak.Text);
+    }
+
+    [Fact]
+    public async Task Risks_that_nobody_can_tell_are_not_zero()
+    {
+        await _app.ReadyAsync();
+        var report = await UseAsync<RiskReport, Report>(r => r.MakeAsync(DateTimeOffset.UtcNow, "test", Ct));
+        Assert.Equal(["exposed", "vulnerabilities", "images", "backups"], report.Sections.Where(s => s.Count is null).Select(s => s.Id));
+        Assert.All(report.Sections.Where(s => s.Count is null), s => Assert.StartsWith("Not known, because", s.Empty));
+    }
+
+    [Fact]
+    public async Task The_lab_on_paper_has_what_is_needed_when_nexus_is_down()
+    {
+        await _app.ReadyAsync();
+        var (fw, sw, pve, vm, ups) = (Named("fw"), Named("sw-1"), Named("pve-1"), Named("vm-1"), Named("ups-1"));
+        (fw.Entered.Kind, sw.Entered.Kind, pve.Entered.Kind, vm.Entered.Kind, ups.Entered.Kind) = (DeviceKind.Router, DeviceKind.Switch, DeviceKind.Server, DeviceKind.VirtualMachine, DeviceKind.Ups);
+        vm.ParentId = pve.Id;
+        pve.Notes = "the password is under the mat";
+        NetworkInterface own = new() { DeviceId = pve.Id, Name = "eno1", Addresses = { new() { Ip = IPAddress.Parse("192.0.2.20") } } }, port = new() { DeviceId = sw.Id, Name = "port 7" };
+        pve.Interfaces.Add(own);
+        sw.Interfaces.Add(port);
+        var rack = new Rack { Name = "Rack A" };
+        rack.Items.Add(new() { RackId = rack.Id, DeviceId = pve.Id, Unit = 4, Height = 2 });
+        rack.Items.Add(new() { RackId = rack.Id, Label = "Shelf", Unit = 9 });
+        await AddAsync(fw, sw, pve, ups, Named("old-1", DeviceStatus.Retired));
+        await AddAsync(vm, rack, new Network { Name = "Servers", Prefix = IPNetwork.Parse("192.0.2.0/24"), VlanId = 20, Gateway = IPAddress.Parse("192.0.2.1") },
+            new Link { DeviceId = pve.Id, InterfaceId = own.Id, UplinkId = sw.Id, UplinkInterfaceId = port.Id },
+            new Cable { Kind = CableKind.Power, FromId = pve.Id, ToId = ups.Id, Socket = "3" });
+
+        var report = await UseAsync<LabReport, Report>(r => r.MakeAsync(DateTimeOffset.UtcNow, "test", Ct));
+
+        Assert.Equal(["vm-1", "pve-1", "fw"], Part(report, "order").Rows.Select(r => r.Text));
+        Assert.Equal("192.0.2.0/24, VLAN 20, gateway 192.0.2.1", Assert.Single(Part(report, "networks").Rows).Text);
+        Assert.Equal("Server, 192.0.2.20", Part(report, "devices").Rows.Single(r => r.Subject == "pve-1").Text);
+        Assert.Equal("Virtual machine, runs on pve-1", Part(report, "devices").Rows.Single(r => r.Subject == "vm-1").Text);
+        Assert.Equal([("Shelf", "Rack A, unit 9"), ("pve-1", "Rack A, units 4 to 5")], Part(report, "racks").Rows.Select(r => (r.Subject, r.Text)));
+        Assert.Equal(("pve-1", "To sw-1, port 7. On its side: eno1."), Part(report, "wires").Rows.Select(r => (r.Subject, r.Text)).Single());
+        Assert.Equal(("pve-1", "From ups-1, socket 3."), Part(report, "power").Rows.Select(r => (r.Subject, r.Text)).Single());
+        Assert.DoesNotContain(report.Sections.SelectMany(s => s.Rows), r => r.Subject == "old-1" || r.Text.Contains("mat")); // notes can hold anything
+    }
+
+    [Fact]
+    public async Task An_incident_is_told_in_order_with_what_was_changed_before()
+    {
+        await _app.ReadyAsync();
+        var (gone, back) = (Named("nas-1", DeviceStatus.Missing), Named("web-1"));
+        var (from, to) = (Utc(2026, 11, 5, 12), Utc(2026, 11, 5, 14));
+        await AddAsync(gone, back);
+        await AddAsync(
+            new HistoryEvent { At = from.AddDays(-2), Kind = EventKind.Changed, Subject = "sw-0", Text = "too long ago" },
+            new HistoryEvent { At = from.AddHours(-2), Kind = EventKind.Changed, Subject = "sw-1", Text = "Turn off port 7, by admin: applied" },
+            new HistoryEvent { At = from.AddHours(-1), Kind = EventKind.Problem, Text = "Not a change" },
+            new HistoryEvent { At = from.AddMinutes(9), Kind = EventKind.Returned, DeviceId = back.Id, Subject = "web-1", Text = "It is back" },
+            new HistoryEvent { At = from.AddMinutes(5), Kind = EventKind.Missing, DeviceId = gone.Id, Subject = "nas-1", Text = "No source sees it any more" },
+            new HistoryEvent { At = from.AddMinutes(4), Kind = EventKind.Missing, DeviceId = back.Id, Subject = "web-1", Text = "No source sees it any more" },
+            new HistoryEvent { At = to, Kind = EventKind.Changed, Subject = "sw-2", Text = "too late" },
+            new Alert { Key = "MissingDevice:1", Kind = AlertKind.MissingDevice, SubjectId = gone.Id, Title = "nas-1 is missing", FirstSeen = from.AddMinutes(5), OpenedAt = from.AddMinutes(20) },
+            new Alert { Key = "MissingDevice:2", Kind = AlertKind.MissingDevice, SubjectId = back.Id, Title = "something later", FirstSeen = to, OpenedAt = to });
+
+        var report = await UseAsync<IncidentReport, Report>(r => r.MakeAsync(from, to, DateTimeOffset.UtcNow, "test", Ct));
+
+        Assert.Equal("What happened from 2026-11-05 12:00 to 2026-11-05 14:00", report.Title);
+        Assert.Equal(["sw-1"], Part(report, "before").Rows.Select(r => r.Subject));
+        Assert.Equal(["web-1", "nas-1", "web-1"], Part(report, "timeline").Rows.Select(r => r.Subject));
+        Assert.Equal(["nas-1"], Part(report, "gone").Rows.Select(r => r.Subject));
+        Assert.Equal(["nas-1 is missing"], Part(report, "open").Rows.Select(r => r.Subject));
+        Assert.Contains("What happened: What happened, in order: 3", SummariseReport.Facts(report));
+    }
+
+    [Theory]
+    [InlineData("Risks", "Reachable from the internet")]
+    [InlineData("Lab", "Order to shut down")]
+    [InlineData("Incident", "What happened, in order")]
+    public async Task Every_kind_can_be_made_and_read_by_an_operator(string kind, string words)
+    {
+        var @operator = await _app.SignedInAsync(Role.Operator, "olivia");
+        var at = DateTime.UtcNow;
+        var made = await @operator.SubmitAsync($"/reports/new?kind={kind}", new() { ["Kind"] = kind, ["Input.Start"] = $"{at.AddHours(-2):yyyy-MM-ddTHH:mm}", ["Input.End"] = $"{at:yyyy-MM-ddTHH:mm}" });
+        var html = await @operator.GetStringAsync(made.Headers.Location!.ToString(), Ct);
+        Assert.Contains(words, html);
+        Assert.Contains("Made by olivia", html);
+        var report = Assert.Single(await ReportsAsync());
+        Assert.Equal(kind, report.Kind.ToString());
+        Assert.Contains(report.Title, await @operator.GetStringAsync("/reports", Ct));
+    }
+
+    [Theory]
+    [InlineData(-1, -2, "after the beginning")]
+    [InlineData(-200, -1, "At most 7 days")]
+    [InlineData(2, 3, "be in the future")]
+    [InlineData(-9600, -9599, "kept for a year")]
+    public async Task The_time_of_an_incident_has_to_make_sense(int start, int end, string problem)
+    {
+        var @operator = await _app.SignedInAsync(Role.Operator);
+        var at = DateTime.UtcNow;
+        var answer = await @operator.SubmitAsync("/reports/new?kind=Incident", new() { ["Kind"] = "Incident", ["Input.Start"] = $"{at.AddHours(start):yyyy-MM-ddTHH:mm}", ["Input.End"] = $"{at.AddHours(end):yyyy-MM-ddTHH:mm}" });
+        Assert.Contains(problem, await answer.Content.ReadAsStringAsync(Ct));
+        Assert.Empty(await ReportsAsync());
+    }
+
+    [Fact]
+    public async Task A_report_says_what_changed_since_the_last_of_its_kind()
+    {
+        var @operator = await _app.SignedInAsync(Role.Operator);
+        var now = DateTimeOffset.UtcNow;
+        Report Made(ReportKind kind, int hoursAgo, int? problems, int fresh) => new()
+        {
+            Kind = kind, From = now.AddDays(-7), To = now, MadeAt = now.AddHours(-hoursAgo),
+            Sections = [new("problems", "Problems", true, problems, 0, "", []), new("backups", "Backups", true, null, 0, "", []), new("new", "New", false, fresh, 0, "", [])],
+        };
+        var (old, last) = (Made(ReportKind.Status, 30, 1, 1), Made(ReportKind.Status, 1, 4, 9));
+        await AddAsync(Made(ReportKind.Status, 50, 0, 0), old, Made(ReportKind.Risks, 10, 2, 2), last);
+
+        var html = await @operator.GetStringAsync($"/reports/{last.Id}", Ct);
+        Assert.Contains($"href=\"/reports/{old.Id}\"", html);
+        Assert.Contains("<small>3 more</small>", html);
+        Assert.Single(System.Text.RegularExpressions.Regex.Matches(html, "<small>")); // not for what nobody can tell, and not for a period
+        Assert.Contains("<small>1 more</small>", await @operator.GetStringAsync($"/reports/{old.Id}", Ct));
+    }
 }

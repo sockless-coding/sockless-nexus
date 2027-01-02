@@ -16,7 +16,7 @@ A self-hosted inventory of every device in a home lab: what it is, what it is co
 - **Virtualization:** virtual machines, containers, and the hosts and Proxmox clusters that they run on, apart from the physical devices.
 - **Backups of machines:** what Proxmox Backup Server and Veeam have, how recent it is, which jobs fail, and which virtual machines have no backup at all.
 - **History and alerts** by webhook or email, for example for a device that nobody knows.
-- **Reports:** what happened in a week or month and what needs attention now, to print or save as PDF. Made when you ask, or on a schedule.
+- **Reports:** what happened and what needs attention now, risks, your lab on paper, and what went on during an incident. To print or save as PDF, also on a schedule.
 - **A language model, if you have one:** it writes a summary on top of a report. Optional, and your own server will do.
 - **Roles and audit log:** Viewer, Operator and Admin, and a record of every change.
 
@@ -333,7 +333,14 @@ Nexus needs power itself for this, and so does the network. It also never shuts 
 
 ## Reports
 
-Under **Reports**, make one of any period in the last year, and print it or save it as PDF. It has what happened in that time, and how things are now. An Admin can have one made every week or month under **Schedule**.
+Under **Reports**, choose a kind, and print the result or save it as PDF:
+
+- **Status:** what happened in a period, and how things are now. An Admin can have one made every week or month under **Schedule**.
+- **Risks:** what can be reached from the internet, known vulnerabilities, machines without a recent backup, support that ends, and devices that take others with them.
+- **The lab on paper:** in which order to shut down, networks, addresses, racks and cables. Print it before you need it, because you need it when Nexus is down.
+- **After an incident:** everything that happened in a few hours or days, in order, with what was changed just before.
+
+Status and risks also say what became more or less since the last one. Reports are a map of your network, so keep them somewhere safe.
 
 ### With a language model
 

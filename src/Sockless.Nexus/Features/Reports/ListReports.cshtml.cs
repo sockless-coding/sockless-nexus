@@ -19,7 +19,7 @@ public sealed class ListReportsModel(NexusDbContext db) : PageModel
         var until = before?.ToUniversalTime();
         // Without what is in them.
         Reports = await db.Reports.AsNoTracking().Where(r => until == null || r.MadeAt < until).OrderByDescending(r => r.MadeAt).Take(PageSize + 1)
-            .Select(r => new Report { Id = r.Id, From = r.From, To = r.To, MadeAt = r.MadeAt, By = r.By }).ToListAsync(ct);
+            .Select(r => new Report { Id = r.Id, Kind = r.Kind, From = r.From, To = r.To, MadeAt = r.MadeAt, By = r.By }).ToListAsync(ct);
         if (Reports.Count > PageSize)
         {
             Reports.RemoveAt(PageSize);

@@ -51,13 +51,10 @@ public sealed class ShowOutageModel(OutageReader reader) : PageModel
                          where container.IsRunning
                          orderby runsOn.Name, container.Name
                          select (runsOn, container)];
-        Order = [.. Outage.Off.Select(l => (l.Device, l.Step)).Append((Device: device, Step: 0)).Where(x => IsShutDown(x.Device.Kind)).GroupBy(x => x.Step).OrderByDescending(g => g.Key).Select(g => g.Select(x => x.Device).ToList())];
+        Order = [.. Outage.Off.Select(l => (l.Device, l.Step)).Append((Device: device, Step: 0)).Where(x => ShutdownOrder.IsShutDown(x.Device.Kind)).GroupBy(x => x.Step).OrderByDescending(g => g.Key).Select(g => g.Select(x => x.Device).ToList())];
         Strangers = [.. read.Network.Topology.UnknownNeighbours.Where(n => device.Interfaces.Exists(i => i.Id == n.Key)).Select(n => $"{n.Value} on {device.Interfaces.Find(i => i.Id == n.Key)!.Name}").Order(StringComparer.CurrentCultureIgnoreCase)];
         return Page();
     }
-
-    /// <summary>Something that a person shuts down, and that doesn't like to lose its power.</summary>
-    private static bool IsShutDown(DeviceKind kind) => kind is DeviceKind.VirtualMachine or DeviceKind.Container or DeviceKind.Server or DeviceKind.Computer or DeviceKind.Storage or DeviceKind.Router;
 
     /// <summary>With how long that takes, when every UPS behind it says so. The one that lasts longest decides.</summary>
     public string AfterBattery(Loss loss)
